@@ -6,6 +6,24 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-11-29
+
+### Dodano
+
+- CLI robi to samo co okno w ustawieniach projektów: `project own` / `project follow` (przełącznik `Ustawienia: Z folderu / Własne`), `project root-set` i `project root-remove` (ustawienia folderu nadrzędnego), `project defaults` (domyślne ustawienia nowych projektów) i `project add --defaults`.
+- `project set` przyjmuje `--tools`, `--exclude`, `--servers`, `--server-tags`, `--docs`, `--doc-tags`, `--plugins`, `--gitignore on|off`, `--name` i `--path`.
+- CLI: `edit <skill> --file`, `delete` z kilkoma skillami, `docs edit` i `docs usage`, `mcp import` / `mcp export`, `mcp server enable|disable|duplicate|tag|edit`, `mcp usage`, `plugin set|installed|install|uninstall`, `backup list|create|restore|delete`, `snapshot list|restore` oraz `sync global --exclude`.
+
+### Zmieniono
+
+- Grupowanie skilli `Repozytorium` nazywa grupę `właściciel/repo` (np. `anthropics/skills`) zamiast samej nazwy repozytorium.
+- `project set` zmienia tylko to, co podasz: samo `--tags` nie czyści już skilli wybranych wprost, a polecenie bez opcji niczego nie zmienia.
+- Przełączenie projektu na własne ustawienia zapisuje się jednym zapisem w rdzeniu (to samo w oknie i w CLI), razem z wyłączonymi globalnymi serwerami MCP folderu.
+
+### Naprawiono
+
+- Zmiana grupowania w liście skilli nie układa już wierszy w złych miejscach (ten sam skill dwa razy, nagłówek grupy na skillu). Grupy są teraz zwykłymi wierszami ze strzałką zwijania.
+
 ## [0.43.0] - 2026-11-20
 
 ### Dodano

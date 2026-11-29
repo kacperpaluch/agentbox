@@ -47,6 +47,17 @@ public struct SkillSource: Codable, Hashable, Sendable {
         self.kind = kind; self.location = location; self.subpath = subpath
         self.branch = branch; self.revision = revision
     }
+
+    /// `owner/repo` of a Git source — `anthropics/skills` rather than just `skills`, which several
+    /// authors use. Works for `https://host/owner/repo(.git)` and `git@host:owner/repo`; `nil` for a
+    /// local skill.
+    public var repositoryName: String? {
+        guard kind == .git else { return nil }
+        let path = location.range(of: "://").map { String(location[$0.upperBound...]) } ?? location
+        var parts = path.split(whereSeparator: { $0 == "/" || $0 == ":" }).map(String.init)
+        if let last = parts.last, last.hasSuffix(".git") { parts[parts.count - 1] = String(last.dropLast(4)) }
+        return parts.suffix(2).joined(separator: "/")
+    }
 }
 
 public struct Skill: Codable, Identifiable, Hashable, Sendable {

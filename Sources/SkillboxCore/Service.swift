@@ -620,6 +620,27 @@ public actor SkillboxService {
         try await store.save(config)
     }
 
+    /// The opposite of `followRoot`: a project in a parent folder gets settings of its own, starting
+    /// from exactly what it inherits today — the folder's selection, `.gitignore` choice and global
+    /// MCP opt-outs — so nothing changes in its files until the user edits it. One save, so a failure
+    /// leaves the project following its folder as before. A project already on its own settings is
+    /// left alone; one outside a parent folder refuses.
+    public func useOwnSettings(projectID: UUID) async throws {
+        var config = try await store.configuration()
+        guard let index = config.projects.firstIndex(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
+        let project = config.projects[index]
+        guard let root = config.root(for: project) else { throw SkillboxError.invalidInput("projekt \(project.name) nie należy do folderu nadrzędnego") }
+        guard config.inheritsRoot(project) else { return }
+        var mcp = try await store.mcpConfiguration()
+        config.projects[index].overridesRoot = true
+        config.projects[index].manageGitignore = root.manageGitignore
+        config.selections[project.id.uuidString] = config.storedSelection(for: .root(root.id))
+        var optOuts = mcp.projectDisabledGlobalServers ?? [:]
+        optOuts[project.id.uuidString] = optOuts[root.id.uuidString]
+        mcp.projectDisabledGlobalServers = optOuts.isEmpty ? nil : optOuts
+        try await store.save(config, mcp)
+    }
+
     /// Forgets every project whose folder is gone from disk, in one save. Existence is checked here,
     /// not taken from an earlier status, so a folder that came back in the meantime stays. Unlike
     /// `deleteProject` the path is not added to the parent's ignored list: there is nothing left to

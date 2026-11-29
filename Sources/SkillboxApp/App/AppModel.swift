@@ -683,31 +683,15 @@ import SkillboxCore
 
     /// Splits a shared folder off for one project, the same "Własne ustawienia" switch the project
     /// editor offers — done here so a single global-MCP checkbox can use it without a trip there. The
-    /// project keeps exactly what it has today (tools, skills, tags, MCP assignment, doc, and any
-    /// global-server opt-out already in effect through the folder); it just stops following future
-    /// changes to the folder.
+    /// project keeps exactly what it has today; `useOwnSettings` in the core does it in one save, the
+    /// same code `agentbox project own` runs.
     @discardableResult
     func promoteToOwnSettings(_ project: Project) async -> Bool {
         guard let folder = root(for: project) else { return true }
-        isWorking = true; defer { isWorking = false }
-        do {
-            let service = try requireService()
-            var updated = project
-            updated.overridesRoot = true
-            let inherited = selection(for: .project(project.id), resolvingInheritance: true)
-            // Carry over whatever the folder currently opts out of, so the split does not silently
-            // re-enable something the folder had turned off. Written before the split: while the
-            // project still follows its folder these entries are unused, so stopping halfway leaves
-            // the project exactly as it was instead of split with only some of its opt-outs.
-            for (toolRaw, names) in mcp.projectDisabledGlobalServers?[folder.id.uuidString] ?? [:] {
-                if let tool = Tool(rawValue: toolRaw) { try await service.setDisabledGlobalServers(selectionID: project.id, tool: tool, names: names) }
-            }
-            try await service.updateProject(updated, selection: inherited)
-            message = "\(project.name) ma teraz własne ustawienia (zaczyna od tego, co miał w folderze \(folder.name))"
-            record(.success, message)
-            await reload()
-            return true
-        } catch { reportError(error); await reload(); return false }
+        return await performing {
+            try await self.requireService().useOwnSettings(projectID: project.id)
+            self.message = "\(project.name) ma teraz własne ustawienia (zaczyna od tego, co miał w folderze \(folder.name))"
+        }
     }
     /// The row-aware counterpart of `setGlobalServerDisabled(selectionID:...)`: a project still
     /// following its folder gets promoted to its own settings first, so the toggle lands on it alone

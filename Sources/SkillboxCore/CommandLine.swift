@@ -10,22 +10,26 @@ public enum AgentboxCommand {
       agentbox add <folder|git-url> [--path subdir] [--branch main] [--id name]
       agentbox list | tag <skill> <tag...> | update <skill|--all> [--dry-run]
       agentbox new <id> [--name x] [--description y] [--tags a,b] [--file plik|-]
+      agentbox edit <skill> --file plik|-
       agentbox attach <skill> <plik|folder...> [--replace] | files <skill>
-      agentbox delete <skill> | usage <skill>
+      agentbox delete <skill...> | usage <skill>
       agentbox adopt-library [--yes]
-      agentbox project add|set|add-tool|list|status|explain|adopt|adopt-changes|unsync|remove|remove-missing ...
-      agentbox project root-add|root-adopt|roots|scan|adopt-new|ignore-new ...
+      agentbox project add|set|own|follow|defaults|add-tool|list|status|explain|adopt|adopt-changes|unsync|remove|remove-missing ...
+      agentbox project root-add|root-adopt|root-set|root-remove|roots|scan|adopt-new|ignore-new|unignore ...
       agentbox sync project <name> [--dry-run]
       agentbox sync all [--dry-run]
-      agentbox sync global [--skills a,b] [--tags x] [--tools claude,codex,opencode,vibe]
+      agentbox sync global [--skills a,b] [--tags x] [--exclude a,b] [--docs id] [--tools claude,codex,opencode,vibe] [--dry-run]
       agentbox global adopt-changes [--yes]
       agentbox tools [set claude,codex]
       agentbox refresh
-      agentbox mcp list|server|assign|preview|sync ...
-      agentbox docs list|new|tag|delete|assign|preview|sync ...
-      agentbox plugin list|add|remove|assign ...
+      agentbox mcp list|server|assign|preview|sync|import|export|usage|global ...
+      agentbox docs list|new|edit|tag|delete|usage|assign|preview|sync ...
+      agentbox plugin list|add|set|remove|assign|installed|install|uninstall ...
+      agentbox backup list|create|restore|delete ... | snapshot list|restore ...
       agentbox tags [rename <stary> <nowy>]
       agentbox --version
+
+    Szczegóły każdej grupy: agentbox <grupa> bez argumentów (np. agentbox project).
     """
 
     /// A command that ran to the end but did not do everything it was asked to — a project rolled
@@ -51,6 +55,11 @@ public enum AgentboxCommand {
         return text
     }
 
+    /// The text behind `--file`: a path, or `-` for standard input.
+    private static func readText(_ file: String) throws -> String {
+        file == "-" ? try standardInputText() : try String(contentsOf: URL(fileURLWithPath: file), encoding: .utf8)
+    }
+
     private static func requireAllSynced(_ lines: [String], outcomes: [ProjectSyncOutcome]) throws -> [String] {
         let failed = outcomes.filter { $0.state != .synced && $0.state != .upToDate }.count
         guard failed == 0 else { throw PartialFailure(lines: lines, errorDescription: "\(failed) z \(PolishNoun.projectGenitive(outcomes.count)) nie zostało zsynchronizowanych") }
@@ -69,15 +78,13 @@ public enum AgentboxCommand {
         case "new" where rest.count >= 1:
             // `--file -` reads standard input, so a skill can be piped in from an editor or another
             // command instead of having to exist as a file first.
-            let file = option("--file", in: args)
-            let content: String
-            switch file {
-            case "-": content = try standardInputText()
-            case .some(let path): content = try String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8)
-            case .none: content = "Opisz tutaj, co skill ma robić.\n"
-            }
+            let content = try option("--file", in: args).map(readText) ?? "Opisz tutaj, co skill ma robić.\n"
             let skill = try await service.createSkill(id: rest[0], name: option("--name", in: args) ?? "", description: option("--description", in: args) ?? "", content: content, tags: csv("--tags", in: args))
             return ["Utworzono skill \(skill.id)"]
+        case "edit" where rest.count >= 1:
+            guard let file = option("--file", in: args) else { throw UsageError("Użycie: agentbox edit <skill> --file plik|-") }
+            try await service.saveSkillMarkdown(skillID: rest[0], content: try readText(file))
+            return ["Zapisano SKILL.md skilla \(rest[0])"]
         case "attach" where rest.count >= 2:
             let files = rest.dropFirst().filter { $0 != "--replace" }.map { URL(fileURLWithPath: $0) }
             try await service.addSkillFiles(skillID: rest[0], files: files, replacing: args.contains("--replace"))
@@ -116,9 +123,12 @@ public enum AgentboxCommand {
             // A skill whose repository could not be reached was not updated; automation must see that.
             guard plan.failed.isEmpty else { throw PartialFailure(lines: lines, errorDescription: "nie udało się zaktualizować \(PolishNoun.skillGenitive(plan.failed.count))") }
             return lines
-        case "delete" where rest.count >= 1:
+        case "delete" where rest.count == 1:
             try await service.deleteSkill(skillID: rest[0])
             return ["Usunięto skill \(rest[0])"]
+        case "delete" where rest.count > 1:
+            try await service.deleteSkills(skillIDs: rest)
+            return ["Usunięto skille: \(rest.joined(separator: ", "))"]
         case "usage" where !rest.isEmpty:
             let report = try await service.usage(ofSkill: rest[0])
             guard let summary = report.summary else { return ["Skill \(rest[0]) nie jest przypisany do niczego"] }
@@ -161,6 +171,8 @@ public enum AgentboxCommand {
         case "mcp": return try await mcp(rest, service: service, args: args)
         case "docs": return try await docs(rest, service: service, args: args)
         case "plugin", "plugins": return try await plugin(rest, service: service, args: args)
+        case "backup": return try await backup(rest, service: service, args: args)
+        case "snapshot": return try await snapshot(rest, service: service, args: args)
         default: throw UsageError("Nieznana komenda: \(command)\n\n" + help)
         }
     }
@@ -190,10 +202,63 @@ public enum AgentboxCommand {
             }
         case "add" where rest.count >= 3:
             let tools = try await Self.tools(in: args, service: service)
-            return ["Dodano projekt \(try await service.addProject(name: rest[1], path: rest[2], tools: tools).name)"]
+            // `--defaults` starts from the template the window offers first; without it the project
+            // starts empty, as it always has from the terminal.
+            guard args.contains("--defaults") else {
+                return ["Dodano projekt \(try await service.addProject(name: rest[1], path: rest[2], tools: tools).name)"]
+            }
+            var selection = try await service.projectDefaults()
+            if option("--tools", in: args) != nil || selection.tools.isEmpty { selection.tools = tools }
+            let added = try await service.addProject(Project(name: rest[1], path: rest[2]), selection: selection)
+            return ["Dodano projekt \(added.name) z domyślnymi ustawieniami"]
+        // The project editor: only what the command names changes. A project following its folder
+        // can still be renamed or moved, but its attachments belong to the folder.
         case "set" where rest.count >= 2:
-            try await service.configureProject(name: rest[1], skillIDs: csv("--skills", in: args), tags: csv("--tags", in: args))
-            return ["Zapisano projekt"]
+            guard var project = try await service.storedProjects().first(where: { $0.name == rest[1] }) else { throw SkillboxError.projectNotFound(rest[1]) }
+            var selection = try await service.storedSelection(for: .project(project.id))
+            let namesSelection = try await applySelectionOptions(args, to: &selection, service: service)
+            let gitignore = try onOff("--gitignore", in: args)
+            if project.overridesRoot != true, let root = try await service.projectRoots().first(where: { $0.id == project.rootID }), namesSelection || gitignore != nil {
+                throw SkillboxError.invalidInput("projekt \(project.name) korzysta z ustawień folderu \(root.name) — zmień je dla całego folderu: agentbox project root-set \(root.name) …, albo nadaj projektowi własne: agentbox project own \(project.name)")
+            }
+            if let name = option("--name", in: args) { project.name = name }
+            if let path = option("--path", in: args) { project.path = URL(fileURLWithPath: path).standardizedFileURL.path }
+            if let gitignore { project.manageGitignore = gitignore }
+            try await service.updateProject(project, selection: selection)
+            return ["Zapisano projekt \(project.name) — sprawdź podgląd: agentbox sync project \(project.name) --dry-run"]
+        // „Ustawienia: Własne” in the inspector.
+        case "own" where rest.count >= 2:
+            let project = try await resolve(rest[1], service: service)
+            try await service.useOwnSettings(projectID: project.id)
+            return ["\(project.name) ma teraz własne ustawienia — zaczyna od tego, co dziedziczył z folderu. Zmieniaj je: agentbox project set \(project.name) …"]
+        // „Ustawienia: Z folderu”. The project's own choice is dropped, so it asks first, like the window.
+        case "follow" where rest.count >= 2:
+            var projects: [Project] = []
+            for name in rest.dropFirst() where !name.hasPrefix("--") { projects.append(try await resolve(name, service: service)) }
+            guard args.contains("--yes") else {
+                return ["Przełączenie na ustawienia folderu usunie własne ustawienia: \(projects.map(\.name).joined(separator: ", "))", "Dodaj --yes, aby przełączyć."]
+            }
+            try await service.followRoot(projectIDs: projects.map(\.id))
+            return ["Przełączono na ustawienia folderu: \(projects.map(\.name).joined(separator: ", ")) — uruchom agentbox sync all, żeby zapisać zmiany w plikach"]
+        case "defaults":
+            var selection = try await service.projectDefaults()
+            guard try await applySelectionOptions(args, to: &selection, service: service) else { return try await describe(selection, service: service) }
+            try await service.setProjectDefaults(selection)
+            return ["Zapisano domyślne ustawienia nowych projektów; istniejące zostają bez zmian"] + (try await describe(selection, service: service))
+        case "root-set" where rest.count >= 2:
+            guard var root = try await service.projectRoots().first(where: { $0.name == rest[1] }) else { throw SkillboxError.projectNotFound("folder \(rest[1])") }
+            var selection = try await service.storedSelection(for: .root(root.id))
+            _ = try await applySelectionOptions(args, to: &selection, service: service)
+            if let name = option("--name", in: args) { root.name = name }
+            if let gitignore = try onOff("--gitignore", in: args) { root.manageGitignore = gitignore }
+            if let watch = try onOff("--watch", in: args) { root.watchesNewFolders = watch }
+            try await service.updateProjectRoot(root, selection: selection)
+            let followers = try await service.storedProjects().filter { $0.rootID == root.id && $0.overridesRoot != true }.count
+            return ["Zapisano ustawienia folderu \(root.name) (\(PolishNoun.project(followers)) na wspólnych ustawieniach) — sprawdź podgląd: agentbox sync all --dry-run"]
+        case "root-remove" where rest.count >= 2:
+            guard let root = try await service.projectRoots().first(where: { $0.name == rest[1] }) else { throw SkillboxError.projectNotFound("folder \(rest[1])") }
+            try await service.deleteProjectRoot(id: root.id)
+            return ["Usunięto wspólne ustawienia folderu \(root.name); projekty zachowały to, co dziedziczyły"]
         case "add-tool" where rest.count >= 2:
             let added = try await Self.tools(in: ["--tools", rest[1]], service: service)
             var lines: [String] = []
@@ -323,6 +388,81 @@ public enum AgentboxCommand {
         }
     }
 
+    static let selectionUsage = "[--tools t] [--skills a,b] [--tags x] [--exclude a,b] [--servers a,b] [--server-tags x] [--docs a,b] [--doc-tags x] [--plugins a,b]"
+
+    /// The attachment picker of the window as options. Only what is named changes; an empty value
+    /// (`--skills ""`) clears that part. Every name is checked before anything is written, so a typo
+    /// changes nothing. Returns whether any option was named.
+    private static func applySelectionOptions(_ args: [String], to selection: inout AttachmentSelection, service: SkillboxService) async throws -> Bool {
+        var named = false
+        if option("--tools", in: args) != nil {
+            let tools = try await Self.tools(in: args, service: service)
+            guard !tools.isEmpty else { throw SkillboxError.invalidInput("--tools musi wskazać co najmniej jedno narzędzie") }
+            selection.tools = tools; named = true
+        }
+        let skills = try await service.listSkills().map(\.id)
+        if option("--skills", in: args) != nil {
+            let ids = csv("--skills", in: args)
+            try SkillboxService.requireKnown(ids, among: skills, kind: "skille")
+            selection.skillIDs = ids
+            selection.excludedSkillIDs.removeAll { ids.contains($0) }
+            named = true
+        }
+        if option("--tags", in: args) != nil { selection.skillTags = csv("--tags", in: args); named = true }
+        if option("--exclude", in: args) != nil {
+            let ids = csv("--exclude", in: args)
+            try SkillboxService.requireKnown(ids, among: skills, kind: "skille")
+            selection.excludedSkillIDs = ids; named = true
+        }
+        if option("--servers", in: args) != nil {
+            let servers = try await service.mcpConfiguration().servers
+            let names = Set(csv("--servers", in: args))
+            let unknown = names.subtracting(servers.map(\.name))
+            guard unknown.isEmpty else { throw SkillboxError.mcpConflict("nieznane serwery MCP: \(unknown.sorted().joined(separator: ", ")) — nic nie zmieniono") }
+            selection.serverIDs = servers.filter { names.contains($0.name) }.map(\.id); named = true
+        }
+        if option("--server-tags", in: args) != nil { selection.serverTags = csv("--server-tags", in: args); named = true }
+        if option("--docs", in: args) != nil {
+            let ids = csv("--docs", in: args)
+            try SkillboxService.requireKnown(ids, among: try await service.docsConfiguration().docs.map(\.id), kind: "dokumenty")
+            selection.docIDs = ids; named = true
+        }
+        if option("--doc-tags", in: args) != nil { selection.docTags = csv("--doc-tags", in: args); named = true }
+        if option("--plugins", in: args) != nil {
+            var ids: [UUID] = []
+            for name in csv("--plugins", in: args) { ids.append(try await resolvePlugin(name, service: service).id) }
+            selection.claudePluginIDs = ids; named = true
+        }
+        return named
+    }
+
+    /// A selection as the picker shows it, with names instead of ids.
+    private static func describe(_ selection: AttachmentSelection, service: SkillboxService) async throws -> [String] {
+        let servers = Dictionary(uniqueKeysWithValues: try await service.mcpConfiguration().servers.map { ($0.id, $0.name) })
+        let plugins = Dictionary(uniqueKeysWithValues: try await service.libraryClaudePlugins().map { ($0.id, $0.name) })
+        let list: ([String]) -> String = { $0.isEmpty ? "—" : $0.joined(separator: ", ") }
+        return [
+            "narzędzia\t\(list(selection.tools.map(\.rawValue)))",
+            "skille\t\(list(selection.skillIDs))",
+            "tagi skilli\t\(list(selection.skillTags))",
+            "wykluczone\t\(list(selection.excludedSkillIDs))",
+            "serwery MCP\t\(list(selection.serverIDs.map { servers[$0] ?? $0.uuidString }))",
+            "tagi serwerów\t\(list(selection.serverTags))",
+            "dokumenty\t\(list(selection.docIDs))",
+            "tagi dokumentów\t\(list(selection.docTags))",
+            "pluginy\t\(list((selection.claudePluginIDs ?? []).map { plugins[$0] ?? $0.uuidString }))"
+        ]
+    }
+
+    private static func onOff(_ name: String, in args: [String]) throws -> Bool? {
+        switch option(name, in: args) {
+        case nil: return nil
+        case "on": return true
+        case "off": return false
+        case let value?: throw UsageError("\(name) przyjmuje on albo off, nie \(value)")
+        }
+    }
+
     /// New subfolders, optionally narrowed to one parent folder with `--root <nazwa>`.
     private static func detected(_ rest: [String], service: SkillboxService, args: [String]) async throws -> [DetectedProjectFolder] {
         let found = try await service.scanProjectRoots()
@@ -331,7 +471,7 @@ public enum AgentboxCommand {
         return found.filter { $0.rootID == root.id }
     }
 
-    private static let projectUsage = "Użycie: agentbox project add <nazwa> <folder> [--tools claude,codex,opencode,vibe] | set <nazwa> [--skills a,b] [--tags web] | add-tool <narzędzie> | list | status | explain <nazwa> | adopt <nazwa> [--yes] | adopt-changes <nazwa> [--yes] | unsync <nazwa> | remove <nazwa> [--clean] | remove-missing [--yes] | root-adopt <nazwa> <folder> [--skills a,b] [--tags x] [--keep-own projekt] | root-add <nazwa> <folder> [--tools t] [--skills a,b] [--tags x] [--folders alpha,beta] [--no-watch] | roots | scan [--root nazwa] | adopt-new [--root nazwa] [--yes] [--sync] | ignore-new [--root nazwa] | unignore <folder>"
+    private static let projectUsage = "Użycie: agentbox project add <nazwa> <folder> [--tools claude,codex,opencode,vibe] [--defaults] | set <nazwa> [--name x] [--path folder] [--gitignore on|off] \(selectionUsage) | own <nazwa> | follow <nazwa...> [--yes] | defaults \(selectionUsage) | root-set <folder> [--name x] [--gitignore on|off] [--watch on|off] \(selectionUsage) | root-remove <folder> | add-tool <narzędzie> | list | status | explain <nazwa> | adopt <nazwa> [--yes] | adopt-changes <nazwa> [--yes] | unsync <nazwa> | remove <nazwa> [--clean] | remove-missing [--yes] | root-adopt <nazwa> <folder> [--skills a,b] [--tags x] [--keep-own projekt] | root-add <nazwa> <folder> [--tools t] [--skills a,b] [--tags x] [--folders alpha,beta] [--no-watch] | roots | scan [--root nazwa] | adopt-new [--root nazwa] [--yes] [--sync] | ignore-new [--root nazwa] | unignore <folder>"
 
     private static func sync(_ rest: [String], service: SkillboxService, args: [String]) async throws -> [String] {
         guard let mode = rest.first else { throw UsageError(syncUsage) }
@@ -344,13 +484,14 @@ public enum AgentboxCommand {
         case "global":
             let ids = csv("--skills", in: args), tags = csv("--tags", in: args)
             let docIDs = csv("--docs", in: args), docTags = csv("--doc-tags", in: args), noDoc = args.contains("--no-doc")
+            let excluded = option("--exclude", in: args).map { _ in csv("--exclude", in: args) }
             let namesSkills = !ids.isEmpty || !tags.isEmpty
             let namesDoc = !docIDs.isEmpty || !docTags.isEmpty || noDoc
             // The selection is replaced, so a mistyped id must stop it — like `mcp assign`.
-            try SkillboxService.requireKnown(ids, among: try await service.listSkills().map(\.id), kind: "skille")
+            try SkillboxService.requireKnown(ids + (excluded ?? []), among: try await service.listSkills().map(\.id), kind: "skille")
             try SkillboxService.requireKnown(docIDs, among: try await service.docsConfiguration().docs.map(\.id), kind: "dokumenty")
             var draft: AttachmentSelection?
-            if namesSkills || namesDoc || option("--tools", in: args) != nil {
+            if namesSkills || namesDoc || excluded != nil || option("--tools", in: args) != nil {
                 // Only what the command names changes. A fresh selection dropped the exclusions
                 // made in the app; a skill named here explicitly is no longer excluded.
                 var selection = try await service.storedSelection(for: .global)
@@ -362,6 +503,7 @@ public enum AgentboxCommand {
                     selection.skillTags = tags
                     selection.excludedSkillIDs.removeAll { ids.contains($0) }
                 }
+                if let excluded { selection.excludedSkillIDs = excluded }
                 if namesDoc {
                     selection.docIDs = noDoc ? [] : docIDs
                     selection.docTags = noDoc ? [] : docTags
@@ -426,7 +568,7 @@ public enum AgentboxCommand {
         return lines + plan.unchanged.map { "Bez zmian: \($0)" } + plan.failed.map { "✗ \($0.id): \($0.reason)" }
     }
 
-    private static let syncUsage = "Użycie: agentbox sync project <nazwa> | global [--skills a,b] [--tags x] [--docs id | --doc-tags x | --no-doc] [--tools claude,codex] | all [--dry-run]"
+    private static let syncUsage = "Użycie: agentbox sync project <nazwa> [--dry-run] | global [--skills a,b] [--tags x] [--exclude a,b] [--docs id | --doc-tags x | --no-doc] [--tools claude,codex] [--dry-run] | all [--dry-run]"
 
     private static func docState(_ preview: GlobalDocPreview) -> String {
         if let added = preview.added.first { return "+\(added)" + (preview.removed.first.map { " (zamiast \($0))" } ?? "") }
@@ -509,6 +651,53 @@ public enum AgentboxCommand {
                 try await service.saveMCPServer(MCPServer(name: name, transport: .stdio, command: command, arguments: csv("--args", in: args), environment: map("--env", in: args), tags: csv("--tags", in: args)))
             } else { throw SkillboxError.invalidInput("podaj --url lub --command") }
             return ["Dodano serwer \(name)"]
+        case "server" where rest.count >= 3 && ["enable", "disable", "duplicate", "tag", "edit"].contains(rest[1]):
+            guard var server = config.servers.first(where: { $0.name == rest[2] }) else { throw SkillboxError.mcpConflict("serwer MCP nie istnieje: \(rest[2])") }
+            switch rest[1] {
+            case "enable", "disable":
+                server.enabled = rest[1] == "enable"
+                try await service.saveMCPServer(server)
+                return ["\(server.enabled ? "Włączono" : "Wyłączono") serwer \(server.name) — uruchom agentbox sync all, żeby zapisać zmianę w projektach"]
+            case "duplicate":
+                guard rest.count >= 4 else { throw UsageError(mcpUsage) }
+                return ["Skopiowano \(server.name) jako \(try await service.duplicateMCPServer(id: server.id, name: rest[3]).name)"]
+            case "tag":
+                server.tags = Array(rest.dropFirst(3))
+                try await service.saveMCPServer(server)
+                return ["Zapisano tagi serwera \(server.name)"]
+            default:
+                // The same JSON `mcp export <serwer>` prints; tags and the on/off switch stay as they are.
+                guard let file = option("--file", in: args) else { throw UsageError(mcpUsage) }
+                let updated = try await service.updateMCPServerJSON(server.id, name: option("--name", in: args) ?? server.name, json: try readText(file), enabled: server.enabled, tags: server.tags ?? [])
+                return ["Zapisano serwer \(updated.name)"]
+            }
+        case "import" where rest.count >= 2:
+            let text = try readText(rest[1])
+            let chosen = option("--servers", in: args).map { _ in Set(csv("--servers", in: args)) }
+            let parsed = try await service.analyzeMCPJSON(text).servers
+            // A mistyped name would otherwise import less than asked, without a word.
+            if let missing = chosen?.subtracting(parsed.map(\.name)), !missing.isEmpty {
+                throw SkillboxError.invalidInput("w pliku nie ma serwerów: \(missing.sorted().joined(separator: ", ")) — nic nie zaimportowano")
+            }
+            let found = parsed.filter { chosen?.contains($0.name) ?? true }
+            let existing = Set(config.servers.map(\.name))
+            guard args.contains("--yes") else {
+                return ["Serwery w pliku: \(found.count)"] + found.map { "  \($0.name)\t\($0.transport.rawValue)\t\(existing.contains($0.name) ? "zastąpi istniejący (tagi i włączenie zostają)" : "nowy")" }
+                    + ["Dodaj --yes, aby zapisać je w bibliotece."]
+            }
+            let imported = try await service.importMCPJSON(text, serverNames: chosen)
+            return ["Zaimportowano \(PolishNoun.server(imported.servers.count)): \(imported.servers.map(\.name).joined(separator: ", "))"]
+        // Plain JSON on standard output, so it can go straight to a file; values appear as stored,
+        // tokens included — the help says so.
+        case "export":
+            guard rest.count >= 2 else { return [try await service.exportMCPConfigurationJSON(config.servers)] }
+            guard let server = config.servers.first(where: { $0.name == rest[1] }) else { throw SkillboxError.mcpConflict("serwer MCP nie istnieje: \(rest[1])") }
+            return [try await service.exportMCPServerJSON(server.id)]
+        case "usage" where rest.count >= 2:
+            guard let server = config.servers.first(where: { $0.name == rest[1] }) else { throw SkillboxError.mcpConflict("serwer MCP nie istnieje: \(rest[1])") }
+            let report = try await service.usage(ofServer: server.id)
+            guard let summary = report.summary else { return ["Serwer \(server.name) nie jest przypisany do niczego"] }
+            return ["Serwer \(server.name) — używany przez: \(summary)"] + report.projects.map { "  \($0)" }
         case "server" where rest.count >= 3 && rest[1] == "remove":
             let name = rest[2]
             guard let server = config.servers.first(where: { $0.name == name }) else { throw SkillboxError.mcpConflict("serwer MCP nie istnieje: \(name)") }
@@ -537,7 +726,7 @@ public enum AgentboxCommand {
         }
     }
 
-    private static let mcpUsage = "Użycie: agentbox mcp list | server add <name> --url URL|--command CMD [--args a,b] [--tags x,y] | server remove <name> | assign <project> --servers a,b [--tags x,y] | preview <project> | sync <project> | global list <projekt|folder> [--folder] | global disable <projekt|folder> <tool> <serwer> [--folder] | global enable <projekt|folder> <tool> <serwer> [--folder] | global defaults [add|remove <tool> <serwer>]"
+    private static let mcpUsage = "Użycie: agentbox mcp list | server add <name> --url URL|--command CMD [--args a,b] [--env K=V] [--headers K=V] [--tags x,y] | server remove <name> | server enable|disable <name> | server duplicate <name> <nowa> | server tag <name> <tag...> | server edit <name> --file plik|- [--name nowa] | import <plik|-> [--servers a,b] [--yes] | export [<name>] (wartości wprost, łącznie z tokenami) | usage <name> | assign <project> --servers a,b [--tags x,y] | preview <project> | sync <project> | global list <projekt|folder> [--folder] | global disable <projekt|folder> <tool> <serwer> [--folder] | global enable <projekt|folder> <tool> <serwer> [--folder] | global defaults [add|remove <tool> <serwer>]"
 
     /// `agentbox mcp global ...` — the per-project opt-out for MCP servers a tool already considers
     /// global (Codex's `~/.codex/config.toml`, shared with the ChatGPT desktop app; Claude Code's
@@ -635,15 +824,19 @@ public enum AgentboxCommand {
             let config = try await service.docsConfiguration()
             return config.docs.sorted { $0.name < $1.name }.map { "\($0.id)\t\($0.tags.joined(separator: ","))\t\($0.content.count) znaków" }
         case "new" where rest.count >= 2:
-            let file = option("--file", in: args)
-            let content: String
-            switch file {
-            case "-": content = try standardInputText()
-            case .some(let path): content = try String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8)
-            case .none: content = ""
-            }
+            let content = try option("--file", in: args).map(readText) ?? ""
             let doc = try await service.createDoc(id: rest[1], name: option("--name", in: args) ?? "", tags: csv("--tags", in: args), content: content)
             return ["Utworzono dokument \(doc.id)"]
+        case "edit" where rest.count >= 2:
+            guard let doc = try await service.docsConfiguration().docs.first(where: { $0.id == rest[1] }) else { throw SkillboxError.docNotFound(rest[1]) }
+            let file = option("--file", in: args), name = option("--name", in: args)
+            guard file != nil || name != nil else { throw UsageError(docsUsage) }
+            try await service.saveDocContent(docID: doc.id, name: name ?? doc.name, content: try file.map(readText) ?? doc.content)
+            return ["Zapisano dokument \(doc.id)"]
+        case "usage" where rest.count >= 2:
+            let report = try await service.usage(ofDoc: rest[1])
+            guard let summary = report.summary else { return ["Dokument \(rest[1]) nie jest przypisany do niczego"] }
+            return ["Dokument \(rest[1]) — używany przez: \(summary)"] + report.projects.map { "  \($0)" }
         case "tag" where rest.count >= 3:
             try await service.setDocTags(docID: rest[1], tags: Array(rest.dropFirst(2)))
             return ["Zapisano tagi"]
@@ -668,7 +861,7 @@ public enum AgentboxCommand {
         }
     }
 
-    private static let docsUsage = "Użycie: agentbox docs list | new <id> [--name x] [--tags a,b] [--file plik|-] | tag <id> <tag...> | delete <id> | assign <project> --docs a,b [--tags x,y] | preview <project> | sync <project>"
+    private static let docsUsage = "Użycie: agentbox docs list | new <id> [--name x] [--tags a,b] [--file plik|-] | edit <id> [--name x] [--file plik|-] | tag <id> <tag...> | delete <id> | usage <id> | assign <project> --docs a,b [--tags x,y] | preview <project> | sync <project>"
 
     /// The library half of Claude Code plugins. Installing them is Claude Code's job and already
     /// happens during `sync`/`refresh`; what was missing here is everything that decides *what* gets
@@ -691,6 +884,32 @@ public enum AgentboxCommand {
             let definition = ClaudePluginDefinition(name: rest[1], marketplace: option("--marketplace", in: args) ?? "", plugin: rest[2], scope: scope)
             try await service.addLibraryClaudePlugin(definition)
             return ["Dodano plugin \(definition.name) (\(definition.plugin), \(scope.rawValue))"]
+        case "set" where rest.count >= 2:
+            var definition = try await resolvePlugin(rest[1], service: service)
+            if let name = option("--name", in: args) { definition.name = name }
+            if let plugin = option("--plugin", in: args) { definition.plugin = plugin }
+            if let marketplace = option("--marketplace", in: args) { definition.marketplace = marketplace }
+            if let scope = option("--scope", in: args) { definition.scope = try pluginScope(scope) }
+            try await service.updateLibraryClaudePlugin(definition)
+            return ["Zapisano plugin \(definition.name) (\(definition.plugin), \(definition.scope.rawValue))"]
+        // What Claude Code has installed in the project, whether Agentbox asked for it or not.
+        case "installed" where rest.count >= 2:
+            let project = try await resolve(rest[1], service: service)
+            let installed = try await service.claudePlugins(projectPath: project.path)
+            guard !installed.isEmpty else { return ["Brak pluginów Claude w \(project.name)"] }
+            return installed.map { "\($0.id)\t\($0.scope.rawValue)\t\($0.enabled ? "włączony" : "wyłączony")" }
+        case "install" where rest.count >= 3:
+            let project = try await resolve(rest[1], service: service)
+            let scope = try pluginScope(option("--scope", in: args))
+            try await service.installClaudePlugin(projectPath: project.path, marketplace: option("--marketplace", in: args), plugin: rest[2], scope: scope)
+            return ["Zainstalowano \(rest[2]) w \(project.name) (\(scope.rawValue))"]
+        case "uninstall" where rest.count >= 3:
+            let project = try await resolve(rest[1], service: service)
+            guard let installed = try await service.claudePlugins(projectPath: project.path).first(where: { $0.id == rest[2] }) else {
+                throw SkillboxError.skillNotFound("plugin \(rest[2]) w \(project.name) — sprawdź: agentbox plugin installed \(project.name)")
+            }
+            let deselected = try await service.uninstallClaudePlugin(projectPath: project.path, plugin: installed)
+            return ["Usunięto plugin \(installed.id) z \(project.name)" + (deselected ? " i wybór z biblioteki, więc synchronizacja go nie przywróci" : "")]
         case "remove" where rest.count >= 2:
             let definition = try await resolvePlugin(rest[1], service: service)
             let usage = try await service.usage(ofPlugin: definition.id)
@@ -731,7 +950,43 @@ public enum AgentboxCommand {
         return scope
     }
 
-    private static let pluginUsage = "Użycie: agentbox plugin list | add <nazwa> <plugin@marketplace> [--marketplace źródło] [--scope project|local] | remove <nazwa> | assign <projekt> --plugins a,b"
+    private static let pluginUsage = "Użycie: agentbox plugin list | add <nazwa> <plugin@marketplace> [--marketplace źródło] [--scope project|local] | set <nazwa> [--name x] [--plugin p] [--marketplace m] [--scope project|local] | remove <nazwa> | assign <projekt> --plugins a,b | installed <projekt> | install <projekt> <plugin@marketplace> [--marketplace źródło] [--scope project|local] | uninstall <projekt> <plugin@marketplace>"
+
+    /// Full backups of the library (`Ustawienia → Backup`). Restoring replaces the whole library, so
+    /// it asks for `--yes` like every other command that overwrites what is there.
+    private static func backup(_ rest: [String], service: SkillboxService, args: [String]) async throws -> [String] {
+        switch rest.first {
+        case "list":
+            let backups = try await service.fullBackups()
+            guard !backups.isEmpty else { return ["Brak pełnych backupów."] }
+            return backups.map { "\($0.name)\t\($0.createdAt.formatted(date: .numeric, time: .shortened))\t\($0.applicationVersion)\($0.problem.map { "\t✗ \($0)" } ?? "")" }
+        case "create":
+            return ["Utworzono pełny backup: \(try await service.createFullBackup(applicationVersion: "CLI").name)"]
+        case "restore" where rest.count >= 2:
+            guard args.contains("--yes") else { return ["Przywrócenie \(rest[1]) zastąpi całą bibliotekę jego zawartością.", "Dodaj --yes, aby przywrócić."] }
+            try await service.restoreFullBackup(named: rest[1])
+            return ["Przywrócono pełny backup: \(rest[1])"]
+        case "delete" where rest.count >= 2:
+            try await service.deleteFullBackup(named: rest[1])
+            return ["Usunięto pełny backup: \(rest[1])"]
+        default: throw UsageError("Użycie: agentbox backup list | create | restore <nazwa> [--yes] | delete <nazwa>")
+        }
+    }
+
+    /// The recovery snapshots taken before every change to the library's metadata.
+    private static func snapshot(_ rest: [String], service: SkillboxService, args: [String]) async throws -> [String] {
+        switch rest.first {
+        case "list":
+            let snapshots = try await service.librarySnapshots()
+            guard !snapshots.isEmpty else { return ["Brak snapshotów biblioteki."] }
+            return snapshots.map { "\($0.name)\t\($0.date.formatted(date: .numeric, time: .shortened))\t\($0.files.joined(separator: ", "))" }
+        case "restore" where rest.count >= 2:
+            guard args.contains("--yes") else { return ["Przywrócenie \(rest[1]) zastąpi pliki biblioteki ich wersją z tego snapshotu.", "Dodaj --yes, aby przywrócić."] }
+            let files = try await service.restoreLibrarySnapshot(named: rest[1])
+            return ["Przywrócono snapshot biblioteki: \(files.joined(separator: ", "))"]
+        default: throw UsageError("Użycie: agentbox snapshot list | restore <nazwa> [--yes]")
+        }
+    }
 
     private static func resolve(_ name: String, service: SkillboxService) async throws -> Project {
         guard let project = try await service.listProjects().first(where: { $0.name == name }) else { throw SkillboxError.projectNotFound(name) }

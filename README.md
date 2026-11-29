@@ -4,11 +4,11 @@ Agentbox to natywna aplikacja macOS i CLI do zarządzania skillami oraz serweram
 
 Agentbox nie uruchamia serwerów MCP i nie zastępuje klientów AI — przygotowuje dla nich pliki konfiguracyjne i katalogi skilli.
 
-W zakładce skilli można zaznaczyć cały nagłówek grupy (repozytorium, tag lub źródło), a następnie zbiorczo dodać tagi albo usunąć zaznaczone skille. Usunięcie zawsze wymaga potwierdzenia i odłącza skille od projektów; katalogi projektów zmienią się dopiero przy kolejnej synchronizacji.
+W zakładce skilli grupowanie `Repozytorium` nazywa grupę jak GitHub — `właściciel/repo`, np. `anthropics/skills` albo `ChromeDevTools/chrome-devtools-mcp` — więc dwa repozytoria o tej samej nazwie się nie zlewają. Można zaznaczyć cały nagłówek grupy (repozytorium, tag lub źródło), a następnie zbiorczo dodać tagi albo usunąć zaznaczone skille. Usunięcie zawsze wymaga potwierdzenia i odłącza skille od projektów; katalogi projektów zmienią się dopiero przy kolejnej synchronizacji.
 
 Menu `⋯` w inspektorze projektu → `Zainstaluj plugin Claude ręcznie…` przekazuje instalację marketplace’ów i pluginów do CLI Claude Code dla wskazanego projektu. Wybierz zakres `Projekt`, aby współdzielić wpis w `.claude/settings.json`, albo `Tylko ten Mac` dla `.claude/settings.local.json`. Przed instalacją Agentbox ostrzega, że plugin może zawierać hooki, MCP i programy wykonywalne.
 
-Pluginy można też definiować raz w `Biblioteka → Pluginy` (albo `agentbox plugin add|list|assign|remove`), wybrać dla projektów i instalować podczas zwykłej synchronizacji projektu. Definicje da się poprawiać i usuwać, a projekt z zaznaczonym, jeszcze niezainstalowanym pluginem jest oznaczony jako wymagający synchronizacji.
+Pluginy można też definiować raz w `Biblioteka → Pluginy` (albo `agentbox plugin add|set|list|assign|remove`; to, co Claude Code ma faktycznie w projekcie, obsługuje `agentbox plugin installed|install|uninstall`), wybrać dla projektów i instalować podczas zwykłej synchronizacji projektu. Definicje da się poprawiać i usuwać, a projekt z zaznaczonym, jeszcze niezainstalowanym pluginem jest oznaczony jako wymagający synchronizacji.
 
 Szczegółowy opis pierwszego uruchomienia, klasyfikacji sekretów, bezpiecznej synchronizacji i odzyskiwania danych znajduje się w [instrukcji użytkownika](docs/USER_GUIDE.md). Wszystkie polecenia terminalowe opisuje [instrukcja CLI](docs/CLI.md). Historia wydań i zmian jest prowadzona w [changelogu](CHANGELOG.md).
 
@@ -127,7 +127,7 @@ CLI `agentbox refresh` wykonuje ten workflow bez okna wyboru. `agentbox update -
 
 ## Projekty i synchronizacja
 
-Zaznaczony projekt otwiera się w inspektorze po prawej. `Przegląd` pokazuje, co Agentbox wybrał i dlaczego: bezpośrednio, przez tag albo z folderu nadrzędnego — z wykluczonymi skillami, wyłączonymi MCP, plikami do dodania lub usunięcia i lokalnymi zmianami skilli. `Wybór` zmienia przypisania na miejscu w zwijanych sekcjach (z jawnym `Zapisz`), pluginy zainstalowane przez Claude Code są na końcu `Przeglądu`, a przełącznik `Z folderu / Własne` decyduje, skąd projekt bierze ustawienia. W wierszu tabeli przycisk `Synchronizuj` pojawia się tylko przy projektach ze zmianami do zapisania. W terminalu: `agentbox project explain <nazwa>`.
+Zaznaczony projekt otwiera się w inspektorze po prawej. `Przegląd` pokazuje, co Agentbox wybrał i dlaczego: bezpośrednio, przez tag albo z folderu nadrzędnego — z wykluczonymi skillami, wyłączonymi MCP, plikami do dodania lub usunięcia i lokalnymi zmianami skilli. `Wybór` zmienia przypisania na miejscu w zwijanych sekcjach (z jawnym `Zapisz`), pluginy zainstalowane przez Claude Code są na końcu `Przeglądu`, a przełącznik `Z folderu / Własne` decyduje, skąd projekt bierze ustawienia (`agentbox project own|follow`). W wierszu tabeli przycisk `Synchronizuj` pojawia się tylko przy projektach ze zmianami do zapisania. W terminalu: `agentbox project explain <nazwa>`.
 
 Stan dotyczy konfiguracji Agentbox i plików, nie faktycznego załadowania narzędzi w sesji klienta AI. Globalny wybór skilli jest pokazany osobno, bez sprawdzania jego synchronizacji.
 
@@ -267,7 +267,7 @@ swift run agentbox mcp preview website
 swift run agentbox mcp sync website
 ```
 
-CLI rozdziela synchronizację skilli (`agentbox sync project`) i MCP (`agentbox mcp sync`). GUI łączy je w `Synchronizuj wszystko`.
+`agentbox sync project` synchronizuje razem skille, MCP, dokumenty i pluginy, tak jak `Synchronizuj` w GUI; `agentbox mcp sync` zapisuje wyłącznie pliki MCP. Serwery można też importować i eksportować jako JSON (`agentbox mcp import`, `agentbox mcp export`).
 
 ## Dokumenty (AGENTS.md / CLAUDE.md)
 

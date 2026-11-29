@@ -23,11 +23,14 @@ final class ListIdentityTests: XCTestCase {
         let outline = try XCTUnwrap(Self.outline(in: host))
         XCTAssertEqual(outline.numberOfRows, 2, "grupa i jej skill")
 
-        // What a click on the disclosure arrow does.
-        outline.collapseItem(outline.item(atRow: 0))
+        // What a click on the group's arrow stores.
+        UserDefaults.standard.set("example/miodkuj", forKey: "AgentboxCollapsedSkillGroups")
         try await Task.sleep(for: .seconds(1))
-
         XCTAssertEqual(outline.numberOfRows, 1, "zwinięta grupa chowa swój skill")
+
+        UserDefaults.standard.removeObject(forKey: "AgentboxCollapsedSkillGroups")
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(outline.numberOfRows, 2, "rozwinięta grupa znów pokazuje skill")
     }
 
     /// A group header has no tag, so the list put its row id (or nothing) into the selection and the

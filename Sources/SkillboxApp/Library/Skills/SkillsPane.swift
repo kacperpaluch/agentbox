@@ -37,12 +37,7 @@ struct SkillsPane: View {
         case .source:
             return Dictionary(grouping: filtered) { $0.source.kind == .git ? "Git" : "Lokalne" }.map { SkillGroup(name: $0.key, skills: $0.value) }.sorted { $0.name < $1.name }
         case .repository:
-            return Dictionary(grouping: filtered) { skill in
-                guard skill.source.kind == .git else { return "Lokalne" }
-                let trimmed = skill.source.location.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                let component = trimmed.split(separator: "/").last.map(String.init) ?? skill.source.location
-                return component.hasSuffix(".git") ? String(component.dropLast(4)) : component
-            }.map { SkillGroup(name: $0.key, skills: $0.value) }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            return Dictionary(grouping: filtered) { $0.source.repositoryName ?? "Lokalne" }.map { SkillGroup(name: $0.key, skills: $0.value) }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         case .tag:
             var values: [String: [Skill]] = [:]
             for skill in filtered { if skill.tags.isEmpty { values["Bez tagów", default: []].append(skill) } else { for tag in skill.tags { values["#\(tag)", default: []].append(skill) } } }
@@ -204,32 +199,57 @@ struct SkillsPane: View {
 
     private var skillList: some View {
         // Native selection: arrow keys and VoiceOver move through skills, which a tap gesture never allowed.
+        // A flat list with header rows, not `DisclosureGroup`s: those made the outline expand every
+        // group at once after a change of grouping, and it drew rows in the wrong places — a skill
+        // twice, a header over a skill. Collapsing a group simply leaves its rows out.
         List(selection: $selected) {
             ForEach(groups) { group in
-                DisclosureGroup(isExpanded: groupExpansion(group.name)) {
+                groupHeader(group).selectionDisabled()
+                if isExpanded(group.name) {
                     ForEach(group.items) { item in
                         SkillRow(skill: item.skill, updateAvailable: model.updateAvailable.contains(item.skill.id), matchedInContent: !search.isEmpty && !libraryNameMatches(name: item.skill.name, id: item.skill.id, tags: item.skill.tags, search: search))
+                            .padding(.leading, Space.section + Space.tight)
                             .tag(item.skill.id)
                     }
-                } label: {
-                    HStack(spacing: Space.tight + 2) {
-                        Toggle("Zaznacz grupę \(group.name)", isOn: groupCheckBinding(group.skills)).labelsHidden().toggleStyle(.checkbox)
-                            .help("Zaznacz całą grupę")
-                        Image(systemName: grouping == .repository ? "shippingbox" : grouping == .tag ? "tag" : grouping == .source ? "tray.full" : "square.grid.2x2").foregroundStyle(.tint)
-                        Text(group.name).sectionLabel()
-                        Text("\(group.skills.count)").rowMetadata()
-                        Spacer()
-                        let updates = group.skills.count { model.updateAvailable.contains($0.id) }
-                        if updates > 0 { MetaBadge(text: "\(updates) aktualizacji", tint: .orange) }
-                    }
-                    .selectionDisabled()
                 }
             }
         }
         .onDeleteCommand { if !checked.isEmpty { confirmBatchDelete = true } }
     }
 
+    private func groupHeader(_ group: SkillGroup) -> some View {
+        let expanded = isExpanded(group.name)
+        return HStack(spacing: Space.tight + 2) {
+            Button { toggle(group.name) } label: {
+                Image(systemName: "chevron.right").rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 12)
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .disabled(!search.isEmpty || grouping == .none)
+            .accessibilityLabel(expanded ? "Zwiń grupę \(group.name)" : "Rozwiń grupę \(group.name)")
+            Toggle("Zaznacz grupę \(group.name)", isOn: groupCheckBinding(group.skills)).labelsHidden().toggleStyle(.checkbox)
+                .help("Zaznacz całą grupę")
+            Image(systemName: grouping == .repository ? "shippingbox" : grouping == .tag ? "tag" : grouping == .source ? "tray.full" : "square.grid.2x2").foregroundStyle(.tint)
+            groupTitle(group.name)
+            Text("\(group.skills.count)").rowMetadata()
+            Spacer()
+            let updates = group.skills.count { model.updateAvailable.contains($0.id) }
+            if updates > 0 { MetaBadge(text: "\(updates) aktualizacji", tint: .orange) }
+        }
+        .id(group.id)
+    }
+
+    /// `owner/repo` with the owner dimmed, so `anthropics/skills` reads as a repository called
+    /// `skills` and the owner tells it apart from others of that name.
+    @ViewBuilder private func groupTitle(_ name: String) -> some View {
+        if grouping == .repository, let slash = name.firstIndex(of: "/") {
+            (Text(name[...slash]).foregroundStyle(.secondary) + Text(name[name.index(after: slash)...])).sectionLabel()
+        } else {
+            Text(name).sectionLabel()
+        }
+    }
+
     private func groupCheckBinding(_ skills: [Skill]) -> Binding<Bool> { let ids = Set(skills.map(\.id)); return Binding(get: { !ids.isEmpty && ids.isSubset(of: checked) }, set: { if $0 { selected = checked.union(ids) } else { selected = checked.subtracting(ids) } }) }
-    private func groupExpansion(_ name: String) -> Binding<Bool> { Binding(get: { !search.isEmpty || !collapsed.contains(name) || grouping == .none }, set: { if $0 { collapsed.remove(name) } else { collapsed.insert(name) } }) }
+    private func isExpanded(_ name: String) -> Bool { !search.isEmpty || !collapsed.contains(name) || grouping == .none }
+    private func toggle(_ name: String) { if collapsed.contains(name) { collapsed.remove(name) } else { collapsed.insert(name) } }
     private func chooseSkill() { let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; if panel.runModal() == .OK, let url = panel.url { Task { await model.addLocal(url) } } }
 }
