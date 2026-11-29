@@ -96,7 +96,9 @@ final class EnabledToolsTests: AgentboxTestCase {
     func testCommandLineDefaultsToEnabledClientsAndRefusesOthers() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let projectURL = root.appending(path: "project")
+        let otherURL = root.appending(path: "other")
         try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: otherURL, withIntermediateDirectories: true)
         let service = try SkillboxService(root: root.appending(path: "data"))
 
         let listed = try await AgentboxCommand.run(["tools", "set", "claude,codex"], service: service)
@@ -104,8 +106,14 @@ final class EnabledToolsTests: AgentboxTestCase {
         _ = try await AgentboxCommand.run(["project", "add", "app", projectURL.path], service: service)
         let tools = try await service.storedProjects().first?.tools
         XCTAssertEqual(tools, [.claude, .codex])
-        await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["project", "add", "other", projectURL.path, "--tools", "opencode"], service: service))
-        await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["project", "add", "other", projectURL.path, "--tools", "claud"], service: service))
+        do {
+            _ = try await AgentboxCommand.run(["project", "add", "other", otherURL.path, "--tools", "opencode"], service: service)
+            XCTFail("usunięta opcja --tools musi być błędem użycia")
+        } catch is AgentboxCommand.UsageError {}
+        do {
+            _ = try await AgentboxCommand.run(["project", "set", "app", "--tags", "seo"], service: service)
+            XCTFail("usunięta opcja --tags musi być błędem użycia")
+        } catch is AgentboxCommand.UsageError {}
         await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["tools", "set", "claude,nope"], service: service))
     }
 }

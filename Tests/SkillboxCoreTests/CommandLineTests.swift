@@ -11,7 +11,7 @@ final class CommandLineTests: AgentboxTestCase {
         let service = try SkillboxService(root: root.appending(path: "data"))
 
         _ = try await AgentboxCommand.run(["add", source.path], service: service)
-        _ = try await AgentboxCommand.run(["project", "add", "app", projectURL.path, "--tools", "claude"], service: service)
+        _ = try await AgentboxCommand.run(["project", "add", "app", projectURL.path], service: service)
         _ = try await AgentboxCommand.run(["project", "set", "app", "--skills", "notes"], service: service)
 
         let pending = try await AgentboxCommand.run(["project", "status"], service: service)
@@ -33,7 +33,7 @@ final class CommandLineTests: AgentboxTestCase {
         try FileManager.default.createDirectory(at: manual, withIntermediateDirectories: true)
         try "moje".write(to: manual.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
         let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await AgentboxCommand.run(["project", "add", "app", projectURL.path, "--tools", "claude"], service: service)
+        _ = try await AgentboxCommand.run(["project", "add", "app", projectURL.path], service: service)
 
         let listed = try await AgentboxCommand.run(["project", "adopt", "app"], service: service)
         XCTAssertTrue(listed.contains { $0.contains("reczny") }, "\(listed)")
@@ -55,8 +55,8 @@ final class CommandLineTests: AgentboxTestCase {
         try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
         let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await AgentboxCommand.run(["project", "add", "kept", kept.path, "--tools", "claude"], service: service)
-        _ = try await AgentboxCommand.run(["project", "add", "gone", gone.path, "--tools", "claude"], service: service)
+        _ = try await AgentboxCommand.run(["project", "add", "kept", kept.path], service: service)
+        _ = try await AgentboxCommand.run(["project", "add", "gone", gone.path], service: service)
         try FileManager.default.removeItem(at: gone)
 
         let listing = try await AgentboxCommand.run(["project", "remove-missing"], service: service)
@@ -91,7 +91,7 @@ final class CommandLineTests: AgentboxTestCase {
         XCTAssertTrue(serversAfterRemoval.isEmpty)
         await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["mcp", "server", "remove", "nieistniejacy"], service: service))
 
-        _ = try await AgentboxCommand.run(["project", "add", "app", projectURL.path, "--tools", "claude"], service: service)
+        _ = try await AgentboxCommand.run(["project", "add", "app", projectURL.path], service: service)
         _ = try await AgentboxCommand.run(["project", "set", "app", "--skills", "notes"], service: service)
         _ = try await AgentboxCommand.run(["sync", "project", "app"], service: service)
         XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".claude/skills/notes").path))
@@ -114,7 +114,7 @@ final class CommandLineTests: AgentboxTestCase {
         let folder = root.appending(path: "sklep")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await AgentboxCommand.run(["project", "add", "sklep", folder.path, "--tools", "claude"], service: service)
+        _ = try await AgentboxCommand.run(["project", "add", "sklep", folder.path], service: service)
 
         let empty = try await AgentboxCommand.run(["plugin", "list"], service: service)
         XCTAssertEqual(empty, ["Biblioteka nie ma jeszcze definicji pluginów"])
@@ -201,7 +201,7 @@ final class CommandLineTests: AgentboxTestCase {
         let (service, root) = try cliLibrary()
         let folder = root.appending(path: "app")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        _ = try await AgentboxCommand.run(["project", "add", "app", folder.path, "--tools", "claude"], service: service)
+        _ = try await AgentboxCommand.run(["project", "add", "app", folder.path], service: service)
         _ = try await AgentboxCommand.run(["mcp", "server", "add", "context7", "--url", "https://example.test/mcp"], service: service)
         _ = try await AgentboxCommand.run(["mcp", "assign", "app", "--servers", "context7"], service: service)
         await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["mcp", "assign", "app", "--servers", "contex7"], service: service))
@@ -216,7 +216,7 @@ final class CommandLineTests: AgentboxTestCase {
         let (service, root) = try cliLibrary()
         let folder = root.appending(path: "app")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        _ = try await AgentboxCommand.run(["project", "add", "app", folder.path, "--tools", "claude"], service: service)
+        _ = try await AgentboxCommand.run(["project", "add", "app", folder.path], service: service)
         let source = root.appending(path: "source/notes")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         try "skill".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)

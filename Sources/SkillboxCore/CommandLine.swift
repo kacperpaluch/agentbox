@@ -47,6 +47,7 @@ public enum AgentboxCommand {
         guard let command = args.first else { return [help] }
         if ["help", "--help", "-h"].contains(command) { return [help] }
         if args.contains("--help") || args.contains("-h") { return [help(forWords: args.filter { !$0.hasPrefix("-") })] }
+        try rejectUnknownOptions(in: args)
         let rest = Array(args.dropFirst())
         switch command {
         case "list":

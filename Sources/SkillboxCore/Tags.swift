@@ -14,7 +14,7 @@ public struct TagSummary: Identifiable, Hashable, Sendable {
 extension SkillboxService {
     /// Every tag in the library with what uses it, sorted by name.
     public func tagSummaries() async throws -> [TagSummary] {
-        let catalog = try await store.catalog(), config = try await store.configuration()
+        let catalog = try await store.catalog()
         let mcp = try await store.mcpConfiguration(), docs = try await store.docsConfiguration()
         var result: [String: TagSummary] = [:]
         func count(_ tags: [String], _ field: WritableKeyPath<TagSummary, Int>) {

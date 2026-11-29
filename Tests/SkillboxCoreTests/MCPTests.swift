@@ -527,4 +527,20 @@ final class MCPTests: AgentboxTestCase {
         // of lingering as an empty scaffold.
         XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: "opencode.json").path), "opencode.json zawierał tylko wpisy Agentbox, więc znika w całości")
     }
+
+    /// A server Vibe skips (SSE) never reaches `.vibe/config.toml`, so its literal header must not
+    /// block a tracked `.vibe/config.toml` — only servers actually written to that file can leak.
+    func testSkippedServerDoesNotBlockTrackedVibeConfig() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let project = root.appending(path: "project")
+        try FileManager.default.createDirectory(at: project.appending(path: ".vibe"), withIntermediateDirectories: true)
+        try "# vibe settings\n".write(to: project.appending(path: ".vibe/config.toml"), atomically: true, encoding: .utf8)
+        _ = try ProcessRunner.run("/usr/bin/git", ["init"], cwd: project)
+        _ = try ProcessRunner.run("/usr/bin/git", ["add", ".vibe/config.toml"], cwd: project)
+        let sse = MCPServer(name: "stream", transport: .sse, url: "https://example.test/sse", literalHeaders: ["Authorization": "Bearer dummy-secret"])
+
+        let vibe = try MCPRenderer.preview(tool: .vibe, project: project, servers: [sse])
+        XCTAssertTrue(vibe.added.isEmpty)
+        XCTAssertFalse(vibe.content.contains("dummy-secret"))
+    }
 }

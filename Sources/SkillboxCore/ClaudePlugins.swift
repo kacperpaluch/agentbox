@@ -210,7 +210,7 @@ extension SkillboxService {
         }
     }
 
-    public func installClaudePlugin(projectPath: String, marketplace: String?, plugin: String, scope: ClaudePluginScope) throws {
+    private func installClaudePlugin(projectPath: String, marketplace: String?, plugin: String, scope: ClaudePluginScope) throws {
         let source = marketplace?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let identifier = plugin.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !identifier.isEmpty else { throw SkillboxError.invalidInput("podaj nazwę pluginu") }
@@ -221,34 +221,5 @@ extension SkillboxService {
         // `--yes` matters for a plugin whose marketplace installs it by running a command: the CLI
         // requires it whenever stdin is not a terminal, and Agentbox always runs it without one.
         _ = try ProcessRunner.run(executable, ["plugin", "install", identifier, "--scope", scope.rawValue, "--yes"], cwd: project)
-    }
-
-    /// Removing a plugin also drops it from the project's library selection. Without that the next
-    /// synchronization would reinstall exactly what was just removed, which reads as the removal
-    /// having silently failed. A project following its folder keeps the folder's selection: the
-    /// removal applies to this folder on disk, and the shared choice is the folder's to change.
-    @discardableResult
-    public func uninstallClaudePlugin(projectPath: String, plugin: ClaudePlugin) async throws -> Bool {
-        let project = URL(fileURLWithPath: projectPath).standardizedFileURL
-        _ = try ProcessRunner.run(try Self.claudeExecutable(), ["plugin", "uninstall", plugin.id, "--scope", plugin.scope.rawValue, "--yes"], cwd: project)
-        return try await deselectClaudePlugin(projectPath: projectPath, plugin: plugin)
-    }
-
-    /// The library half of a removal, separate from the CLI call so it can be exercised without one.
-    @discardableResult
-    func deselectClaudePlugin(projectPath: String, plugin: ClaudePlugin) async throws -> Bool {
-        let project = URL(fileURLWithPath: projectPath).standardizedFileURL
-        var config = try await store.configuration()
-        guard let stored = config.projects.first(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path == project.path }) else { return false }
-        let definitions = (try await store.catalog().claudePlugins ?? []).filter { definition in
-            Self.isDeclared(definition, among: [plugin])
-        }
-        let removed = Set(definitions.map(\.id))
-        let key = stored.id.uuidString
-        guard var ids = config.selections[key]?.claudePluginIDs, ids.contains(where: { removed.contains($0) }) else { return false }
-        ids.removeAll { removed.contains($0) }
-        config.selections[key]?.claudePluginIDs = ids
-        try await store.save(config)
-        return true
     }
 }

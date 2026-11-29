@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Agentbox is a native macOS 14+ application and CLI written in Swift 6. It manages a shared library of AI skills and MCP server configurations for Claude Code, Codex, and OpenCode.
+Agentbox is a native macOS 14+ application and CLI written in Swift 6. It manages a shared library of AI skills and MCP server configurations for Claude Code, Codex, OpenCode, and Mistral Vibe.
 
 The application prepares files and directories for those clients. It does not run MCP servers, perform OAuth, or replace the clients themselves.
 

@@ -34,7 +34,7 @@ struct ProjectAttachmentsSection: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!isDirty || saving || model.isWorking || draft.tools.isEmpty)
+                .disabled(!isDirty || saving || model.isWorking)
             }
         }
         .task(id: project.id) { load() }

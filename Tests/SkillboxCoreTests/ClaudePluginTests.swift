@@ -77,54 +77,6 @@ final class ClaudePluginTests: AgentboxTestCase {
 
     // MARK: Removal
 
-    func testRemovingAPluginAlsoDropsItFromTheSelectionSoSyncDoesNotReinstallIt() async throws {
-        let (service, root) = try makeService()
-        let projectURL = root.appending(path: "project")
-        try makeFolder(projectURL)
-        let project = try await service.addProject(name: "project", path: projectURL.path, tools: [.claude])
-        let definition = ClaudePluginDefinition(name: "seo", marketplace: "vendor/seo", plugin: "seo@vendor-seo")
-        try await service.addLibraryClaudePlugin(definition)
-        try await service.setClaudePluginSelection(projectID: project.id, ids: [definition.id])
-
-        let deselected = try await service.deselectClaudePlugin(
-            projectPath: projectURL.path,
-            plugin: ClaudePlugin(id: "seo@vendor-seo", scope: .project, enabled: true)
-        )
-
-        XCTAssertTrue(deselected)
-        let remaining = try await service.selectedClaudePluginIDs(projectID: project.id)
-        XCTAssertTrue(remaining.isEmpty)
-    }
-
-    func testRemovingAPluginLeavesOtherProjectsAlone() async throws {
-        let (service, root) = try makeService()
-        let folder = root.appending(path: "group")
-        try makeFolder(folder.appending(path: "a"))
-        try makeFolder(folder.appending(path: "b"))
-        _ = try await service.addProjectRoot(
-            ProjectRoot(name: "group", path: folder.path, tools: [.claude]),
-            folders: [folder.appending(path: "a").path, folder.appending(path: "b").path],
-            selection: AttachmentSelection(tools: [.claude])
-        )
-        let definition = ClaudePluginDefinition(name: "seo", marketplace: "vendor/seo", plugin: "seo@vendor-seo")
-        try await service.addLibraryClaudePlugin(definition)
-        let listed = try await service.listProjects()
-        let project = try XCTUnwrap(listed.first { $0.name == "a" })
-        try await service.setClaudePluginSelection(projectID: project.id, ids: [definition.id])
-
-        let deselected = try await service.deselectClaudePlugin(
-            projectPath: folder.appending(path: "a").path,
-            plugin: ClaudePlugin(id: "seo@vendor-seo", scope: .project, enabled: true)
-        )
-
-        XCTAssertTrue(deselected)
-        let remaining = try await service.selectedClaudePluginIDs(projectID: project.id)
-        XCTAssertTrue(remaining.isEmpty)
-        let other = try XCTUnwrap(listed.first { $0.name == "b" })
-        let otherPlugins = try await service.selectedClaudePluginIDs(projectID: other.id)
-        XCTAssertTrue(otherPlugins.isEmpty)
-    }
-
     func testDeletingALibraryDefinitionClearsEverySelectionPointingAtIt() async throws {
         let (service, root) = try makeService()
         let projectURL = root.appending(path: "project")
@@ -261,10 +213,9 @@ final class ClaudePluginTests: AgentboxTestCase {
 
     // MARK: Rollback
 
-    /// The paths behind "Domyślne dla nowych projektów" and "Dodaj wiele" have to carry a plugin
-    /// choice, because both editors now offer one. `pruned` rewrites most of a selection on save, so
-    /// this pins down that it leaves the plugin ids alone on the way through.
-    func testPluginChoiceSurvivesProjectDefaultsAndBatchAddedFolders() async throws {
+    /// The path behind "Dodaj wiele" has to carry a plugin choice. `pruned` rewrites most of a
+    /// selection on save, so this pins down that it leaves the plugin ids alone on the way through.
+    func testPluginChoiceSurvivesBatchAddedFolders() async throws {
         let (service, root) = try makeService()
         let folder = root.appending(path: "grupa")
         try makeFolder(folder.appending(path: "alpha"))
@@ -273,15 +224,11 @@ final class ClaudePluginTests: AgentboxTestCase {
         let stored = try await service.libraryClaudePlugins()
         let id = try XCTUnwrap(stored.first).id
 
-        try await service.setProjectDefaults(AttachmentSelection(tools: [.claude], claudePluginIDs: [id]))
-        let defaults = try await service.projectDefaults()
-        XCTAssertEqual(defaults.claudePluginIDs, [id], "szablon nowych projektów gubi wybór pluginów")
-
-        // A folder added with those defaults copies them to its projects.
+        // A folder added with a plugin choice copies it to its projects.
         _ = try await service.addProjectRoot(
             ProjectRoot(name: "grupa", path: folder.path),
             folders: [folder.appending(path: "alpha").path],
-            selection: defaults
+            selection: AttachmentSelection(tools: [.claude], claudePluginIDs: [id])
         )
         let projects = try await service.listProjects()
         let project = try XCTUnwrap(projects.first)

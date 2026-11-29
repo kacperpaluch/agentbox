@@ -20,27 +20,36 @@ final class CommandLineParityTests: AgentboxTestCase {
         try await AgentboxCommand.run(args, service: service)
     }
 
-    /// The bulk edit: several project names take the same choice in one command.
+    /// The bulk edit: several project names take the same choice in one command, without clobbering
+    /// other fields that were not named.
     func testProjectSetAppliesTheSameChoiceToSeveralProjects() async throws {
         let (service, root) = try library()
         try await addSkill("notes", root: root, service: service)
+        _ = try await run(["mcp", "server", "add", "alpha", "--url", "https://alpha.test/mcp"], service)
+        _ = try await run(["mcp", "server", "add", "beta", "--url", "https://beta.test/mcp"], service)
         let folder = root.appending(path: "praca")
         for name in ["sklep", "blog"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
-        _ = try await run(["project", "root-add", "praca", folder.path, "--tools", "claude", "--skills", "notes", "--folders", "sklep,blog"], service)
+        _ = try await run(["project", "root-add", "praca", folder.path, "--skills", "notes", "--servers", "alpha", "--folders", "sklep,blog"], service)
         let stored = try await service.storedProjects()
-        for name in ["sklep", "blog"] {
-            let project = try XCTUnwrap(stored.first { $0.name == name })
+        let sklep = try XCTUnwrap(stored.first { $0.name == "sklep" })
+        let blog = try XCTUnwrap(stored.first { $0.name == "blog" })
+        for project in [sklep, blog] {
             let selection = try await service.selection(for: .project(project.id))
             XCTAssertEqual(selection.skillIDs, ["notes"], "startowy wybór kopiuje się do każdego projektu")
+            XCTAssertEqual(selection.serverIDs.count, 1, "root-add przenosi też --servers")
             XCTAssertEqual(Set(selection.tools), Set(Tool.allCases))
         }
 
+        // Give blog its own server, then bulk-clear only skills: blog must keep beta, not inherit alpha.
+        _ = try await run(["mcp", "assign", "blog", "--servers", "beta"], service)
         _ = try await run(["project", "set", "sklep", "blog", "--skills", ""], service)
-        for name in ["sklep", "blog"] {
-            let project = try XCTUnwrap(stored.first { $0.name == name })
-            let selection = try await service.selection(for: .project(project.id))
-            XCTAssertTrue(selection.skillIDs.isEmpty)
-        }
+        let sklepAfter = try await service.selection(for: .project(sklep.id))
+        let blogAfter = try await service.selection(for: .project(blog.id))
+        XCTAssertTrue(sklepAfter.skillIDs.isEmpty)
+        XCTAssertTrue(blogAfter.skillIDs.isEmpty)
+        let servers = Dictionary(uniqueKeysWithValues: try await service.mcpConfiguration().servers.map { ($0.id, $0.name) })
+        XCTAssertEqual(sklepAfter.serverIDs.compactMap { servers[$0] }, ["alpha"])
+        XCTAssertEqual(blogAfter.serverIDs.compactMap { servers[$0] }, ["beta"], "edycja zbiorcza nie nadpisuje pól, których nie podano")
         // A name and a folder belong to one project.
         await XCTAssertThrowsErrorAsync(try await self.run(["project", "set", "sklep", "blog", "--name", "inny"], service))
     }
@@ -52,9 +61,9 @@ final class CommandLineParityTests: AgentboxTestCase {
         try await addSkill("beta", root: root, service: service)
         let folder = root.appending(path: "app")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        _ = try await run(["project", "add", "app", folder.path, "--tools", "claude"], service)
+        _ = try await run(["project", "add", "app", folder.path], service)
         _ = try await run(["project", "set", "app", "--skills", "alpha"], service)
-        _ = try await run(["project", "set", "app", "--tools", "claude,codex", "--gitignore", "on"], service)
+        _ = try await run(["project", "set", "app", "--gitignore", "on"], service)
 
         let projectLoaded = try await service.storedProjects().first
 

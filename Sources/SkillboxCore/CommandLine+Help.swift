@@ -61,7 +61,7 @@ extension AgentboxCommand {
         CommandSpec("project unsync", "<projekt>", "Usuwa z folderu projektu pliki zapisane przez Agentbox"),
         CommandSpec("project remove", "<projekt> [--clean]", "Usuwa projekt z Agentbox; --clean najpierw sprząta pliki"),
         CommandSpec("project remove-missing", "[--yes]", "Usuwa z Agentbox projekty, których folderu nie ma"),
-        CommandSpec("project root-add", "<nazwa> <folder> [--skills a,b] [--folders a,b] [--no-watch]", "Tworzy folder-grupę; wybór kopiuje się do każdego dodanego projektu"),
+        CommandSpec("project root-add", "<nazwa> <folder> \(selectionOptions) [--folders a,b] [--no-watch]", "Tworzy folder-grupę; wybór kopiuje się do każdego dodanego projektu"),
         CommandSpec("project root-set", "<folder> [--name x] [--watch on|off]", "Zmienia nazwę folderu i obserwowanie nowych podfolderów"),
         CommandSpec("project roots", "Foldery nadrzędne"),
         CommandSpec("project scan", "[--root folder]", "Nowe podfoldery w obserwowanych folderach"),
@@ -138,6 +138,35 @@ extension AgentboxCommand {
     }
 
     static func help(for spec: CommandSpec) -> String { "Użycie: \(spec.usage)\n\(spec.summary)" }
+
+    /// Rejects `--options` the matched command does not declare, instead of letting helpers ignore
+    /// removed flags like `--tools` or typos. Unknown commands or subcommands are left to the
+    /// command switch so they keep producing group usage.
+    static func rejectUnknownOptions(in args: [String]) throws {
+        guard !args.isEmpty else { return }
+        var words = Array(args.prefix { !$0.hasPrefix("-") })
+        if words.first == "plugins" { words[0] = "plugin" }
+        guard !words.isEmpty else { return }
+        let matched = (1...min(words.count, 3)).reversed().compactMap { length -> CommandSpec? in
+            let prefix = Array(words.prefix(length))
+            return commands.first { $0.path == prefix }
+        }.first
+        guard let spec = matched else { return }
+        let allowed = Set(spec.options)
+        let booleanFlags: Set<String> = ["--yes", "--dry-run", "--clean", "--replace", "--no-watch", "--no-doc", "--sync", "--all", "--help"]
+        var index = 0
+        while index < args.count {
+            let arg = args[index]
+            if arg.hasPrefix("--") {
+                let flag = arg.split(separator: "=", maxSplits: 1).first.map(String.init) ?? arg
+                guard allowed.contains(flag) else {
+                    throw UsageError("Nieznana opcja \(flag) dla `agentbox \(spec.path.joined(separator: " "))`\n\n\(help(for: spec))")
+                }
+                if !arg.contains("=") && !booleanFlags.contains(flag) { index += 1 }
+            }
+            index += 1
+        }
+    }
 
     /// `--help` anywhere: the deepest command or group the words name.
     static func help(forWords words: [String]) -> String {

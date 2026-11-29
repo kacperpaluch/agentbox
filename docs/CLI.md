@@ -51,7 +51,7 @@ agentbox adopt-library [--yes]
 
 `attach` kopiuje pliki i foldery do skilla lokalnego: folder pod swoją nazwą, plik obok `SKILL.md`, z zachowaniem uprawnień. Istniejąca nazwa jest odrzucana bez `--replace`; `SKILL.md` nie można podmienić tą drogą. `files` wypisuje pliki dodatkowe skilla: ścieżkę, rozmiar w bajtach i `x` dla pliku wykonywalnego.
 
-`add` kopiuje lokalny skill albo importuje wszystkie znalezione `SKILL.md` z Git. Skill z dysku dostaje identyfikator z pola `name` w nagłówku `SKILL.md`; gdy go brak albo nie nadaje się na identyfikator — z nazwy folderu. `--id` ma pierwszeństwo. `tag` zastępuje listę tagów wskazanego skilla. `tags` wypisuje każdy tag z liczbą skilli, serwerów MCP, dokumentów i miejsc, które go używają; `tags rename` zmienia nazwę tagu wszędzie naraz — także w wyborach projektów, folderów i Tego Maca — a nazwa, która już istnieje, łączy oba tagi. `update` działa dla skilli pochodzących z Git. `delete` usuwa skill (albo kilka naraz, jak zaznaczenie wielu w aplikacji) z biblioteki i jego bezpośrednie przypisania do projektów — tak samo jak `Usuń` w szczegółach skilla; nie rusza katalogu źródłowego ani repozytorium. Skille znikają z folderów projektów przy kolejnej synchronizacji.
+`add` kopiuje lokalny skill albo importuje wszystkie znalezione `SKILL.md` z Git. Skill z dysku dostaje identyfikator z pola `name` w nagłówku `SKILL.md`; gdy go brak albo nie nadaje się na identyfikator — z nazwy folderu. `--id` ma pierwszeństwo. `tag` zastępuje listę tagów wskazanego skilla. `tags` wypisuje każdy tag z liczbą skilli, serwerów MCP i dokumentów, które go używają; `tags rename` zmienia nazwę tagu wszędzie naraz — w katalogu skilli, serwerów i dokumentów — a nazwa, która już istnieje, łączy oba tagi. `update` działa dla skilli pochodzących z Git. `delete` usuwa skill (albo kilka naraz, jak zaznaczenie wielu w aplikacji) z biblioteki i jego bezpośrednie przypisania do projektów — tak samo jak `Usuń` w szczegółach skilla; nie rusza katalogu źródłowego ani repozytorium. Skille znikają z folderów projektów przy kolejnej synchronizacji.
 
 `adopt-library` wylicza foldery z `SKILL.md` leżące w `skills/` biblioteki, których nie ma w katalogu — np. skill zapisany tam bezpośrednio przez asystenta AI — a z `--yes` dodaje do katalogu wszystkie, które się do tego nadają. Identyfikatorem jest nazwa folderu; folder z niepoprawną nazwą, z polem `name` innym niż nazwa folderu albo będący dowiązaniem symbolicznym jest wypisany z powodem (`✗`) i pominięty, a polecenie kończy się wtedy kodem błędu 1.
 
@@ -59,7 +59,7 @@ agentbox adopt-library [--yes]
 
 `agentbox update --all --dry-run` oraz `agentbox update <skill> --dry-run` wypisują zmienione pliki, różnice tekstowe, zmiany uprawnień i informacje o zasobach binarnych. Nic nie zapisują. Podgląd może zawierać prywatną treść plików. Uruchomienie aktualizacji osobnym poleceniem sprawdza źródła ponownie — do zatwierdzania dokładnie obejrzanej wersji w jednym przebiegu służy okno aktualizacji w GUI.
 
-`agentbox project explain <nazwa>` wypisuje wynik wyboru Agentbox, pochodzenie przypisań, wykluczenia, stany i ścieżki docelowe. Obejmuje też projekty zablokowane przez konflikt: problem nie ukrywa przypisań.
+`agentbox project explain <nazwa>` wypisuje wynik wyboru Agentbox, stany i ścieżki docelowe. Obejmuje też projekty zablokowane przez konflikt: problem nie ukrywa przypisań.
 
 `usage` odpowiada, gdzie skill faktycznie trafia: wypisuje liczbę projektów i ten Mac, a pod spodem nazwy projektów — dokładnie to, co zobaczy synchronizacja. Warto uruchomić przed `delete`.
 
@@ -157,7 +157,7 @@ agentbox global adopt-changes --yes
 
 `sync project` i `sync all` synchronizują razem skille, MCP, dokumenty i pluginy Claude Code wybrane dla projektu, tą samą ścieżką transakcyjną co GUI: przed zapisem powstaje backup projektu, a błąd cofa zmiany. Plugin jest instalowany tylko wtedy, gdy projekt jeszcze go nie deklaruje — ten już zainstalowany nie kosztuje wywołania CLI Claude Code. `sync all` pomija projekty, których folderu nie ma na dysku, i wypisuje je jako `? nazwa — brak folderu, pominięto` (to nie jest błąd). Zatrzymuje serię na pierwszym błędzie i wypisuje wynik dla każdego projektu — `✓` zsynchronizowany, `✗` cofnięty, `–` pominięty. Jeśli którykolwiek projekt został cofnięty albo pominięty, polecenie po wypisaniu raportu kończy się kodem 1.
 
-`sync global` zapisuje wybór skilli, dokumentu i narzędzi, a następnie kopiuje skille do katalogów użytkownika (`~/.claude/skills`, `~/.codex/skills`, `~/.config/opencode/skills`, `~/.vibe/skills`), a dokument do plików instrukcji użytkownika. Wywołany bez `--skills` i opcji dokumentu używa wyboru zapisanego wcześniej w aplikacji. Jeśli zapis do któregoś klienta się nie powiedzie, pozostali klienci — skille i dokumenty — wracają do stanu sprzed polecenia.
+`sync global` zapisuje wybór skilli i dokumentu, a następnie kopiuje skille do katalogów użytkownika (`~/.claude/skills`, `~/.codex/skills`, `~/.config/opencode/skills`, `~/.vibe/skills`), a dokument do plików instrukcji użytkownika. Wywołany bez `--skills` i opcji dokumentu używa wyboru zapisanego wcześniej w aplikacji. Jeśli zapis do któregoś klienta się nie powiedzie, pozostali klienci — skille i dokumenty — wracają do stanu sprzed polecenia.
 
 `--docs <id>` wybiera dokument dla Tego Maca, a `--no-doc` go odpina; skille zostają wtedy takie, jak były zapisane. Dokument trafia do `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md` i `~/.vibe/AGENTS.md` zaznaczonych narzędzi, a wiersz `<narzędzie> dokument:` mówi, co się z nim stanie: `+id` (dodany), `~id` (nowa treść), `-id` (usunięty) albo `bez zmian`.
 
@@ -223,7 +223,7 @@ agentbox mcp export context7 > context7.json
 agentbox mcp server edit context7 --file context7.json [--name context7-nowy]
 ```
 
-`mcp assign` zastępuje bezpośrednie serwery i tagi MCP projektu. Nieznana nazwa w `--servers` odrzuca całe polecenie i niczego nie zmienia. Wartości `--env` i `--headers` w `server add` są odwołaniami do zmiennych systemowych (`TOKEN=TOKEN` znaczy „weź zmienną `TOKEN`”). `mcp preview` wypisuje pliki tak, jak zostaną zapisane — łącznie z tokenami zapisanymi jako wartości lokalne — i zaczyna od ostrzeżenia o tym.
+`mcp assign` zastępuje serwery MCP projektu. Nieznana nazwa w `--servers` odrzuca całe polecenie i niczego nie zmienia. Wartości `--env` i `--headers` w `server add` są odwołaniami do zmiennych systemowych (`TOKEN=TOKEN` znaczy „weź zmienną `TOKEN`”). `mcp preview` wypisuje pliki tak, jak zostaną zapisane — łącznie z tokenami zapisanymi jako wartości lokalne — i zaczyna od ostrzeżenia o tym.
 
 `mcp import` to `Dodaj serwer → Wklej JSON…`: czyta JSON w formacie `mcpServers` (albo definicję jednego serwera) z pliku lub ze standardowego wejścia (`-`). Bez `--yes` wypisuje znalezione serwery i to, czy zastąpią istniejące; z `--yes` je zapisuje. `--servers` zawęża import do wybranych nazw; nazwa, której nie ma w pliku, przerywa import. Serwer o istniejącej nazwie jest zastępowany, ale zachowuje swoje tagi i włączenie. Wartość `${VAR}` staje się odwołaniem do zmiennej systemowej, każda inna — wartością lokalną w `mcp.json`.
 
@@ -262,21 +262,15 @@ agentbox plugin add "Tylko tu" narzedzie@vendor --scope local
 agentbox plugin set "Claude SEO" [--name x] [--plugin p@m] [--marketplace źródło] [--scope project|local]
 agentbox plugin assign sklep --plugins "Claude SEO,Miodkuj"
 agentbox plugin remove "Claude SEO"
-
-agentbox plugin installed sklep
-agentbox plugin install sklep narzedzie@vendor [--marketplace vendor/repo] [--scope project|local]
-agentbox plugin uninstall sklep narzedzie@vendor
 ```
 
-`plugin list` wypisuje definicje z biblioteki: nazwę, identyfikator `plugin@marketplace`, źródło marketplace, zakres i to, gdzie definicja jest wybrana — z tym samym liczeniem co `agentbox usage`, więc widać dziedziczenie z folderu nadrzędnego.
+`plugin list` wypisuje definicje z biblioteki: nazwę, identyfikator `plugin@marketplace`, źródło marketplace, zakres i to, gdzie definicja jest wybrana — z tym samym liczeniem co `agentbox usage`.
 
 `plugin add` zapisuje definicję w bibliotece. Pierwszy argument to nazwa własna, którą potem podajesz w `assign`, drugi to identyfikator, którego użyje Claude Code. `--marketplace` wskazuje źródło (repozytorium GitHub albo URL) i jest opcjonalne dla pluginu z już dodanego marketplace'u. `--scope project` (domyślnie) zapisuje wybór w `.claude/settings.json`, czyli wspólnie z zespołem; `--scope local` — w `.claude/settings.local.json`, czyli tylko na tym Macu.
 
-`plugin assign` zastępuje wybór pluginów projektu, dokładnie jak `mcp assign` i `docs assign`; pusta lista czyści wybór. Projekt, który dziedziczy ustawienia z folderu nadrzędnego, jest odrzucany z wyjaśnieniem — wybór należy wtedy do folderu. Samo przypisanie niczego nie instaluje: robi to dopiero `agentbox sync project <nazwa>` albo `refresh`, i tylko dla pluginu, którego projekt jeszcze nie deklaruje.
+`plugin assign` zastępuje wybór pluginów projektu, dokładnie jak `mcp assign` i `docs assign`; pusta lista czyści wybór. Samo przypisanie niczego nie instaluje: robi to dopiero `agentbox sync project <nazwa>` albo `refresh`, i tylko dla pluginu, którego projekt jeszcze nie deklaruje.
 
-`plugin set` zmienia istniejącą definicję (to, czego nie podasz, zostaje). `plugin remove` usuwa definicję z biblioteki i z wyboru wszystkich projektów, podając przy tym, kogo dotyczyła. Pluginy zainstalowane wcześniej przez Claude Code zostają w projektach — Agentbox przestaje jedynie o nie prosić.
-
-`plugin installed`, `install` i `uninstall` działają na tym, co Claude Code ma faktycznie w projekcie — tak jak sekcja pluginów w `Przegląd` inspektora i `Zainstaluj plugin Claude ręcznie…`. `installed` wypisuje identyfikator, zakres i to, czy plugin jest włączony. `install` instaluje pojedynczy plugin bez definicji w bibliotece, uruchamiając CLI Claude Code. `uninstall` przyjmuje identyfikator z `installed`; jeśli plugin był też wybrany z biblioteki, wybór jest usuwany, żeby synchronizacja go nie przywróciła.
+`plugin set` zmienia istniejącą definicję (to, czego nie podasz, zostaje). `plugin remove` usuwa definicję z biblioteki i z wyboru wszystkich projektów, podając przy tym, kogo dotyczyła. Pluginy zainstalowane wcześniej przez Claude Code zostają w projektach — Agentbox przestaje jedynie o nie prosić. Ręczną instalacją i usuwaniem pluginów zarządza samo Claude Code (`/plugin`); lista zainstalowanych pluginów projektu jest widoczna diagnostycznie w zakładce `Przegląd` inspektora.
 
 ## Kopie zapasowe
 

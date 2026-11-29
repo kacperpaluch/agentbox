@@ -33,12 +33,14 @@ struct BatchEditView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(saving || projects.isEmpty || selection.tools.isEmpty || model.isWorking)
+                .disabled(saving || projects.isEmpty || model.isWorking)
             }
         }
         .sheetFrame(width: 760, height: 680)
         .onAppear {
-            selection = projects.first.map { model.selection(for: .project($0.id)) } ?? AttachmentSelection(tools: model.enabledTools)
+            var initial = projects.first.map { model.selection(for: .project($0.id)) } ?? AttachmentSelection(tools: model.enabledTools)
+            if initial.tools.isEmpty { initial.tools = model.enabledTools }
+            selection = initial
             manageGitignore = projects.first?.manageGitignore ?? false
         }
     }

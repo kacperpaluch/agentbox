@@ -6,6 +6,16 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.49.1] - 2026-11-29
+
+### Naprawiono
+
+- Formularz wyboru projektu, edycja zbiorcza oraz arkusze dodawania projektu nie blokują już przycisku zapisu, gdy projekt nie ma jeszcze wpisu narzędzi w `selections.json` (narzędzia są ustawieniem całego Maca i nie da się ich wybrać w formularzu).
+- `agentbox project set` dla wielu projektów zmienia tylko podane opcje (`--skills`, `--servers`, `--docs`, `--plugins`, `--gitignore`), zostawiając pozostałe pola każdego projektu bez zmian zamiast kopiować cały wybór z pierwszego projektu.
+- Serwer pominięty przez Mistral Vibe (np. SSE) nie blokuje już synchronizacji śledzonego w Git pliku `.vibe/config.toml` przez lokalne wartości, skoro nie trafia do tego pliku.
+- CLI odrzuca nieznane i usunięte flagi (np. `--tools`, `--tags`) błędem użycia zamiast je po cichu ignorować; `agentbox project root-add` obsługuje cały zestaw opcji wyboru (`--skills`, `--servers`, `--docs`, `--plugins`), zgodnie z instrukcją CLI.
+- Usunięto martwy kod po funkcjach wycofanych w 0.49.0 (`projectDefaults`, ręczne usuwanie pluginów w rdzeniu) oraz uaktualniono `docs/CLI.md`, `docs/USER_GUIDE.md` i `AGENTS.md`.
+
 ## [0.49.0] - 2026-11-29
 
 Wydania 0.46.0–0.49.0 opisane w tym wpisie ukazały się razem jako 0.49.0: uproszczenie modelu (foldery jako grupy, wybór wprost, narzędzia globalnie) i usunięcie funkcji bez użycia.
@@ -1130,7 +1140,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.49.1...HEAD
+[0.49.1]: https://github.com/kacperpaluch/agentbox/compare/v0.49.0...v0.49.1
 [0.49.0]: https://github.com/kacperpaluch/agentbox/compare/v0.45.1...v0.49.0
 [0.45.1]: https://github.com/kacperpaluch/agentbox/compare/v0.45.0...v0.45.1
 [0.45.0]: https://github.com/kacperpaluch/agentbox/compare/v0.44.0...v0.45.0

@@ -36,7 +36,7 @@ struct ProjectEditor: View {
             }.padding(24) }
             SheetFooter {
                 Button("Anuluj") { dismiss() }
-                Button("Zapisz") { Task { if await save() { dismiss() } } }.buttonStyle(.borderedProminent).disabled(saving || name.isEmpty || path.isEmpty || selection.tools.isEmpty)
+                Button("Zapisz") { Task { if await save() { dismiss() } } }.buttonStyle(.borderedProminent).disabled(saving || name.isEmpty || path.isEmpty)
             }
         }
         .sheetFrame(width: 700, height: project == nil ? 640 : 260)

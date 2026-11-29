@@ -208,6 +208,7 @@ enum MCPRenderer {
     /// which used to get an empty scaffold in every repository — and cleans such scaffolds up.
     static func preview(tool: Tool, project: URL, servers: [MCPServer], secrets: [String: String] = [:]) throws -> MCPPreview {
         var names = servers.map(\.name)
+        var checkedServers = servers
         let previous = try manifest(project)[tool.rawValue] ?? []
         let file: URL
         let content: String
@@ -237,10 +238,11 @@ enum MCPRenderer {
             // and Codex too, and the old per-project Vibe switch that used to be the answer is gone.
             let supported = servers.filter(vibeSupports)
             names = supported.map(\.name)
+            checkedServers = supported
             file = project.appending(path: ".vibe/config.toml")
             content = try vibeMerged(file: file, servers: supported, previouslyManaged: Set(previous), secrets: secrets)
         }
-        try refuseLocalValuesInTrackedFile(file, project: project, servers: servers)
+        try refuseLocalValuesInTrackedFile(file, project: project, servers: checkedServers)
         return MCPPreview(tool: tool, file: file.path, content: content,
                           added: Array(Set(names).subtracting(previous)).sorted(), removed: Array(Set(previous).subtracting(names)).sorted(),
                           staleFile: stale?.path, staleContent: stale?.content)

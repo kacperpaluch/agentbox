@@ -42,18 +42,19 @@ extension AgentboxCommand {
             if names.count > 1, option("--name", in: args) != nil || option("--path", in: args) != nil {
                 throw SkillboxError.invalidInput("--name i --path zmieniają jeden projekt — podaj jedną nazwę")
             }
-            var selection = try await service.selection(for: .project(projects[0].id))
-            _ = try await applySelectionOptions(args, to: &selection, service: service)
             let gitignore = try onOff("--gitignore", in: args)
             if names.count == 1, var project = projects.first {
+                var selection = try await service.selection(for: .project(project.id))
+                _ = try await applySelectionOptions(args, to: &selection, service: service)
                 if let name = option("--name", in: args) { project.name = name }
                 if let path = option("--path", in: args) { project.path = URL(fileURLWithPath: path).standardizedFileURL.path }
                 if let gitignore { project.manageGitignore = gitignore }
                 try await service.updateProject(project, selection: selection)
                 return ["Zapisano projekt \(project.name) — sprawdź podgląd: agentbox sync project \(project.name) --dry-run"]
             }
+            let patch = try await selectionPatch(args, service: service)
             let ids = projects.map { $0.id }
-            try await service.setSelection(selection, forProjects: ids, manageGitignore: gitignore)
+            try await service.updateSelections(patch, forProjects: ids, manageGitignore: gitignore)
             return ["Zapisano \(PolishNoun.project(projects.count)): \(projects.map(\.name).joined(separator: ", ")) — sprawdź podgląd: agentbox sync all --dry-run"]
         case "root-set" where rest.count >= 2:
             guard var root = try await service.projectRoots().first(where: { $0.name == rest[1] }) else { throw SkillboxError.projectNotFound("folder \(rest[1])") }
@@ -112,7 +113,8 @@ extension AgentboxCommand {
             // own scan proposes everything it holds.
             let picked = csv("--folders", in: args).map { folderURL.appending(path: $0).path }
             let root = ProjectRoot(name: rest[1], path: folderURL.path, watchesNewFolders: !args.contains("--no-watch"))
-            let selection = AttachmentSelection(skillIDs: csv("--skills", in: args))
+            var selection = AttachmentSelection()
+            _ = try await applySelectionOptions(args, to: &selection, service: service)
             let stored = try await service.addProjectRoot(root, folders: picked, selection: selection)
             return ["Dodano folder nadrzędny \(stored.name) (\(PolishNoun.project(picked.count)))"]
         case "roots":
@@ -163,33 +165,41 @@ extension AgentboxCommand {
     /// (`--skills ""`) clears that part. Every name is checked before anything is written, so a typo
     /// changes nothing. Returns whether any option was named.
     static func applySelectionOptions(_ args: [String], to selection: inout AttachmentSelection, service: SkillboxService) async throws -> Bool {
-        var named = false
-        let skills = try await service.listSkills().map(\.id)
+        let patch = try await selectionPatch(args, service: service)
+        if let skillIDs = patch.skillIDs { selection.skillIDs = skillIDs }
+        if let serverIDs = patch.serverIDs { selection.serverIDs = serverIDs }
+        if let docIDs = patch.docIDs { selection.docIDs = docIDs }
+        if let claudePluginIDs = patch.claudePluginIDs { selection.claudePluginIDs = claudePluginIDs }
+        return patch.skillIDs != nil || patch.serverIDs != nil || patch.docIDs != nil || patch.claudePluginIDs != nil
+    }
+
+    static func selectionPatch(_ args: [String], service: SkillboxService) async throws -> SkillboxService.SelectionPatch {
+        var patch = SkillboxService.SelectionPatch()
         if option("--skills", in: args) != nil {
+            let skills = try await service.listSkills().map(\.id)
             let ids = csv("--skills", in: args)
             try SkillboxService.requireKnown(ids, among: skills, kind: "skille")
-            selection.skillIDs = ids
-            named = true
+            patch.skillIDs = ids
         }
         if option("--servers", in: args) != nil {
             let servers = try await service.mcpConfiguration().servers
             let names = Set(csv("--servers", in: args))
             let unknown = names.subtracting(servers.map(\.name))
             guard unknown.isEmpty else { throw SkillboxError.mcpConflict("nieznane serwery MCP: \(unknown.sorted().joined(separator: ", ")) — nic nie zmieniono") }
-            selection.serverIDs = servers.filter { names.contains($0.name) }.map(\.id); named = true
+            patch.serverIDs = servers.filter { names.contains($0.name) }.map(\.id)
         }
         if option("--docs", in: args) != nil {
             let ids = csv("--docs", in: args)
             try SkillboxService.requireKnown(ids, among: try await service.docsConfiguration().docs.map(\.id), kind: "dokumenty")
             guard ids.count <= 1 else { throw SkillboxError.docConflict("projekt może mieć jeden dokument: \(ids.sorted().joined(separator: ", "))") }
-            selection.docIDs = ids; named = true
+            patch.docIDs = ids
         }
         if option("--plugins", in: args) != nil {
             var ids: [UUID] = []
             for name in csv("--plugins", in: args) { ids.append(try await resolvePlugin(name, service: service).id) }
-            selection.claudePluginIDs = ids; named = true
+            patch.claudePluginIDs = ids
         }
-        return named
+        return patch
     }
 
     /// A selection as the picker shows it, with names instead of ids.

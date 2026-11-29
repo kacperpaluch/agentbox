@@ -121,6 +121,45 @@ extension SkillboxService {
         try await store.save(config)
     }
 
+    /// Only the named attachment fields to replace in a bulk CLI edit; `nil` leaves a project's
+    /// existing choice for that kind untouched.
+    public struct SelectionPatch: Sendable {
+        public var skillIDs: [String]?
+        public var serverIDs: [UUID]?
+        public var docIDs: [String]?
+        public var claudePluginIDs: [UUID]?
+        public init(skillIDs: [String]? = nil, serverIDs: [UUID]? = nil, docIDs: [String]? = nil, claudePluginIDs: [UUID]? = nil) {
+            self.skillIDs = skillIDs; self.serverIDs = serverIDs
+            self.docIDs = docIDs; self.claudePluginIDs = claudePluginIDs
+        }
+    }
+
+    /// Applies a partial selection change to several projects in one save and one snapshot, keeping
+    /// each project's own choices for any kind the patch leaves `nil`.
+    public func updateSelections(_ patch: SelectionPatch, forProjects ids: [UUID], manageGitignore: Bool? = nil) async throws {
+        guard !ids.isEmpty else { return }
+        var config = try await store.configuration()
+        let known = Set(config.projects.map(\.id))
+        if let missing = ids.first(where: { !known.contains($0) }) {
+            throw SkillboxError.projectNotFound(missing.uuidString)
+        }
+        let targets = Set(ids)
+        for id in ids {
+            var selection = config.storedSelection(for: .project(id))
+            if let skillIDs = patch.skillIDs { selection.skillIDs = skillIDs }
+            if let serverIDs = patch.serverIDs { selection.serverIDs = serverIDs }
+            if let docIDs = patch.docIDs { selection.docIDs = docIDs }
+            if let claudePluginIDs = patch.claudePluginIDs { selection.claudePluginIDs = claudePluginIDs }
+            config.selections[id.uuidString] = Self.pruned(selection)
+        }
+        if let manageGitignore {
+            for index in config.projects.indices where targets.contains(config.projects[index].id) {
+                config.projects[index].manageGitignore = manageGitignore
+            }
+        }
+        try await store.save(config)
+    }
+
     /// A selected tag already covers everything carrying it, so the redundant individual picks are
     /// dropped on save — otherwise removing the tag later would silently leave them behind.
     ///
@@ -141,18 +180,6 @@ extension SkillboxService {
 }
 
 extension SkillboxService {
-    /// The local template offered when adding a project. Unlike `global`, it never synchronizes
-    /// anything on its own and does not affect existing projects.
-    public func projectDefaults() async throws -> AttachmentSelection {
-        try await store.configuration().projectDefaults
-    }
-
-    public func setProjectDefaults(_ selection: AttachmentSelection) async throws {
-        var config = try await store.configuration()
-        config.projectDefaults = Self.pruned(selection)
-        try await store.save(config)
-    }
-
     /// Clients this Mac uses; every synchronization skips the others. See `LocalConfiguration.enabledTools`.
     public func enabledTools() async throws -> [Tool] {
         try await store.configuration().activeTools

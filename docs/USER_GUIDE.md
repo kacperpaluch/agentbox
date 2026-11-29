@@ -14,7 +14,7 @@ Pasek boczny ma trzy pozycje, odpowiadające dwóm pojęciom: rzeczom, które zb
 | --- | --- |
 | `Biblioteka` | skille, serwery MCP i dokumenty — jedna lista z przełącznikiem typu, wspólnym wyszukiwaniem i filtrem tagów |
 | `Projekty` | ten Mac, foldery nadrzędne i projekty w jednej tabeli; zaznaczony wiersz otwiera się w inspektorze po prawej |
-| `Ustawienia` | folder biblioteki, aktualizacje, CLI, domyślne dla nowych projektów oraz `Backup i odzyskiwanie` |
+| `Ustawienia` | folder biblioteki, używane narzędzia, aktualizacje, CLI oraz `Backup i odzyskiwanie` |
 
 Liczba przy `Projekty` w pasku bocznym mówi, ile projektów czeka na synchronizację albo ma problem (pomarańczowa, gdy jest problem: brak folderu albo zablokowana synchronizacja). Szara liczba obok to nowe podfoldery w obserwowanych folderach.
 
@@ -56,7 +56,7 @@ Pusta biblioteka i pusta lista projektów same podpowiadają pierwszy krok: przy
 
 `Dodaj skill → Z folderu na dysku` kopiuje do biblioteki katalog z `SKILL.md`. `Z repozytorium Git` przyjmuje adres i opcjonalny podfolder; każdy znaleziony katalog z `SKILL.md` jest importowany osobno, a kilka adresów można wkleić naraz, po jednym w linii. Link GitHub do konkretnego folderu, np. `https://github.com/anthropics/skills/tree/main/skills/docx`, sam wskazuje repozytorium (`anthropics/skills`), branch (`main`) i podfolder (`skills/docx`).
 
-Listę skilli grupuje `Grupuj i sortuj`: po repozytorium, tagu, źródle albo bez grupowania. Grupa repozytorium nazywa się jak na GitHubie — `właściciel/repo`, np. `anthropics/skills` albo `ChromeDevTools/chrome-devtools-mcp`, z wyszarzonym właścicielem — więc repozytoria o tej samej nazwie (np. kilka `skills`) są osobnymi grupami. Strzałka przy nagłówku zwija grupę; Agentbox pamięta zwinięte grupy.
+Lista skilli grupuje je po repozytorium — `właściciel/repo`, np. `anthropics/skills` albo `ChromeDevTools/chrome-devtools-mcp`, z wyszarzonym właścicielem — więc repozytoria o tej samej nazwie (np. kilka `skills`) są osobnymi grupami; skille lokalne mają wspólną grupę `Lokalne`. Strzałka przy nagłówku zwija grupę; Agentbox pamięta zwinięte grupy.
 
 ### Wyszukiwanie i tagi
 
@@ -86,9 +86,9 @@ Zwykła aktualizacja nie synchronizuje projektów. `Narzędzia → Odśwież bib
 
 Podczas analizy JSON Agentbox pokazuje, jak zapisze każdą zmienną środowiskową i każdy nagłówek. `${NAZWA}` jest odwołaniem do zmiennej systemowej — do plików projektu trafia samo odwołanie. W nagłówku `Authorization` odwołaniem jest postać `Bearer ${NAZWA}`; samo `${NAZWA}` bez `Bearer` zostaje zapisane dosłownie, tak jak je wpisano. Każda inna wartość — także token — jest wartością lokalną: zostaje zapisana w `mcp.json` i trafia wprost do plików projektów, do których serwer jest przypisany. Agentbox nie rozpoznaje sekretów automatycznie.
 
-Obsługiwane transporty to lokalny STDIO oraz zdalne HTTP i SSE. `"type": "sse"` jest zachowywany przy imporcie i zapisywany w `.mcp.json` Claude Code jako `sse`; OpenCode i Codex mają jeden rodzaj serwera zdalnego, więc dla nich SSE wygląda tak samo jak HTTP. Vibe obsługuje tylko streamable HTTP, więc serwer SSE przypisany do projektu z Vibe zatrzymuje synchronizację.
+Obsługiwane transporty to lokalny STDIO oraz zdalne HTTP i SSE. `"type": "sse"` jest zachowywany przy imporcie i zapisywany w `.mcp.json` Claude Code jako `sse`; OpenCode i Codex mają jeden rodzaj serwera zdalnego, więc dla nich SSE wygląda tak samo jak HTTP.
 
-Vibe nie rozwija `${NAZWA}` i przekazuje serwerowi STDIO tylko podstawowe zmienne, takie jak `PATH` i `HOME`. Serwer STDIO z odwołaniem do zmiennej systemowej zatrzymuje więc synchronizację projektu z Vibe — zapisz wartość w serwerze albo odznacz Vibe w tym projekcie. Serwer HTTP może pobrać ze zmiennej jeden nagłówek: `Authorization: Bearer ${NAZWA}` albo dowolny inny nagłówek `${NAZWA}`.
+Vibe obsługuje tylko streamable HTTP i nie przekazuje serwerom STDIO zmiennych systemowych (poza podstawowymi, takimi jak `PATH` i `HOME`), a dla HTTP czyta ze zmiennej tylko jeden nagłówek (`Authorization: Bearer ${NAZWA}` albo dowolny inny nagłówek `${NAZWA}`). Serwer, którego Vibe nie umie zapisać (SSE, STDIO ze zmienną systemową albo HTTP z więcej niż jednym nagłówkiem ze zmiennej), jest w Vibe pomijany, a pozostali klienci dostają go normalnie.
 
 Importer przyjmuje zarówno mapę `mcpServers`, jak i pojedynczą definicję, na przykład obiekt zawierający `command`, `args` i `env`. W tym drugim przypadku wpisz nazwę serwera w polu nad przyciskiem „Analizuj” albo zaakceptuj nazwę zaproponowaną z argumentów; `env` nigdy nie jest wtedy traktowane jako osobny serwer. Jeśli macOS wstawi typograficzne cudzysłowy zamiast znaków JSON-a, Agentbox spróbuje je automatycznie poprawić podczas importu.
 
@@ -107,7 +107,7 @@ Wartość z `mcp.json` może zostać zapisana jawnie w wynikowym pliku MCP proje
 
 Po imporcie `Biblioteka → MCP` → dwuklik na serwerze (albo „…” → `Szczegóły…`) → `JSON` daje pełną konfigurację jednego serwera jako tekst do ręcznej edycji. Formularz i JSON to dwa widoki tego samego szkicu: przełączenie przenosi niezapisane zmiany, a JSON z błędem zostaje otwarty z opisem problemu. Import i edycja JSON sprawdzają typy pól (`command`, `args`, `url`, `env`, `headers`) i odrzucają niepoprawną strukturę ze wskazaniem ścieżki, zamiast zapisywać puste wartości. Wartości są widoczne wprost, bo Agentbox jest lokalną aplikacją dla jednej osoby.
 
-`Edytuj wszystko jako JSON` na liście serwerów otwiera osobny, prosty widok dla całej konfiguracji naraz: popraw i `Zapisz`, bez kroku analizy i zaznaczania — to edycja własnej konfiguracji, nie import czegoś nowego. Checkboxy przy serwerach pozwalają zaznaczyć kilka naraz i dodać im tagi jedną operacją, tak jak w Bibliotece.
+Checkboxy przy serwerach pozwalają zaznaczyć kilka naraz i dodać im tagi jedną operacją, tak jak w Bibliotece.
 
 Menu przy serwerze ma także `Duplikuj…`. Wpisz własną nową nazwę techniczną, a Agentbox od razu utworzy niezależną kopię 1:1 transportu, URL-a, argumentów, zmiennych, nagłówków, wartości lokalnych i tagów. Kopia nie przejmuje żadnych przypisań do projektów.
 
@@ -168,13 +168,11 @@ Skille pochodzące z Git są tylko do odczytu. `Aktualizuj` zastępuje taki skil
 
 ### Pluginy Claude w projekcie
 
-Pluginy, które Claude Code ma zainstalowane w projekcie, są na końcu zakładki `Przegląd`, z przyciskiem `Usuń` (sekcja pojawia się tylko wtedy, gdy coś jest zainstalowane). Ręczną instalację otwiera menu `⋯` w nagłówku inspektora → `Zainstaluj plugin Claude ręcznie…`. Podaj opcjonalny marketplace oraz identyfikator pluginu, np. `claude-seo@agricidaniel-claude-seo`. Zakres `Projekt` zapisuje aktywację w `.claude/settings.json`, więc plik można współdzielić z zespołem. `Tylko ten Mac` używa `.claude/settings.local.json` i nie powinien trafiać do repozytorium. Agentbox zleca instalację samemu Claude Code, aby jego zależności i cache pozostały spójne. Przed instalacją sprawdź źródło: plugin może dodawać hooki, serwery MCP oraz programy wykonywalne.
+Pluginy, które Claude Code ma zainstalowane w projekcie, są widoczne diagnostycznie na końcu zakładki `Przegląd` (sekcja pojawia się tylko wtedy, gdy coś jest zainstalowane). Ręczną instalację i usuwanie pluginów robi się bezpośrednio w Claude Code (`/plugin`). Agentbox przy synchronizacji zleca instalację zdefiniowanych w bibliotece pluginów samemu Claude Code, aby jego zależności i cache pozostały spójne; przed dodaniem definicji sprawdź źródło, bo plugin może dodawać hooki, serwery MCP oraz programy wykonywalne.
 
-Jeśli plugin ma być używany w wielu projektach, dodaj go raz w `Biblioteka → Pluginy` albo poleceniem `agentbox plugin add <nazwa> <plugin@marketplace> [--marketplace źródło]`; `agentbox plugin assign <projekt> --plugins <nazwy>` wybiera je dla projektu, a `agentbox plugin list` pokazuje, gdzie każda definicja jest używana. W inspektorze projektu, w zakładce `Wybór`, zaznacz definicję w sekcji `Pluginy Claude` i kliknij `Zapisz`. Następne `Synchronizuj` instaluje zaznaczone pluginy przez Claude Code dla tego projektu. Projekt z zaznaczonym, jeszcze niezainstalowanym pluginem ma na liście plakietkę „do zsynchronizowania”, a podgląd synchronizacji rozróżnia pluginy `Już w projekcie` od tych, które zostaną zainstalowane.
+Jeśli plugin ma być używany w wielu projektach, dodaj go raz w `Biblioteka → Pluginy` albo poleceniem `agentbox plugin add <nazwa> <plugin@marketplace> [--marketplace źródło]`; `agentbox plugin assign <projekt> --plugins <nazwy>` wybiera je dla projektu, a `agentbox plugin list` pokazuje, gdzie każda definicja jest używana. Zakres `Projekt` zapisuje aktywację w `.claude/settings.json` (wspólnie z zespołem), a `Tylko ten Mac` — w `.claude/settings.local.json`. W inspektorze projektu, w zakładce `Wybór`, zaznacz definicję w sekcji `Pluginy Claude` i kliknij `Zapisz`. Następne `Synchronizuj` instaluje zaznaczone pluginy przez Claude Code dla tego projektu. Projekt z zaznaczonym, jeszcze niezainstalowanym pluginem ma na liście plakietkę „do zsynchronizowania”, a podgląd synchronizacji rozróżnia pluginy `Już w projekcie` od tych, które zostaną zainstalowane.
 
-Definicję w bibliotece można poprawić (`Edytuj`) — poprawka obowiązuje wszystkie projekty, które ją mają zaznaczoną — albo usunąć. Usunięcie kasuje definicję i wybór we wszystkich projektach, więc synchronizacja przestaje instalować ten plugin; tego, co Claude Code już zainstalował na dysku, nie rusza.
-
-`Usuń` przy pluginie aktywnym w projekcie odinstalowuje go przez Claude Code i jednocześnie odznacza w wyborze tego projektu, więc kolejna synchronizacja go nie przywróci.
+Definicję w bibliotece można poprawić (`Edytuj`) — poprawka obowiązuje wszystkie projekty, które ją mają zaznaczoną — albo usunąć. Usunięcie kasuje definicję i wybór we wszystkich projektach, więc synchronizacja przestaje instalować ten plugin; tego, co Claude Code już zainstalował na dysku, nie rusza. Odznaczenie pluginu w projekcie również przestaje o niego prosić; aby usunąć go z dysku, użyj `/plugin` w Claude Code.
 
 Projekty w jednym folderze mają własne wybory pluginów; ten sam wybór dla kilku ustawisz edycją zbiorczą. Sekcja `Pluginy Claude` jest też w formularzu nowego projektu.
 
@@ -277,7 +275,7 @@ Skill poprawiony wprost w katalogu użytkownika, np. w `~/.claude/skills/<skill>
 
 ### Mistral Vibe
 
-Skille trafiają do `.vibe/skills/`, a serwery MCP do bloku `[[mcp_servers]]` na końcu `.vibe/config.toml`; pozostałe ustawienia w tym pliku zostają bez zmian. Vibe czyta folder `.vibe/` projektu tylko wtedy, gdy folder jest zaufany. Zaufane foldery Vibe trzyma w `~/.vibe/trusted_folders.toml`, a `vibe --trust` ufa folderowi na jedno uruchomienie. Serwery z projektu łączą się z serwerami z `~/.vibe/config.toml` po nazwie: serwer o tej samej nazwie zastępuje globalny, a pozostałe globalne działają dalej. Vibe jest włączany razem z pozostałymi klientami w `Ustawienia → Używane narzędzia`, więc po aktualizacji dostaje `.vibe/` także w projektach, które go wcześniej nie miały. Vibe wyraża mniej niż pozostałe klienty: nie przekazuje serwerom stdio zmiennych systemowych, czyta jeden nagłówek HTTP i nie obsługuje SSE. Taki serwer jest pomijany tylko w Vibe — reszta klientów dostaje go normalnie. Własny serwer o nazwie przypisanego serwera zatrzymuje synchronizację, tak jak w innych klientach. Serwer logujący się przez OAuth dodaj w samym Vibe (`vibe mcp add <url>`), a nie przypisuj go w Agentbox do projektu z Vibe: wpis z projektu nie ma danych logowania, a zastąpiłby globalny wpis o tej samej nazwie. Vibe nie ma też odpowiednika wyłączania serwerów globalnych w jednym projekcie, więc ta opcja dotyczy tylko Codex i Claude Code.
+Skille trafiają do `.vibe/skills/`, a serwery MCP do bloku `[[mcp_servers]]` na końcu `.vibe/config.toml`; pozostałe ustawienia w tym pliku zostają bez zmian. Vibe czyta folder `.vibe/` projektu tylko wtedy, gdy folder jest zaufany. Zaufane foldery Vibe trzyma w `~/.vibe/trusted_folders.toml`, a `vibe --trust` ufa folderowi na jedno uruchomienie. Serwery z projektu łączą się z serwerami z `~/.vibe/config.toml` po nazwie: serwer o tej samej nazwie zastępuje globalny, a pozostałe globalne działają dalej. Vibe jest włączany razem z pozostałymi klientami w `Ustawienia → Używane narzędzia`, więc po aktualizacji dostaje `.vibe/` także w projektach, które go wcześniej nie miały. Vibe wyraża mniej niż pozostałe klienty: nie przekazuje serwerom stdio zmiennych systemowych, czyta jeden nagłówek HTTP i nie obsługuje SSE. Taki serwer jest pomijany tylko w Vibe — reszta klientów dostaje go normalnie. Własny serwer o nazwie przypisanego serwera zatrzymuje synchronizację, tak jak w innych klientach. Serwer logujący się przez OAuth dodaj w samym Vibe (`vibe mcp add <url>`), a nie przypisuj go w Agentbox do projektu z Vibe: wpis z projektu nie ma danych logowania, a zastąpiłby globalny wpis o tej samej nazwie.
 
 ### Dodawanie wielu projektów
 

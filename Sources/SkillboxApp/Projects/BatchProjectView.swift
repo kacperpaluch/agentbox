@@ -60,7 +60,7 @@ struct BatchProjectView: View {
     } }.sheetFrame(width: 760, height: 640).onAppear { selection = initialSelection } }
 
     private var saveDisabled: Bool {
-        if selection.tools.isEmpty || rootAlreadyAdded { return true }
+        if rootAlreadyAdded { return true }
         return root.isEmpty || rootName.isEmpty || rootNameTaken
     }
 
