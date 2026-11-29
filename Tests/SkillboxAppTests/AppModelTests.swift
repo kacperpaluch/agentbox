@@ -690,6 +690,21 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.operationLog.first?.kind, .error)
     }
 
+    /// The window opened through SKILLBOX_HOME refuses to synchronize Ten Mac, like the CLI. The
+    /// model writes into a temporary home, so even a broken guard cannot reach the real one.
+    func testSkillboxHomeWindowRefusesToSynchronizeThisMac() async throws {
+        let library = root.appending(path: "z-env-mac")
+        let home = root.appending(path: "home")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        setenv("SKILLBOX_HOME", library.path, 1)
+        defer { unsetenv("SKILLBOX_HOME") }
+        let model = AppModel(startsAutomatically: false, userHome: home)
+        let synced = await model.syncGlobal()
+        XCTAssertFalse(synced)
+        XCTAssertTrue(model.message.contains("SKILLBOX_HOME"), model.message)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: home.path), [], "nic nie trafiło do katalogu użytkownika")
+    }
+
     // MARK: Operation history on disk
 
     /// Yesterday's error is still there after a restart, and the file holding it is 0600 — its

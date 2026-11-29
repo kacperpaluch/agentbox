@@ -75,6 +75,15 @@ extension SkillboxService {
         }
     }
 
+    /// `SKILLBOX_HOME` swaps the library, not the home folder: a library opened that way still
+    /// synchronizes `Ten Mac` into the real `~/.claude/skills` and the other user directories, and
+    /// a test library's selection would remove the real library's skills from them. The window and
+    /// `agentbox sync global` both refuse through this before anything is written.
+    public static func requireUserDirectoriesWritable(libraryOverridden: Bool) throws {
+        guard libraryOverridden else { return }
+        throw SkillboxError.invalidInput("biblioteka jest otwarta przez SKILLBOX_HOME, a Ten Mac zapisuje do prawdziwych katalogów użytkownika (~/.claude/skills, ~/.codex/skills, …) — synchronizacja z tej biblioteki usunęłaby z nich skille Twojej biblioteki. Podgląd działa; synchronizuj bez SKILLBOX_HOME")
+    }
+
     /// Applies the stored selection. Every tool is previewed first, so an unmanaged skill directory
     /// in any target stops the run before the first write — and every target is copied aside
     /// first, so a client that refuses the write puts the ones already written back.

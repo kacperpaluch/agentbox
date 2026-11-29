@@ -143,7 +143,7 @@ public enum AgentboxCommand {
             let enabled = try await service.enabledTools()
             return Tool.allCases.map { "\(enabled.contains($0) ? "✓" : "–") \($0.rawValue)" }
         case "project": return try await project(rest, service: service, args: args)
-        case "sync": return try await sync(rest, service: service, args: args)
+        case "sync": return try await sync(rest, service: service, args: args, home: home, environment: environment)
         case "refresh": return try await refresh(service: service)
         case "mcp": return try await mcp(rest, service: service, args: args)
         case "docs": return try await docs(rest, service: service, args: args)

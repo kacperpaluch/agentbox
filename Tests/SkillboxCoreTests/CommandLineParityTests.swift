@@ -272,4 +272,29 @@ final class CommandLineParityTests: AgentboxTestCase {
         XCTAssertEqual(try AgentboxRootPreference.adoptLegacyChoice("/inna", home: home), "/inna", "przy różnicy wygrywa plik, a stara wartość wraca do zgłoszenia")
         XCTAssertEqual(try AgentboxRootPreference.load(home: home)?.path, "/biblioteka/okna")
     }
+
+    /// A library opened through SKILLBOX_HOME must not synchronize Ten Mac: it would write the real
+    /// user directories. Refused before the selection is saved; the same command without the
+    /// variable writes, which proves the refusal is what stopped it. Everything uses a temporary home.
+    func testSyncGlobalRefusesALibraryOpenedThroughSkillboxHome() async throws {
+        let (service, root) = try library()
+        try await addSkill("notes", root: root, service: service)
+        let home = root.appending(path: "home")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let args = ["sync", "global", "--skills", "notes", "--tools", "claude"]
+
+        do {
+            _ = try await AgentboxCommand.run(args, service: service, home: home, environment: ["SKILLBOX_HOME": root.path])
+            XCTFail("sync global przy SKILLBOX_HOME musi odmówić")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("SKILLBOX_HOME"), error.localizedDescription) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home.appending(path: ".claude").path), "nic nie trafiło do katalogu użytkownika")
+        let untouched = try await service.storedSelection(for: .global)
+        XCTAssertEqual(untouched.skillIDs, [], "odmowa nie zapisuje też wyboru")
+
+        let preview = try await AgentboxCommand.run(args + ["--dry-run"], service: service, home: home, environment: ["SKILLBOX_HOME": root.path])
+        XCTAssertTrue(preview.contains { $0.hasPrefix("claude: +1") }, "podgląd nadal działa: \(preview)")
+
+        _ = try await AgentboxCommand.run(args, service: service, home: home, environment: [:])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appending(path: ".claude/skills/notes/SKILL.md").path))
+    }
 }

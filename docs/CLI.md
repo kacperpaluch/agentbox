@@ -23,7 +23,7 @@ SKILLBOX_HOME="$HOME/Documents/AgentboxData" agentbox list
 
 CLI i okno czytają folder biblioteki z jednego pliku, `~/.config/agentbox/root`. `library` wypisuje używany folder oraz źródło: `~/.config/agentbox/root`, `SKILLBOX_HOME` albo `folder domyślny` (`~/Library/Application Support/Skillbox`). `library move` to `Ustawienia → Folder biblioteki`: folder z istniejącą biblioteką jest podłączany po sprawdzeniu, że da się ją odczytać, a do pustego folderu najpierw kopiowana jest bieżąca biblioteka. Wybór zapisuje się dopiero po udanej operacji; otwarte okno przełączy się po ponownym uruchomieniu.
 
-`SKILLBOX_HOME` otwiera inną bibliotekę jednorazowo, bez zmiany zapisanego wyboru. Przy ustawionej zmiennej `library move` odmawia, bo wybrany folder i tak nie zostałby użyty w tej powłoce. `SKILLBOX_HOME` izoluje bibliotekę, ale nie katalogi użytkownika: `Ten Mac` (i `agentbox sync global`) nadal zapisuje do prawdziwych `~/.claude/skills`, `~/.codex/skills` itd. Synchronizacja Tego Maca z biblioteki testowej usunęłaby z nich skille zarządzane przez Twoją bibliotekę — w próbnym przebiegu jej nie uruchamiaj.
+`SKILLBOX_HOME` otwiera inną bibliotekę jednorazowo, bez zmiany zapisanego wyboru. Przy ustawionej zmiennej `library move` odmawia, bo wybrany folder i tak nie zostałby użyty w tej powłoce. `SKILLBOX_HOME` izoluje bibliotekę, ale nie katalogi użytkownika: `Ten Mac` zapisuje do prawdziwych `~/.claude/skills`, `~/.codex/skills` itd., a synchronizacja z biblioteki testowej usunęłaby z nich skille Twojej biblioteki. Dlatego przy ustawionej zmiennej synchronizacja Tego Maca — w oknie i `agentbox sync global` — odmawia przed jakimkolwiek zapisem (także wyboru); podgląd i `--dry-run` działają.
 
 ## Skille
 

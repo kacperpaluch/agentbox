@@ -6,6 +6,12 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.45.1] - 2026-11-29
+
+### Zmieniono
+
+- Biblioteka otwarta przez `SKILLBOX_HOME` nie synchronizuje Tego Maca — ani w oknie, ani przez `agentbox sync global`. Katalogi użytkownika są prawdziwe, więc synchronizacja z biblioteki testowej usunęłaby z nich skille Twojej biblioteki. Odmowa następuje przed jakimkolwiek zapisem, także wyboru; podgląd i `--dry-run` działają.
+
 ## [0.45.0] - 2026-11-29
 
 ### Dodano
@@ -1094,7 +1100,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.45.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.45.1...HEAD
+[0.45.1]: https://github.com/kacperpaluch/agentbox/compare/v0.45.0...v0.45.1
 [0.45.0]: https://github.com/kacperpaluch/agentbox/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/kacperpaluch/agentbox/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/kacperpaluch/agentbox/compare/v0.42.3...v0.43.0

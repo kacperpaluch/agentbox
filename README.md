@@ -32,7 +32,7 @@ swift test                  # testy
 ./scripts/build-dmg.sh      # dist/Agentbox-<wersja>.dmg
 ```
 
-`SKILLBOX_HOME=<folder>` otwiera inną bibliotekę — w CLI i w oknie — bez ruszania prawdziwej i bez zapisu historii operacji. Nie chroni katalogów użytkownika: nie synchronizuj wtedy `Ten Mac`. Zasady pracy z kodem i proces wydania opisuje [AGENTS.md](AGENTS.md).
+`SKILLBOX_HOME=<folder>` otwiera inną bibliotekę — w CLI i w oknie — bez ruszania prawdziwej i bez zapisu historii operacji. Synchronizacja `Ten Mac`, która zapisuje do prawdziwych katalogów użytkownika, jest wtedy zablokowana. Zasady pracy z kodem i proces wydania opisuje [AGENTS.md](AGENTS.md).
 
 ## Bezpieczeństwo
 

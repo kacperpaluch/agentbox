@@ -69,6 +69,9 @@ import SkillboxCore
     /// Opened through `SKILLBOX_HOME`: a folder picked here would be saved for every later launch
     /// while this window keeps the override, so it is refused — as `agentbox library move` does.
     let opensOverriddenLibrary: Bool
+    /// Where `Ten Mac` writes. The real home folder; tests pass a temporary one, so a broken guard
+    /// can never reach the user's `~/.claude/skills`.
+    let userHome: URL
     /// Set once a write of the history failed, so the failure is shown once instead of every time.
     private var historyWriteFailed = false
     private var reloadingFromDisk = false
@@ -80,7 +83,8 @@ import SkillboxCore
     /// `historyFile` is where the operation history persists. The app uses the standard location;
     /// a model opened on another library — a test, a preview, `SKILLBOX_HOME` — keeps it in memory
     /// unless it passes its own, so a trial run never writes into the user's history.
-    init(root: URL? = nil, startsAutomatically: Bool = true, historyFile: URL? = nil) {
+    init(root: URL? = nil, startsAutomatically: Bool = true, historyFile: URL? = nil, userHome: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        self.userHome = userHome
         let environmentLibrary = ProcessInfo.processInfo.environment["SKILLBOX_HOME"].map { URL(fileURLWithPath: $0) }
         let override = root ?? environmentLibrary
         opensOverriddenLibrary = root == nil && environmentLibrary != nil
@@ -823,7 +827,8 @@ import SkillboxCore
         isWorking = true; defer { isWorking = false }
         do {
             guard let service else { throw SkillboxError.commandFailed("Brak usługi") }
-            let previews = try await service.syncGlobalSelection()
+            try SkillboxService.requireUserDirectoriesWritable(libraryOverridden: opensOverriddenLibrary)
+            let previews = try await service.syncGlobalSelection(home: userHome)
             message = "Zsynchronizowano Ten Mac: \(previews.count) narzędzi"
             record(.success, message); await loadGlobalState(); return true
         } catch { message = error.localizedDescription; record(.error, message); await loadGlobalState(); return false }

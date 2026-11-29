@@ -1,7 +1,7 @@
 import Foundation
 
 extension AgentboxCommand {
-    static func sync(_ rest: [String], service: SkillboxService, args: [String]) async throws -> [String] {
+    static func sync(_ rest: [String], service: SkillboxService, args: [String], home: URL, environment: [String: String]) async throws -> [String] {
         guard let mode = rest.first else { throw UsageError(syncUsage) }
         let dry = args.contains("--dry-run")
         switch mode {
@@ -39,17 +39,19 @@ extension AgentboxCommand {
                 draft = selection
             }
             // The document plan comes first: once the sync has run, it would only say "bez zmian".
-            let docs = try await service.previewGlobalDocs(selection: draft)
+            let docs = try await service.previewGlobalDocs(selection: draft, home: home)
             let previews: [SkillSyncPreview]
             var drifted: [String] = []
             if dry {
                 // Synchronizing overwrites these copies; the preview is where that has to show.
-                drifted = try await service.driftedGlobalSkills().map { "! \($0.tool.rawValue): \($0.skillID) zmieniony w \($0.path) — sync go nadpisze; agentbox global adopt-changes przejmie zmianę do biblioteki" }
+                drifted = try await service.driftedGlobalSkills(home: home).map { "! \($0.tool.rawValue): \($0.skillID) zmieniony w \($0.path) — sync go nadpisze; agentbox global adopt-changes przejmie zmianę do biblioteki" }
                 // A preview writes nothing, the selection included.
-                previews = try await service.previewGlobalSync(selection: draft)
+                previews = try await service.previewGlobalSync(selection: draft, home: home)
             } else {
+                // Refused before the selection is saved, so a refused run changes nothing at all.
+                try SkillboxService.requireUserDirectoriesWritable(libraryOverridden: environment["SKILLBOX_HOME"] != nil)
                 if let draft { try await service.setSelection(draft, for: .global) }
-                previews = try await service.syncGlobalSelection()
+                previews = try await service.syncGlobalSelection(home: home)
             }
             guard !previews.isEmpty || !docs.isEmpty else { return ["Nie wybrano narzędzi dla synchronizacji globalnej"] }
             return previews.map { "\($0.tool.rawValue): +\($0.added.count) ~\($0.updated.count) -\($0.removed.count) → \($0.target)" }
