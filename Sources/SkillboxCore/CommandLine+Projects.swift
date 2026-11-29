@@ -26,10 +26,9 @@ extension AgentboxCommand {
             }
         case "add" where rest.count >= 3:
             return ["Dodano projekt \(try await service.addProject(name: rest[1], path: rest[2]).name)"]
-        // The project editor: only what the command names changes. A project following its folder
-        // can still be renamed or moved, but its attachments belong to the folder.
         // The project editor: only what the command names changes. Several project names apply the
-        // same choice to each of them in one save — the bulk edit the window offers.
+        // same change to each of them in one save — the bulk edit the window offers; `--add-…` and
+        // `--remove-…` are its ticking and unticking.
         case "set" where rest.count >= 2:
             var names: [String] = []
             for value in rest.dropFirst(1) {
@@ -115,7 +114,7 @@ extension AgentboxCommand {
             let root = ProjectRoot(name: rest[1], path: folderURL.path, watchesNewFolders: !args.contains("--no-watch"))
             var selection = AttachmentSelection()
             _ = try await applySelectionOptions(args, to: &selection, service: service)
-            let stored = try await service.addProjectRoot(root, folders: picked, selection: selection)
+            let stored = try await service.addProjectRoot(root, folders: picked, selection: selection, manageGitignore: try onOff("--gitignore", in: args))
             return ["Dodano folder nadrzędny \(stored.name) (\(PolishNoun.project(picked.count)))"]
         case "roots":
             let roots = try await service.projectRoots()
@@ -166,27 +165,36 @@ extension AgentboxCommand {
     /// changes nothing. Returns whether any option was named.
     static func applySelectionOptions(_ args: [String], to selection: inout AttachmentSelection, service: SkillboxService) async throws -> Bool {
         let patch = try await selectionPatch(args, service: service)
-        if let skillIDs = patch.skillIDs { selection.skillIDs = skillIDs }
-        if let serverIDs = patch.serverIDs { selection.serverIDs = serverIDs }
-        if let docIDs = patch.docIDs { selection.docIDs = docIDs }
-        if let claudePluginIDs = patch.claudePluginIDs { selection.claudePluginIDs = claudePluginIDs }
-        return patch.skillIDs != nil || patch.serverIDs != nil || patch.docIDs != nil || patch.claudePluginIDs != nil
+        selection = patch.applied(to: selection)
+        return !patch.isEmpty
     }
 
     static func selectionPatch(_ args: [String], service: SkillboxService) async throws -> SkillboxService.SelectionPatch {
         var patch = SkillboxService.SelectionPatch()
-        if option("--skills", in: args) != nil {
-            let skills = try await service.listSkills().map(\.id)
-            let ids = csv("--skills", in: args)
-            try SkillboxService.requireKnown(ids, among: skills, kind: "skille")
-            patch.skillIDs = ids
+        for kind in ["skills", "servers", "plugins"] {
+            let both = Set(csv("--add-\(kind)", in: args)).intersection(csv("--remove-\(kind)", in: args))
+            guard both.isEmpty else { throw UsageError("--add-\(kind) i --remove-\(kind) podają to samo: \(both.sorted().joined(separator: ", ")) — nic nie zmieniono") }
         }
-        if option("--servers", in: args) != nil {
+        let skillFlags = ["--skills", "--add-skills", "--remove-skills"]
+        if skillFlags.contains(where: { option($0, in: args) != nil }) {
+            let skills = try await service.listSkills().map(\.id)
+            for flag in skillFlags { try SkillboxService.requireKnown(csv(flag, in: args), among: skills, kind: "skille") }
+            if option("--skills", in: args) != nil { patch.skillIDs = csv("--skills", in: args) }
+            patch.addedSkillIDs = csv("--add-skills", in: args)
+            patch.removedSkillIDs = csv("--remove-skills", in: args)
+        }
+        let serverFlags = ["--servers", "--add-servers", "--remove-servers"]
+        if serverFlags.contains(where: { option($0, in: args) != nil }) {
             let servers = try await service.mcpConfiguration().servers
-            let names = Set(csv("--servers", in: args))
-            let unknown = names.subtracting(servers.map(\.name))
-            guard unknown.isEmpty else { throw SkillboxError.mcpConflict("nieznane serwery MCP: \(unknown.sorted().joined(separator: ", ")) — nic nie zmieniono") }
-            patch.serverIDs = servers.filter { names.contains($0.name) }.map(\.id)
+            func ids(_ flag: String) throws -> [UUID] {
+                let names = Set(csv(flag, in: args))
+                let unknown = names.subtracting(servers.map(\.name))
+                guard unknown.isEmpty else { throw SkillboxError.mcpConflict("nieznane serwery MCP: \(unknown.sorted().joined(separator: ", ")) — nic nie zmieniono") }
+                return servers.filter { names.contains($0.name) }.map(\.id)
+            }
+            if option("--servers", in: args) != nil { patch.serverIDs = try ids("--servers") }
+            patch.addedServerIDs = try ids("--add-servers")
+            patch.removedServerIDs = try ids("--remove-servers")
         }
         if option("--docs", in: args) != nil {
             let ids = csv("--docs", in: args)
@@ -194,11 +202,14 @@ extension AgentboxCommand {
             guard ids.count <= 1 else { throw SkillboxError.docConflict("projekt może mieć jeden dokument: \(ids.sorted().joined(separator: ", "))") }
             patch.docIDs = ids
         }
-        if option("--plugins", in: args) != nil {
+        func plugins(_ flag: String) async throws -> [UUID] {
             var ids: [UUID] = []
-            for name in csv("--plugins", in: args) { ids.append(try await resolvePlugin(name, service: service).id) }
-            patch.claudePluginIDs = ids
+            for name in csv(flag, in: args) { ids.append(try await resolvePlugin(name, service: service).id) }
+            return ids
         }
+        if option("--plugins", in: args) != nil { patch.claudePluginIDs = try await plugins("--plugins") }
+        patch.addedClaudePluginIDs = try await plugins("--add-plugins")
+        patch.removedClaudePluginIDs = try await plugins("--remove-plugins")
         return patch
     }
 

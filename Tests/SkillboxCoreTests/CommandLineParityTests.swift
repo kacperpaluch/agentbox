@@ -54,6 +54,36 @@ final class CommandLineParityTests: AgentboxTestCase {
         await XCTAssertThrowsErrorAsync(try await self.run(["project", "set", "sklep", "blog", "--name", "inny"], service))
     }
 
+    /// The window's bulk edit ticks and unticks; `--add-…` and `--remove-…` are the same change from
+    /// the terminal. Each project keeps the rest of its own choice. `root-add --gitignore` reaches
+    /// every project it creates, like the box in `Dodaj wiele`.
+    func testBulkAddAndRemoveKeepEachProjectsOwnChoice() async throws {
+        let (service, root) = try library()
+        for id in ["notes", "sklepowy", "blogowy"] { try await addSkill(id, root: root, service: service) }
+        _ = try await run(["mcp", "server", "add", "alpha", "--url", "https://alpha.test/mcp"], service)
+        let folder = root.appending(path: "praca")
+        for name in ["sklep", "blog"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
+        _ = try await run(["project", "root-add", "praca", folder.path, "--skills", "notes", "--gitignore", "on", "--folders", "sklep,blog"], service)
+        let added = try await service.storedProjects()
+        XCTAssertTrue(added.allSatisfy { $0.manageGitignore == true }, "root-add --gitignore on trafia do każdego projektu")
+        _ = try await run(["project", "set", "sklep", "--add-skills", "sklepowy"], service)
+        _ = try await run(["project", "set", "blog", "--add-skills", "blogowy"], service)
+
+        _ = try await run(["project", "set", "sklep", "blog", "--remove-skills", "notes", "--add-servers", "alpha"], service)
+        let stored = try await service.storedProjects()
+        let servers = try await service.mcpConfiguration().servers
+        let alpha = try XCTUnwrap(servers.first).id
+        for (name, own) in [("sklep", "sklepowy"), ("blog", "blogowy")] {
+            let project = try XCTUnwrap(stored.first { $0.name == name })
+            let selection = try await service.selection(for: .project(project.id))
+            XCTAssertEqual(selection.skillIDs, [own], "\(name) zachowuje własny skill, traci tylko usunięty")
+            XCTAssertEqual(selection.serverIDs, [alpha])
+        }
+        await XCTAssertThrowsErrorAsync(try await self.run(["project", "set", "sklep", "--add-skills", "notes", "--remove-skills", "notes"], service))
+        await XCTAssertThrowsErrorAsync(try await self.run(["project", "set", "sklep", "blog", "--add-skills", "nieznany"], service))
+        await XCTAssertThrowsErrorAsync(try await self.run(["project", "root-add", "inna", root.path, "--add-skills", "notes"], service))
+    }
+
     /// `project set` changes only what it names, and an unknown value stops the whole command.
     func testProjectSetChangesOnlyWhatItNames() async throws {
         let (service, root) = try library()

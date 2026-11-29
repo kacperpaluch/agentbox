@@ -3,8 +3,7 @@ import SkillboxCore
 
 /// This Mac, shown like any other row of Projekty: skills copied to the user's directories and one
 /// document written to each client's user-level instructions file, so every session of a client sees
-/// them whatever the project. It used to be a sheet behind `Więcej`, one
-/// row away from `Serwery klientów`, which means the opposite thing; both now live on this row.
+/// them whatever the project. It used to be a sheet behind `Więcej`.
 struct MacInspector: View {
     let model: AppModel
     @State private var selection = AttachmentSelection()

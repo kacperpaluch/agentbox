@@ -377,27 +377,41 @@ final class AppModelTests: XCTestCase {
     }
     // MARK: Inspector
 
-    /// The bulk edit writes the same choice to every selected project and nothing to the others.
+    /// The bulk edit adds what was ticked to every selected project, keeps what each of them had of
+    /// its own, and leaves the others alone.
     func testBulkEditReachesEverySelectedProjectOnly() async throws {
         let model = try await makeModel()
         await model.setEnabledTools([.claude])
-        await model.addLocal(try makeSkill("alfa"))
-        await model.addLocal(try makeSkill("beta"))
-        for name in ["a", "b", "c"] {
-            await model.addProject(Project(name: name, path: try makeProjectFolder(name).path), selection: AttachmentSelection(tools: [.claude]))
+        for id in ["alfa", "beta", "gamma"] { await model.addLocal(try makeSkill(id)) }
+        for (name, own) in [("a", ["alfa"]), ("b", ["beta"]), ("c", [])] {
+            await model.addProject(Project(name: name, path: try makeProjectFolder(name).path), selection: AttachmentSelection(tools: [.claude], skillIDs: own))
         }
         let chosen = model.projects.filter { $0.name != "c" }
-        var selection = model.selection(for: .project(try XCTUnwrap(chosen.first).id))
-        selection.skillIDs = ["alfa"]
-        let saved = await model.saveAttachments(selection, manageGitignore: true, for: chosen)
+        let start = model.bulkEditStart(for: chosen)
+        XCTAssertTrue(start.skillIDs.isEmpty, "a i b nie mają wspólnych skilli")
+        var edited = start
+        edited.skillIDs = ["gamma"]
+        let saved = await model.saveBulkEdit(from: start, to: edited, manageGitignore: nil, for: chosen)
         XCTAssertTrue(saved)
 
-        for project in chosen {
-            let preview = try await model.previewProjectSync(project)
-            XCTAssertEqual(preview.skills.flatMap(\.added), ["alfa"])
+        for (name, own) in [("a", "alfa"), ("b", "beta")] {
+            let preview = try await model.previewProjectSync(try XCTUnwrap(model.projects.first { $0.name == name }))
+            XCTAssertEqual(Set(preview.skills.flatMap(\.added)), [own, "gamma"], "\(name) zachowuje własny skill")
         }
         let untouched = try await model.previewProjectSync(try XCTUnwrap(model.projects.first { $0.name == "c" }))
         XCTAssertTrue(untouched.skills.flatMap(\.added).isEmpty, "niezaznaczony projekt zostaje bez zmian")
+    }
+
+    /// The `.gitignore` box of `Dodaj wiele` reaches every project the folder adds.
+    func testAddingABatchKeepsTheGitignoreChoice() async throws {
+        let model = try await makeModel()
+        let folder = try makeProjectFolder("paczka")
+        for name in ["a", "b"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
+        let request = BatchProjectRequest(root: ProjectRoot(name: "paczka", path: folder.path), folders: ["a", "b"].map { folder.appending(path: $0).path }, selection: AttachmentSelection(), manageGitignore: true)
+        let saved = await model.addBatch(request)
+        XCTAssertTrue(saved)
+        XCTAssertEqual(model.storedProjects.count, 2)
+        XCTAssertTrue(model.storedProjects.allSatisfy { $0.manageGitignore == true })
     }
 
 

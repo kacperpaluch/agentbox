@@ -34,9 +34,9 @@ extension SkillboxService {
     /// Creates a parent folder together with the projects picked from it. Everything lands in one
     /// save, so a single user action takes a single recovery snapshot and never leaves a folder
     /// without its projects. The folder is only a group and a watch: each project gets its own copy
-    /// of `selection`, and changing the folder's settings never touches it.
+    /// of `selection` and of `manageGitignore`, and changing the folder's settings never touches it.
     @discardableResult
-    public func addProjectRoot(_ root: ProjectRoot, folders: [String], selection: AttachmentSelection, treatingExistingAsKnown: Bool = true) async throws -> ProjectRoot {
+    public func addProjectRoot(_ root: ProjectRoot, folders: [String], selection: AttachmentSelection, manageGitignore: Bool? = nil, treatingExistingAsKnown: Bool = true) async throws -> ProjectRoot {
         var isDirectory: ObjCBool = false
         let rootURL = URL(fileURLWithPath: root.path).standardizedFileURL
         guard FileManager.default.fileExists(atPath: rootURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -61,7 +61,7 @@ extension SkillboxService {
             guard !config.projects.contains(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path == folder }) else { continue }
             let name = Self.uniqueProjectName(URL(fileURLWithPath: folder).lastPathComponent, taken: taken)
             taken.insert(name.lowercased())
-            projects.append(Project(name: name, path: folder, rootID: stored.id, overridesRoot: true))
+            projects.append(Project(name: name, path: folder, manageGitignore: manageGitignore, rootID: stored.id, overridesRoot: true))
         }
         if treatingExistingAsKnown {
             let projectPaths = (config.projects + projects).map { URL(fileURLWithPath: $0.path).standardizedFileURL.path }

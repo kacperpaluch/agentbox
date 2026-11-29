@@ -81,6 +81,6 @@ struct BatchProjectView: View {
         saving = true; defer { saving = false }
         let chosen = availableFolders.filter { selectedFolders.contains($0.path) }
         let folder = ProjectRoot(name: rootName, path: root, watchesNewFolders: watchesNewFolders)
-        return await onSave(BatchProjectRequest(root: folder, folders: chosen.map(\.path), selection: selection, treatingExistingAsKnown: onlyFutureFolders))
+        return await onSave(BatchProjectRequest(root: folder, folders: chosen.map(\.path), selection: selection, manageGitignore: manageGitignore, treatingExistingAsKnown: onlyFutureFolders))
     }
 }

@@ -279,13 +279,13 @@ Skille trafiają do `.vibe/skills/`, a serwery MCP do bloku `[[mcp_servers]]` na
 
 ### Dodawanie wielu projektów
 
-W sekcji `Projekty` wybierz `Dodaj wiele`, a następnie wskaż folder nadrzędny. Agentbox pokaże jego bezpośrednie, nieukryte podfoldery. Zaznacz projekty i ustaw wybór, który dostanie każdy z nich: skille, serwery MCP, dokument i pluginy. Podfolder zapisany już jako projekt jest oznaczony i nie można dodać go ponownie.
+W sekcji `Projekty` wybierz `Dodaj wiele`, a następnie wskaż folder nadrzędny. Agentbox pokaże jego bezpośrednie, nieukryte podfoldery. Zaznacz projekty i ustaw wybór, który dostanie każdy z nich: skille, serwery MCP, dokument, pluginy i ustawienie `.gitignore`. Podfolder zapisany już jako projekt jest oznaczony i nie można dodać go ponownie.
 
 Folder nadrzędny jest **grupą na liście projektów** i miejscem, w którym Agentbox wypatruje nowych podfolderów. Nie przechowuje własnego wyboru: każdy projekt dostaje kopię formularza i od tej chwili ma własne ustawienia. Zmianę w kilku projektach naraz robi się edycją zbiorczą.
 
 ### Edycja zbiorcza projektów
 
-Zaznacz kilka projektów w liście (klik, ⌘, ⇧, ⌘A) i wybierz w pasku zaznaczenia `Zmień wybór…`. Jeden formularz zapisuje ten sam wybór do wszystkich zaznaczonych — jednym zapisem i jednym snapshotem biblioteki. To zastępuje dawne dziedziczenie z folderu: zmiana jest widoczna w formularzu, a nie ukryta w osobnym rekordzie folderu. Prawy przycisk myszy na zaznaczeniu daje tę samą akcję.
+Zaznacz kilka projektów w liście (klik, ⌘, ⇧, ⌘A) i wybierz w pasku zaznaczenia `Zmień wybór…`. Formularz pokazuje zaznaczone to, co mają **wszystkie** wybrane projekty. Zaznaczenie skilla, serwera albo pluginu dodaje go do każdego z nich, a odznaczenie usuwa go z każdego; resztę wyboru każdy projekt zachowuje. Dokument zmienia się tylko wtedy, gdy wybierzesz inny, a `.gitignore` — tylko gdy przełączysz pole (projekty z różnym ustawieniem zostają bez zmian, dopóki go nie ruszysz). Zapis jest jeden, ze snapshotem biblioteki, a pliki projektów zmienia dopiero synchronizacja z podglądem. To zastępuje dawne dziedziczenie z folderu: zmiana jest widoczna w formularzu, a nie ukryta w osobnym rekordzie folderu. Prawy przycisk myszy na zaznaczeniu daje tę samą akcję. W terminalu to samo robi `agentbox project set <projekt…> --add-skills … --remove-skills …`.
 
 ### Folder jako grupa
 
@@ -319,7 +319,7 @@ W grupie najpierw stoją projekty wymagające uwagi (zablokowane, bez folderu, d
 
 Pole wyszukiwania w pasku okna filtruje projekty po nazwie i ścieżce, a przełącznik `Wszystkie · Do synchronizacji · Problemy` z liczbami zostawia tylko projekty w danym stanie. Podczas szukania i filtrowania grupy są rozwinięte, a te bez pasujących projektów — ukryte.
 
-Projekty to tabela z kolumnami `Projekt`, `Stan` i `Akcje` — szerokość kolumn można zmieniać. Zaznacza się je jak pliki w Finderze: kliknięciem, z ⌘ lub ⇧, ⌘A albo strzałkami; zaznaczenie grupy oznacza jej widoczne projekty. Dwuklik albo Return otwiera konfigurację projektu (przy grupie — ustawienia folderu), a klawisz Delete pyta o usunięcie zaznaczonych. Gdy zaznaczonych jest kilka projektów, pasek akcji zamienia się na pasek zaznaczenia: `Synchronizuj` (z podglądem, pomija projekty bez folderu), `Zmień wybór…` (ten sam wybór dla wszystkich, jednym zapisem) i `Usuń` (te same dwie opcje co przy pojedynczym projekcie, jednym zapisem). Prawy przycisk myszy na kilku zaznaczonych wierszach pokazuje te same akcje, a na jednym — menu tego projektu albo grupy, takie samo jak pod „…”. Przycisk `Synchronizuj wszystkie projekty` tworzy wspólny podgląd całej listy przed pierwszym zapisem. Następnie synchronizuje projekty kolejno; każdy z nich zachowuje własny backup, transakcyjny zapis skilli i MCP oraz rollback w razie błędu.
+Projekty to tabela z kolumnami `Projekt`, `Stan` i `Akcje` — szerokość kolumn można zmieniać. Zaznacza się je jak pliki w Finderze: kliknięciem, z ⌘ lub ⇧, ⌘A albo strzałkami; zaznaczenie grupy oznacza jej widoczne projekty. Dwuklik albo Return otwiera konfigurację projektu (przy grupie — ustawienia folderu), a klawisz Delete pyta o usunięcie zaznaczonych. Gdy zaznaczonych jest kilka projektów, pasek akcji zamienia się na pasek zaznaczenia: `Synchronizuj` (z podglądem, pomija projekty bez folderu), `Zmień wybór…` (dodaje i usuwa zaznaczone elementy we wszystkich, jednym zapisem) i `Usuń` (te same dwie opcje co przy pojedynczym projekcie, jednym zapisem). Prawy przycisk myszy na kilku zaznaczonych wierszach pokazuje te same akcje, a na jednym — menu tego projektu albo grupy, takie samo jak pod „…”. Przycisk `Synchronizuj wszystkie projekty` tworzy wspólny podgląd całej listy przed pierwszym zapisem. Następnie synchronizuje projekty kolejno; każdy z nich zachowuje własny backup, transakcyjny zapis skilli i MCP oraz rollback w razie błędu.
 
 Podgląd projektu pokazuje osobno dla każdego klienta — Claude, Codex, OpenCode i Vibe:
 

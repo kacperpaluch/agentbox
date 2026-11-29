@@ -6,6 +6,23 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-11-29
+
+### Dodano
+
+- `agentbox project set` przyjmuje `--add-skills`, `--remove-skills`, `--add-servers`, `--remove-servers`, `--add-plugins` i `--remove-plugins`: dodają lub usuwają pojedyncze elementy w jednym albo kilku projektach i zostawiają resztę wyboru każdego z nich. To samo co zaznaczanie i odznaczanie w `Zmień wybór…`.
+- `agentbox project root-add … --gitignore on|off` — ustawienie `.gitignore` dla każdego dodanego projektu, jak pole w `Dodaj wiele`.
+
+### Zmieniono
+
+- `Zmień wybór…` dla kilku zaznaczonych projektów zaczyna od tego, co mają wszystkie, i zapisuje tylko zmianę: zaznaczony element trafia do każdego projektu, odznaczony znika z każdego, a reszta wyboru każdego projektu zostaje. Dokument zmienia się tylko po wybraniu innego, `.gitignore` tylko po przełączeniu pola.
+
+### Naprawiono
+
+- `Zmień wybór…` zapisywał wszystkim zaznaczonym projektom cały wybór pierwszego z nich, razem z ustawieniem `.gitignore` — projekty traciły własne skille, serwery, dokument i pluginy.
+- Pole `.gitignore` w `Dodaj wiele` nie działało od 0.49.0: projekty dodane z folderu dostawały zawsze „nie”.
+- Migracja biblioteki sprzed 0.47.0 bierze ustawienie `.gitignore` z folderu także dla projektu, który miał zapisaną własną wartość — tak jak czytała to wersja 0.45.x.
+
 ## [0.49.1] - 2026-11-29
 
 ### Naprawiono
@@ -1140,7 +1157,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.49.1...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/kacperpaluch/agentbox/compare/v0.49.1...v0.50.0
 [0.49.1]: https://github.com/kacperpaluch/agentbox/compare/v0.49.0...v0.49.1
 [0.49.0]: https://github.com/kacperpaluch/agentbox/compare/v0.45.1...v0.49.0
 [0.45.1]: https://github.com/kacperpaluch/agentbox/compare/v0.45.0...v0.45.1

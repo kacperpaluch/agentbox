@@ -93,12 +93,14 @@ final class RecoveryMigrationTests: AgentboxTestCase {
     /// next save write the new shape — and what makes a 0.45.x build read the same choice.
     func testFollowerGetsItsOwnCopyOfTheFolderSelectionOnRead() async throws {
         let root = try temporary()
-        let rootID = UUID(), follower = UUID(), owner = UUID()
+        let rootID = UUID(), follower = UUID(), owner = UUID(), staleFollower = UUID()
         var local = LocalConfiguration()
         local.projectRoots = [ProjectRoot(id: rootID, name: "grupa", path: root.path, manageGitignore: true)]
         local.projects = [
             Project(id: follower, name: "a", path: root.appending(path: "a").path, rootID: rootID),
-            Project(id: owner, name: "b", path: root.appending(path: "b").path, rootID: rootID, overridesRoot: true)
+            Project(id: owner, name: "b", path: root.appending(path: "b").path, rootID: rootID, overridesRoot: true),
+            // 0.45.x ignored a follower's own `.gitignore` value and used the folder's.
+            Project(id: staleFollower, name: "c", path: root.appending(path: "c").path, manageGitignore: false, rootID: rootID)
         ]
         try JSONEncoder().encode(local).write(to: root.appending(path: "projects.local.json"))
         var selections = SelectionsConfiguration()
@@ -111,6 +113,8 @@ final class RecoveryMigrationTests: AgentboxTestCase {
         let migrated = try XCTUnwrap(config.projects.first { $0.id == follower })
         XCTAssertEqual(migrated.overridesRoot, true)
         XCTAssertEqual(migrated.manageGitignore, true, "wybór .gitignore folderu przechodzi na projekt")
+        let stale = try XCTUnwrap(config.projects.first { $0.id == staleFollower })
+        XCTAssertEqual(stale.manageGitignore, true, "liczy się wartość folderu, tak jak w 0.45.x")
         XCTAssertEqual(config.selections[follower.uuidString]?.skillIDs, ["notes"])
         XCTAssertNil(config.selections[owner.uuidString], "projekt z własnymi ustawieniami zostaje bez zmian")
         XCTAssertNotNil(config.projectRoots?.first { $0.id == rootID }, "folder zostaje jako grupa")

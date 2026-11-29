@@ -8,6 +8,8 @@ struct BatchProjectRequest {
     var folders: [String] = []
     var projects: [Project] = []
     var selection = AttachmentSelection()
+    /// The `.gitignore` choice of the form, copied to every project it adds.
+    var manageGitignore: Bool?
     /// Subfolders left unticked are an answer too, so by default they are not proposed again.
     var treatingExistingAsKnown = true
 }

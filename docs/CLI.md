@@ -80,12 +80,13 @@ agentbox project add sklep /pełna/ścieżka/do/sklepu
 agentbox project set sklep --skills seo-audit,docx
 agentbox project set sklep --gitignore on
 agentbox project set sklep blog --skills styl --servers context7
+agentbox project set sklep blog --add-skills styl --remove-servers context7
 agentbox project set sklep --name sklep-2 --path /nowa/ścieżka
 ```
 
 `project add` tworzy projekt z pustym wyborem. Klienci biorą się z `agentbox tools set`, wspólnie dla wszystkich projektów.
 
-`project set` to edytor projektu z aplikacji. Zmienia **tylko to, co podasz**; reszta zostaje. Kilka nazw projektów w jednym poleceniu to edycja zbiorcza: ten sam wybór trafia do każdego z nich jednym zapisem. `--name` i `--path` dotyczą jednego projektu. Opcje wyboru (te same w `project set` i `project root-add`):
+`project set` to edytor projektu z aplikacji. Zmienia **tylko to, co podasz**; reszta zostaje. Kilka nazw projektów w jednym poleceniu to edycja zbiorcza: ta sama zmiana trafia do każdego z nich jednym zapisem. `--name` i `--path` dotyczą jednego projektu. Opcje wyboru (te same w `project set` i `project root-add`):
 
 | Opcja | Co ustawia |
 |---|---|
@@ -93,6 +94,8 @@ agentbox project set sklep --name sklep-2 --path /nowa/ścieżka
 | `--servers a,b` | serwery MCP |
 | `--docs a` | jeden dokument |
 | `--plugins "A,B"` | pluginy Claude Code z biblioteki (po nazwie) |
+
+Te opcje **zastępują** daną część wyboru każdego projektu. Żeby dodać lub usunąć pojedyncze elementy i zostawić resztę — tak jak zaznaczanie i odznaczanie w `Zmień wybór…` w aplikacji — `project set` przyjmuje też `--add-skills`, `--remove-skills`, `--add-servers`, `--remove-servers`, `--add-plugins` i `--remove-plugins`. Ten sam element w `--add-…` i `--remove-…` odrzuca polecenie.
 
 Pusta wartość (`--skills ""`) czyści daną część. Nieznany skill, serwer, dokument albo plugin odrzuca całe polecenie i niczego nie zmienia. Poza wyborem `project set` przyjmuje `--name` (zmiana nazwy), `--path` (nowy folder; pliki Agentbox ze starego folderu są sprzątane, tak jak w `Nazwa i folder…`) i `--gitignore on|off`. Do zapisania zmian w plikach służy potem `agentbox sync project <nazwa>`.
 
@@ -133,7 +136,7 @@ agentbox project ignore-new [--root workspace]
 agentbox project unignore workspace
 ```
 
-`project root-add` tworzy folder-grupę i projekty z wybranych podfolderów — tak samo jak `Dodaj wiele` w aplikacji. Wybór (`--skills`, …) jest kopiowany do **każdego** dodanego projektu; sam folder nie przechowuje ustawień. `--folders` wybiera podfoldery, które od razu stają się projektami; pominięcie tej opcji dodaje sam folder, a jego podfoldery zaproponuje `project scan`. `--no-watch` wyłącza wykrywanie nowych podfolderów.
+`project root-add` tworzy folder-grupę i projekty z wybranych podfolderów — tak samo jak `Dodaj wiele` w aplikacji. Wybór (`--skills`, …) i `--gitignore on|off` są kopiowane do **każdego** dodanego projektu; sam folder nie przechowuje ustawień. `--folders` wybiera podfoldery, które od razu stają się projektami; pominięcie tej opcji dodaje sam folder, a jego podfoldery zaproponuje `project scan`. `--no-watch` wyłącza wykrywanie nowych podfolderów.
 
 `project roots` wypisuje foldery-grupy: ścieżkę, liczbę projektów i czy folder jest obserwowany.
 

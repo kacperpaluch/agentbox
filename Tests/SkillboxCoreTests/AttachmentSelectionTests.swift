@@ -73,23 +73,46 @@ final class AttachmentSelectionTests: AgentboxTestCase {
         }
     }
 
-    func testBulkEditWritesTheSameChoiceToEverySelectedProject() async throws {
+    /// The bulk edit starts from what the projects share, and only what was ticked or unticked
+    /// against that start reaches them. Writing one project's whole choice to the others replaced
+    /// what each had of its own.
+    func testBulkEditChangesOnlyWhatWasTickedOrUnticked() async throws {
         let (service, root, first, server) = try await makeService()
         let secondURL = root.appending(path: "second")
         try FileManager.default.createDirectory(at: secondURL, withIntermediateDirectories: true)
         let second = try await service.addProject(name: "second", path: secondURL.path, tools: [.codex])
+        try await service.setSelection(AttachmentSelection(skillIDs: ["demo", "tylko-drugi"], docIDs: ["inny"]), for: .project(second.id))
 
-        let choice = AttachmentSelection(tools: [.claude, .codex], skillIDs: ["demo"], serverIDs: [server.id], docIDs: ["zasady"])
-        try await service.setSelection(choice, forProjects: [first.id, second.id], manageGitignore: true)
+        var before: [AttachmentSelection] = []
+        for id in [first.id, second.id] { before.append(try await service.selection(for: .project(id))) }
+        let start = SkillboxService.commonSelection(before)
+        XCTAssertEqual(start.skillIDs, ["demo"], "zaznaczone jest tylko to, co mają oba projekty")
+        XCTAssertTrue(start.serverIDs.isEmpty)
+        XCTAssertTrue(start.docIDs.isEmpty, "różne dokumenty nie są wspólne")
 
-        for id in [first.id, second.id] {
-            let stored = try await service.selection(for: .project(id))
-            XCTAssertEqual(Set(stored.tools), Set(Tool.allCases))
-            XCTAssertEqual(stored.skillIDs, ["demo"])
-            XCTAssertEqual(stored.serverIDs, [server.id])
-        }
-        let stored = try await service.storedProjects()
-        XCTAssertTrue(stored.allSatisfy { $0.manageGitignore == true })
+        var edited = start
+        edited.skillIDs = []
+        edited.serverIDs = [server.id]
+        try await service.updateSelections(SkillboxService.SelectionPatch(from: start, to: edited), forProjects: [first.id, second.id])
+
+        let firstAfter = try await service.selection(for: .project(first.id))
+        let secondAfter = try await service.selection(for: .project(second.id))
+        XCTAssertEqual(firstAfter.skillIDs, [])
+        XCTAssertEqual(secondAfter.skillIDs, ["tylko-drugi"], "własny skill drugiego projektu zostaje")
+        XCTAssertEqual(firstAfter.serverIDs, [server.id])
+        XCTAssertEqual(secondAfter.serverIDs, [server.id])
+        XCTAssertEqual(firstAfter.docIDs, ["zasady"], "nietknięty dokument zostaje w każdym projekcie")
+        XCTAssertEqual(secondAfter.docIDs, ["inny"])
+        let untouched = try await service.storedProjects()
+        XCTAssertTrue(untouched.allSatisfy { $0.manageGitignore != true }, "bez przełączenia .gitignore zostaje")
+
+        var picked = edited
+        picked.docIDs = ["zasady"]
+        try await service.updateSelections(SkillboxService.SelectionPatch(from: edited, to: picked), forProjects: [first.id, second.id], manageGitignore: true)
+        let secondDoc = try await service.selection(for: .project(second.id)).docIDs
+        XCTAssertEqual(secondDoc, ["zasady"], "wybrany inny dokument trafia do każdego projektu")
+        let switched = try await service.storedProjects()
+        XCTAssertTrue(switched.allSatisfy { $0.manageGitignore == true })
     }
 
     func testSelectionRoundTripsForTheGlobalTarget() async throws {

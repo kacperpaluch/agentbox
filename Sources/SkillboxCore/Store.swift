@@ -90,9 +90,8 @@ public actor SkillboxStore {
             guard project.overridesRoot != true, let rootID = project.rootID,
                   let root = config.roots.first(where: { $0.id == rootID }) else { continue }
             selections[project.id.uuidString] = selections[rootID.uuidString] ?? AttachmentSelection()
-            if config.projects[index].manageGitignore == nil {
-                config.projects[index].manageGitignore = root.manageGitignore
-            }
+            // A follower's own value was never read: 0.45.x always took the folder's.
+            config.projects[index].manageGitignore = root.manageGitignore
             config.projects[index].overridesRoot = true
         }
         config.selections = selections

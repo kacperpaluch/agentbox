@@ -219,7 +219,7 @@ import SkillboxCore
     func addBatch(_ request: BatchProjectRequest) async -> Bool {
         await performing {
             if let root = request.root {
-                _ = try await self.requireService().addProjectRoot(root, folders: request.folders, selection: request.selection, treatingExistingAsKnown: request.treatingExistingAsKnown)
+                _ = try await self.requireService().addProjectRoot(root, folders: request.folders, selection: request.selection, manageGitignore: request.manageGitignore, treatingExistingAsKnown: request.treatingExistingAsKnown)
                 self.message = "Dodano folder \(root.name) i \(PolishNoun.project(request.folders.count))"
             } else {
                 for project in request.projects { _ = try await self.requireService().addProject(project, selection: request.selection) }
@@ -389,12 +389,18 @@ import SkillboxCore
         stored.manageGitignore = manageGitignore
         return await updateProject(stored, selection: selection)
     }
-    /// The bulk edit: one form, one save, every selected project gets the same choice.
+    /// Where the bulk edit form starts: what every selected project already has.
+    func bulkEditStart(for projects: [Project]) -> AttachmentSelection {
+        SkillboxService.commonSelection(projects.map { selection(for: .project($0.id)) })
+    }
+    /// The bulk edit: one save, and each selected project gets only what the form changed against
+    /// `start` — the rest of its own choice stays. `manageGitignore` is `nil` when left untouched.
     @discardableResult
-    func saveAttachments(_ selection: AttachmentSelection, manageGitignore: Bool, for projects: [Project]) async -> Bool {
+    func saveBulkEdit(from start: AttachmentSelection, to edited: AttachmentSelection, manageGitignore: Bool?, for projects: [Project]) async -> Bool {
         await performing {
-            try await self.requireService().setSelection(selection, forProjects: projects.map(\.id), manageGitignore: manageGitignore)
-            self.message = "Zapisano wybór dla \(PolishNoun.project(projects.count))"
+            let patch = SkillboxService.SelectionPatch(from: start, to: edited)
+            try await self.requireService().updateSelections(patch, forProjects: projects.map(\.id), manageGitignore: manageGitignore)
+            self.message = patch.isEmpty && manageGitignore == nil ? "Bez zmian w zaznaczonych projektach" : "Zapisano zmianę dla \(PolishNoun.projectGenitive(projects.count))"
         }
     }
     /// The state already loaded here, in the shape the core expects. Rebuilding it costs nothing and

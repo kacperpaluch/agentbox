@@ -3,17 +3,15 @@ import Foundation
 /// Everything that can be attached to one place: which clients it is for, and which skills, MCP
 /// servers and documents land there.
 ///
-/// Agentbox has three kinds of place — a project, a parent folder whose projects inherit its
-/// settings, and the user's own machine ("globalnie") — and each used to carry its attachments in a
-/// different shape: skills inline on `Project`/`ProjectRoot`, servers and documents in side maps in
-/// `mcp.json`/`docs.json`, and the global choice as three loose fields on `LocalConfiguration`.
-/// Reading "what is attached here" meant knowing which of the three applied, and every editor in the
-/// app repeated the same six-field dance.
+/// Agentbox has two kinds of place — a project and the user's own machine ("globalnie"). Each used
+/// to carry its attachments in a different shape: skills inline on `Project`, servers and documents
+/// in side maps in `mcp.json`/`docs.json`, and the global choice as loose fields on
+/// `LocalConfiguration`.
 ///
-/// Now there is one type and one file: `selections.json`, keyed by project id, folder id or
-/// `"global"`. `Project` and `ProjectRoot` keep these fields as properties, because the whole sync
-/// path reads them, but they are filled in by `LocalConfiguration.resolved(_:)` — never stored on
-/// the project itself.
+/// Now there is one type and one file: `selections.json`, keyed by project id or `"global"` (a
+/// library from before 0.47.0 also holds parent-folder keys, which nothing reads any more).
+/// `Project` keeps these fields as properties, because the whole sync path reads them, but they are
+/// filled in by `LocalConfiguration.resolved(_:)` — never stored on the project itself.
 public struct AttachmentSelection: Codable, Hashable, Sendable {
     /// Which clients this place is configured for. Lives here rather than on the place itself
     /// because the global target has nowhere else to put it.
@@ -101,41 +99,81 @@ extension SkillboxService {
         try await store.save(config)
     }
 
-    /// The same edit for several projects at once — one save and one recovery snapshot, so a bulk
-    /// change cannot leave half the projects updated.
-    public func setSelection(_ selection: AttachmentSelection, forProjects ids: [UUID], manageGitignore: Bool? = nil) async throws {
-        guard !ids.isEmpty else { return }
-        var config = try await store.configuration()
-        let known = Set(config.projects.map(\.id))
-        if let missing = ids.first(where: { !known.contains($0) }) {
-            throw SkillboxError.projectNotFound(missing.uuidString)
-        }
-        let pruned = Self.pruned(selection)
-        let targets = Set(ids)
-        for id in ids { config.selections[id.uuidString] = pruned }
-        if let manageGitignore {
-            for index in config.projects.indices where targets.contains(config.projects[index].id) {
-                config.projects[index].manageGitignore = manageGitignore
-            }
-        }
-        try await store.save(config)
-    }
-
-    /// Only the named attachment fields to replace in a bulk CLI edit; `nil` leaves a project's
-    /// existing choice for that kind untouched.
-    public struct SelectionPatch: Sendable {
+    /// What an edit changes in a project's choice. A replaced kind (`skillIDs`, …) overwrites the
+    /// project's list; `added…` and `removed…` touch only the named items and keep everything else
+    /// the project had. A kind left `nil` and empty stays as it is.
+    ///
+    /// A bulk edit is built from these and never from a whole selection: the projects in it differ,
+    /// and writing one of their choices to the others replaced what each of them had of its own.
+    public struct SelectionPatch: Sendable, Equatable {
         public var skillIDs: [String]?
         public var serverIDs: [UUID]?
         public var docIDs: [String]?
         public var claudePluginIDs: [UUID]?
+        public var addedSkillIDs: [String] = []
+        public var removedSkillIDs: [String] = []
+        public var addedServerIDs: [UUID] = []
+        public var removedServerIDs: [UUID] = []
+        public var addedClaudePluginIDs: [UUID] = []
+        public var removedClaudePluginIDs: [UUID] = []
+
         public init(skillIDs: [String]? = nil, serverIDs: [UUID]? = nil, docIDs: [String]? = nil, claudePluginIDs: [UUID]? = nil) {
             self.skillIDs = skillIDs; self.serverIDs = serverIDs
             self.docIDs = docIDs; self.claudePluginIDs = claudePluginIDs
         }
+
+        /// The window's bulk edit: the form starts from `commonSelection` of the projects, so what
+        /// the user ticked or unticked against that start is the whole change. The document is
+        /// replaced only when the user picked a different one.
+        public init(from start: AttachmentSelection, to edited: AttachmentSelection) {
+            addedSkillIDs = Array(Set(edited.skillIDs).subtracting(start.skillIDs)).sorted()
+            removedSkillIDs = Array(Set(start.skillIDs).subtracting(edited.skillIDs)).sorted()
+            addedServerIDs = Array(Set(edited.serverIDs).subtracting(start.serverIDs)).sorted { $0.uuidString < $1.uuidString }
+            removedServerIDs = Array(Set(start.serverIDs).subtracting(edited.serverIDs)).sorted { $0.uuidString < $1.uuidString }
+            let startPlugins = start.claudePluginIDs ?? [], editedPlugins = edited.claudePluginIDs ?? []
+            addedClaudePluginIDs = editedPlugins.filter { !startPlugins.contains($0) }
+            removedClaudePluginIDs = startPlugins.filter { !editedPlugins.contains($0) }
+            if Set(edited.docIDs) != Set(start.docIDs) { docIDs = edited.docIDs }
+        }
+
+        public var isEmpty: Bool { self == SelectionPatch() }
+
+        public func applied(to selection: AttachmentSelection) -> AttachmentSelection {
+            var result = selection
+            if let skillIDs { result.skillIDs = skillIDs }
+            if !addedSkillIDs.isEmpty || !removedSkillIDs.isEmpty {
+                result.skillIDs = Array(Set(result.skillIDs).union(addedSkillIDs).subtracting(removedSkillIDs))
+            }
+            if let serverIDs { result.serverIDs = serverIDs }
+            if !addedServerIDs.isEmpty || !removedServerIDs.isEmpty {
+                result.serverIDs = Array(Set(result.serverIDs).union(addedServerIDs).subtracting(removedServerIDs))
+            }
+            if let docIDs { result.docIDs = docIDs }
+            if let claudePluginIDs { result.claudePluginIDs = claudePluginIDs }
+            if !addedClaudePluginIDs.isEmpty || !removedClaudePluginIDs.isEmpty {
+                let current = result.claudePluginIDs ?? []
+                result.claudePluginIDs = current.filter { !removedClaudePluginIDs.contains($0) }
+                    + addedClaudePluginIDs.filter { !current.contains($0) && !removedClaudePluginIDs.contains($0) }
+            }
+            return result
+        }
     }
 
-    /// Applies a partial selection change to several projects in one save and one snapshot, keeping
-    /// each project's own choices for any kind the patch leaves `nil`.
+    /// What every one of `selections` has — where a bulk edit starts, so a box is ticked only when
+    /// it is ticked in each project. A document counts only when all of them use the same one.
+    public static func commonSelection(_ selections: [AttachmentSelection]) -> AttachmentSelection {
+        guard let first = selections.first else { return AttachmentSelection() }
+        var common = AttachmentSelection(tools: first.tools)
+        common.skillIDs = first.skillIDs.filter { id in selections.allSatisfy { $0.skillIDs.contains(id) } }
+        common.serverIDs = first.serverIDs.filter { id in selections.allSatisfy { $0.serverIDs.contains(id) } }
+        common.docIDs = selections.allSatisfy({ Set($0.docIDs) == Set(first.docIDs) }) ? first.docIDs : []
+        let plugins = (first.claudePluginIDs ?? []).filter { id in selections.allSatisfy { ($0.claudePluginIDs ?? []).contains(id) } }
+        common.claudePluginIDs = plugins.isEmpty ? nil : plugins
+        return common
+    }
+
+    /// Applies one change to several projects in one save and one snapshot, so a bulk change cannot
+    /// leave half the projects updated. Each project keeps whatever the patch does not name.
     public func updateSelections(_ patch: SelectionPatch, forProjects ids: [UUID], manageGitignore: Bool? = nil) async throws {
         guard !ids.isEmpty else { return }
         var config = try await store.configuration()
@@ -145,12 +183,7 @@ extension SkillboxService {
         }
         let targets = Set(ids)
         for id in ids {
-            var selection = config.storedSelection(for: .project(id))
-            if let skillIDs = patch.skillIDs { selection.skillIDs = skillIDs }
-            if let serverIDs = patch.serverIDs { selection.serverIDs = serverIDs }
-            if let docIDs = patch.docIDs { selection.docIDs = docIDs }
-            if let claudePluginIDs = patch.claudePluginIDs { selection.claudePluginIDs = claudePluginIDs }
-            config.selections[id.uuidString] = Self.pruned(selection)
+            config.selections[id.uuidString] = Self.pruned(patch.applied(to: config.storedSelection(for: .project(id))))
         }
         if let manageGitignore {
             for index in config.projects.indices where targets.contains(config.projects[index].id) {
@@ -160,11 +193,9 @@ extension SkillboxService {
         try await store.save(config)
     }
 
-    /// A selected tag already covers everything carrying it, so the redundant individual picks are
-    /// dropped on save — otherwise removing the tag later would silently leave them behind.
-    ///
-    /// Since 0.48.0 a selection is a plain list of ids: tags no longer assign anything, and the
-    /// legacy fields are cleared here so a library written by the migration never grows them back.
+    /// The shape every selection is saved in. Since 0.48.0 a selection is a plain list of ids: tags
+    /// no longer assign anything, and the legacy fields are cleared here so a library written by the
+    /// migration never grows them back.
     static func pruned(_ selection: AttachmentSelection) -> AttachmentSelection {
         var pruned = selection
         pruned.tools = selection.tools.sorted { $0.rawValue < $1.rawValue }

@@ -21,6 +21,7 @@ extension AgentboxCommand {
     }
 
     static let selectionOptions = "[--skills a,b] [--servers a,b] [--docs a] [--plugins a,b]"
+    static let selectionChanges = "[--add-skills a,b] [--remove-skills a,b] [--add-servers a,b] [--remove-servers a,b] [--add-plugins a,b] [--remove-plugins a,b]"
 
     static let groups: [(name: String, summary: String)] = [
         ("project", "projekty i foldery nadrzędne"),
@@ -55,13 +56,13 @@ extension AgentboxCommand {
         CommandSpec("project status", "Stan każdego projektu względem biblioteki"),
         CommandSpec("project explain", "<projekt>", "Co Agentbox wybrał dla projektu i dlaczego"),
         CommandSpec("project add", "<nazwa> <folder>", "Dodaje projekt z pustym wyborem"),
-        CommandSpec("project set", "<projekt...> [--name x] [--path folder] [--gitignore on|off] \(selectionOptions)", "Zmienia projekty; tylko podane opcje, kilka nazw to edycja zbiorcza"),
+        CommandSpec("project set", "<projekt...> [--name x] [--path folder] [--gitignore on|off] \(selectionOptions) \(selectionChanges)", "Zmienia projekty; tylko podane opcje, kilka nazw to edycja zbiorcza"),
         CommandSpec("project adopt", "<projekt> [--yes]", "Kopiuje do biblioteki niezarządzane skille z projektu"),
         CommandSpec("project adopt-changes", "<projekt> [--yes]", "Przejmuje do biblioteki zarządzane skille zmienione w projekcie"),
         CommandSpec("project unsync", "<projekt>", "Usuwa z folderu projektu pliki zapisane przez Agentbox"),
         CommandSpec("project remove", "<projekt> [--clean]", "Usuwa projekt z Agentbox; --clean najpierw sprząta pliki"),
         CommandSpec("project remove-missing", "[--yes]", "Usuwa z Agentbox projekty, których folderu nie ma"),
-        CommandSpec("project root-add", "<nazwa> <folder> \(selectionOptions) [--folders a,b] [--no-watch]", "Tworzy folder-grupę; wybór kopiuje się do każdego dodanego projektu"),
+        CommandSpec("project root-add", "<nazwa> <folder> \(selectionOptions) [--gitignore on|off] [--folders a,b] [--no-watch]", "Tworzy folder-grupę; wybór kopiuje się do każdego dodanego projektu"),
         CommandSpec("project root-set", "<folder> [--name x] [--watch on|off]", "Zmienia nazwę folderu i obserwowanie nowych podfolderów"),
         CommandSpec("project roots", "Foldery nadrzędne"),
         CommandSpec("project scan", "[--root folder]", "Nowe podfoldery w obserwowanych folderach"),
