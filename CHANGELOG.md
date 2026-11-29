@@ -6,6 +6,30 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-11-29
+
+### Dodano
+
+- `agentbox library` (folder biblioteki i skąd się bierze) i `agentbox library move <folder>` — to samo co `Ustawienia → Folder biblioteki`.
+- Pomoc dla każdego polecenia i grupy: `agentbox <grupa> --help`, `agentbox <grupa> <polecenie> --help`; pomoc grupy wypisuje po jednym poleceniu na linię z opisem.
+- Podpowiadanie poleceń w zsh: `source <(agentbox completion zsh)`.
+- Okno otwiera bibliotekę z `SKILLBOX_HOME`, tak jak CLI (`open -n -a Agentbox --env SKILLBOX_HOME=<folder>`), i wtedy nie zapisuje historii operacji ani nie pozwala zmienić folderu biblioteki (jak `agentbox library move` przy ustawionej zmiennej).
+
+### Zmieniono
+
+- Folder biblioteki ma jeden zapis, `~/.config/agentbox/root`, wspólny dla okna i CLI. Wybór trzymany dotąd w ustawieniach okna przenosi się tam przy pierwszym uruchomieniu; gdy oba zapisy się różniły, wygrywa plik, a historia operacji to odnotowuje.
+- README skrócone do opisu, instalacji i budowania; szczegóły są w instrukcji użytkownika i instrukcji CLI.
+
+### Usunięto
+
+- Kreator `Z opisu przez AI…` (OpenAI) w `Dodaj serwer`. Konfigurację z instrukcji albo od asystenta AI wklej przez `Wklej JSON…`. Zapisany wcześniej klucz zostaje w pęku kluczy, dopóki go nie usuniesz: `security delete-generic-password -s Agentbox -a openai-api-key`.
+
+### Naprawiono
+
+- `agentbox global` bez polecenia mówiło „Nieznana komenda” zamiast wypisać pomoc grupy.
+- Okno uruchomione poza pakietem `.app` nie pokazuje już alertu „Unable to Check For Updates”.
+- Pusty panel MCP i pusty panel Dokumentów nie spychają już paska z zakładkami na środek okna.
+
 ## [0.44.0] - 2026-11-29
 
 ### Dodano
@@ -1070,7 +1094,84 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.45.0...HEAD
+[0.45.0]: https://github.com/kacperpaluch/agentbox/compare/v0.44.0...v0.45.0
+[0.44.0]: https://github.com/kacperpaluch/agentbox/compare/v0.43.0...v0.44.0
+[0.43.0]: https://github.com/kacperpaluch/agentbox/compare/v0.42.3...v0.43.0
+[0.42.3]: https://github.com/kacperpaluch/agentbox/compare/v0.42.2...v0.42.3
+[0.42.2]: https://github.com/kacperpaluch/agentbox/compare/v0.42.1...v0.42.2
+[0.42.1]: https://github.com/kacperpaluch/agentbox/compare/v0.42.0...v0.42.1
+[0.42.0]: https://github.com/kacperpaluch/agentbox/compare/v0.41.0...v0.42.0
+[0.41.0]: https://github.com/kacperpaluch/agentbox/compare/v0.40.0...v0.41.0
+[0.40.0]: https://github.com/kacperpaluch/agentbox/compare/v0.39.2...v0.40.0
+[0.39.2]: https://github.com/kacperpaluch/agentbox/compare/v0.39.1...v0.39.2
+[0.39.1]: https://github.com/kacperpaluch/agentbox/compare/v0.39.0...v0.39.1
+[0.39.0]: https://github.com/kacperpaluch/agentbox/compare/v0.38.1...v0.39.0
+[0.38.1]: https://github.com/kacperpaluch/agentbox/compare/v0.38.0...v0.38.1
+[0.38.0]: https://github.com/kacperpaluch/agentbox/compare/v0.37.0...v0.38.0
+[0.37.0]: https://github.com/kacperpaluch/agentbox/compare/v0.36.0...v0.37.0
+[0.36.0]: https://github.com/kacperpaluch/agentbox/compare/v0.35.0...v0.36.0
+[0.35.0]: https://github.com/kacperpaluch/agentbox/compare/v0.34.0...v0.35.0
+[0.34.0]: https://github.com/kacperpaluch/agentbox/compare/v0.33.0...v0.34.0
+[0.33.0]: https://github.com/kacperpaluch/agentbox/compare/v0.32.0...v0.33.0
+[0.32.0]: https://github.com/kacperpaluch/agentbox/compare/v0.31.0...v0.32.0
+[0.31.0]: https://github.com/kacperpaluch/agentbox/compare/v0.30.3...v0.31.0
+[0.30.3]: https://github.com/kacperpaluch/agentbox/compare/v0.30.2...v0.30.3
+[0.30.2]: https://github.com/kacperpaluch/agentbox/compare/v0.30.1...v0.30.2
+[0.30.1]: https://github.com/kacperpaluch/agentbox/compare/v0.30.0...v0.30.1
+[0.30.0]: https://github.com/kacperpaluch/agentbox/compare/v0.29.1...v0.30.0
+[0.29.1]: https://github.com/kacperpaluch/agentbox/compare/v0.29.0...v0.29.1
+[0.29.0]: https://github.com/kacperpaluch/agentbox/compare/v0.28.0...v0.29.0
+[0.28.0]: https://github.com/kacperpaluch/agentbox/compare/v0.27.0...v0.28.0
+[0.27.0]: https://github.com/kacperpaluch/agentbox/compare/v0.26.1...v0.27.0
+[0.26.1]: https://github.com/kacperpaluch/agentbox/compare/v0.26.0...v0.26.1
+[0.26.0]: https://github.com/kacperpaluch/agentbox/compare/v0.25.0...v0.26.0
+[0.25.0]: https://github.com/kacperpaluch/agentbox/compare/v0.24.0...v0.25.0
+[0.24.0]: https://github.com/kacperpaluch/agentbox/compare/v0.23.0...v0.24.0
+[0.23.0]: https://github.com/kacperpaluch/agentbox/compare/v0.22.0...v0.23.0
+[0.22.0]: https://github.com/kacperpaluch/agentbox/compare/v0.21.2...v0.22.0
+[0.21.2]: https://github.com/kacperpaluch/agentbox/compare/v0.21.1...v0.21.2
+[0.21.1]: https://github.com/kacperpaluch/agentbox/compare/v0.21.0...v0.21.1
+[0.21.0]: https://github.com/kacperpaluch/agentbox/compare/v0.20.3...v0.21.0
+[0.20.3]: https://github.com/kacperpaluch/agentbox/compare/v0.20.2...v0.20.3
+[0.20.2]: https://github.com/kacperpaluch/agentbox/compare/v0.20.1...v0.20.2
+[0.20.1]: https://github.com/kacperpaluch/agentbox/compare/v0.20.0...v0.20.1
+[0.20.0]: https://github.com/kacperpaluch/agentbox/compare/v0.19.3...v0.20.0
+[0.19.3]: https://github.com/kacperpaluch/agentbox/compare/v0.19.2...v0.19.3
+[0.19.2]: https://github.com/kacperpaluch/agentbox/compare/v0.19.1...v0.19.2
+[0.19.1]: https://github.com/kacperpaluch/agentbox/compare/v0.19.0...v0.19.1
+[0.19.0]: https://github.com/kacperpaluch/agentbox/compare/v0.18.9...v0.19.0
+[0.18.9]: https://github.com/kacperpaluch/agentbox/compare/v0.18.8...v0.18.9
+[0.18.8]: https://github.com/kacperpaluch/agentbox/compare/v0.18.7...v0.18.8
+[0.18.7]: https://github.com/kacperpaluch/agentbox/compare/v0.18.6...v0.18.7
+[0.18.6]: https://github.com/kacperpaluch/agentbox/compare/v0.18.5...v0.18.6
+[0.18.5]: https://github.com/kacperpaluch/agentbox/compare/v0.18.4...v0.18.5
+[0.18.4]: https://github.com/kacperpaluch/agentbox/compare/v0.18.3...v0.18.4
+[0.18.3]: https://github.com/kacperpaluch/agentbox/compare/v0.18.2...v0.18.3
+[0.18.2]: https://github.com/kacperpaluch/agentbox/compare/v0.18.1...v0.18.2
+[0.18.1]: https://github.com/kacperpaluch/agentbox/compare/v0.18.0...v0.18.1
+[0.18.0]: https://github.com/kacperpaluch/agentbox/compare/v0.17.1...v0.18.0
+[0.17.1]: https://github.com/kacperpaluch/agentbox/compare/v0.17.0...v0.17.1
+[0.17.0]: https://github.com/kacperpaluch/agentbox/compare/v0.16.1...v0.17.0
+[0.16.1]: https://github.com/kacperpaluch/agentbox/compare/v0.16.0...v0.16.1
+[0.16.0]: https://github.com/kacperpaluch/agentbox/compare/v0.15.2...v0.16.0
+[0.15.2]: https://github.com/kacperpaluch/agentbox/compare/v0.15.1...v0.15.2
+[0.15.1]: https://github.com/kacperpaluch/agentbox/compare/v0.15.0...v0.15.1
+[0.15.0]: https://github.com/kacperpaluch/agentbox/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/kacperpaluch/agentbox/compare/v0.13.1...v0.14.0
+[0.13.1]: https://github.com/kacperpaluch/agentbox/compare/v0.13.0...v0.13.1
+[0.13.0]: https://github.com/kacperpaluch/agentbox/compare/v0.12.0...v0.13.0
+[0.12.0]: https://github.com/kacperpaluch/agentbox/compare/v0.11.2...v0.12.0
+[0.11.2]: https://github.com/kacperpaluch/agentbox/compare/v0.11.1...v0.11.2
+[0.11.1]: https://github.com/kacperpaluch/agentbox/compare/v0.11.0...v0.11.1
+[0.11.0]: https://github.com/kacperpaluch/agentbox/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/kacperpaluch/agentbox/compare/v0.9.5...v0.10.0
+[0.9.5]: https://github.com/kacperpaluch/agentbox/compare/v0.9.4...v0.9.5
+[0.9.4]: https://github.com/kacperpaluch/agentbox/compare/v0.9.3...v0.9.4
+[0.9.3]: https://github.com/kacperpaluch/agentbox/compare/v0.9.2...v0.9.3
+[0.9.2]: https://github.com/kacperpaluch/agentbox/compare/v0.9.1...v0.9.2
+[0.9.1]: https://github.com/kacperpaluch/agentbox/compare/v0.9.0...v0.9.1
+[0.9.0]: https://github.com/kacperpaluch/agentbox/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/kacperpaluch/agentbox/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/kacperpaluch/agentbox/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/kacperpaluch/agentbox/compare/v0.7.1...v0.7.2
@@ -1086,4 +1187,4 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 [0.3.1]: https://github.com/kacperpaluch/agentbox/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/kacperpaluch/agentbox/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kacperpaluch/agentbox/compare/v0.1.1...v0.2.0
-[0.1.1]: https://github.com/kacperpaluch/agentbox/releases/tag/v0.1.1
+[0.1.1]: https://github.com/kacperpaluch/agentbox/compare/v0.1.0...v0.1.1

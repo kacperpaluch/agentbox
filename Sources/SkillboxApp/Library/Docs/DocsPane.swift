@@ -35,8 +35,10 @@ struct DocsPane: View {
                 } actions: {
                     Button("Dodaj dokument…") { creatingDoc = true }.buttonStyle(.borderedProminent)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if sortedDocs.isEmpty {
                 ContentUnavailableView("Nic nie pasuje", systemImage: "magnifyingglass", description: Text("Zmień wyszukiwanie albo wybrany tag."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(selection: $selected) {
                     ForEach(sortedDocs) { doc in

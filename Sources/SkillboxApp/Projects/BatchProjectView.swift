@@ -39,7 +39,24 @@ struct BatchProjectView: View {
         }.padding(6) }
         GroupBox("Podfoldery") { VStack(alignment: .leading, spacing: 7) {
             if folders.isEmpty { Text("Wybierz folder, aby znaleźć projekty.").foregroundStyle(.secondary) }
-            else { HStack { Button("Zaznacz dostępne") { selectedFolders = Set(availableFolders.map(\.path)) }; Button("Wyczyść") { selectedFolders.removeAll() }; Spacer(); Text("Wybrano \(selectedFolders.count)").foregroundStyle(.secondary) }; ForEach(folders, id: \.path) { folder in let exists = existingPaths.contains(folder.standardizedFileURL.path); Toggle(isOn: folderBinding(folder)) { HStack { Image(systemName: "folder"); Text(folder.lastPathComponent); Spacer(); if exists { Text("już dodany").font(.caption).foregroundStyle(.secondary) } } }.toggleStyle(.checkbox).disabled(exists) } }
+            else {
+                HStack {
+                    Button("Zaznacz dostępne") { selectedFolders = Set(availableFolders.map(\.path)) }
+                    Button("Wyczyść") { selectedFolders.removeAll() }
+                    Spacer()
+                    Text("Wybrano \(selectedFolders.count)").foregroundStyle(.secondary)
+                }
+                ForEach(folders, id: \.path) { folder in
+                    let exists = existingPaths.contains(folder.standardizedFileURL.path)
+                    Toggle(isOn: folderBinding(folder)) {
+                        HStack {
+                            Image(systemName: "folder"); Text(folder.lastPathComponent); Spacer()
+                            if exists { Text("już dodany").font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .toggleStyle(.checkbox).disabled(exists)
+                }
+            }
         }.padding(6) }.frame(maxHeight: 230)
         ProjectStartPicker(start: $start)
         AttachmentPicker(skills: skills, servers: servers, docs: docs, claudePlugins: claudePlugins, selection: $selection, manageGitignore: $manageGitignore)
@@ -57,7 +74,17 @@ struct BatchProjectView: View {
         return selectedFolders.isEmpty
     }
 
-    private func chooseRoot() { let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; guard panel.runModal() == .OK, let url = panel.url else { return }; root = url.path; rootName = url.lastPathComponent; do { folders = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]).filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }; selectedFolders = Set(availableFolders.map(\.path)); scanError = "" } catch { folders = []; selectedFolders = []; scanError = error.localizedDescription } }
+    private func chooseRoot() {
+        let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        root = url.path; rootName = url.lastPathComponent
+        do {
+            folders = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+                .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+            selectedFolders = Set(availableFolders.map(\.path)); scanError = ""
+        } catch { folders = []; selectedFolders = []; scanError = error.localizedDescription }
+    }
     private func folderBinding(_ folder: URL) -> Binding<Bool> { Binding(get: { selectedFolders.contains(folder.path) }, set: { if $0 { selectedFolders.insert(folder.path) } else { selectedFolders.remove(folder.path) } }) }
 
     private func save() async -> Bool {

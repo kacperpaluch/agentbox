@@ -29,7 +29,15 @@ struct NewDocView: View {
             if idTaken { Label("Dokument o tym identyfikatorze już jest w bibliotece.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange) }
             HStack { TextField("tagi, oddzielone przecinkami", text: $tags); ExistingTagMenu(tags: existingTags, text: $tags) }
             GroupBox("Treść AGENTS.md") { TextEditor(text: $content).font(.system(.body, design: .monospaced)).frame(minHeight: 320) }
-            HStack { Spacer(); Button("Anuluj") { dismiss() }; Button("Utwórz dokument") { Task { saving = true; defer { saving = false }; if await onCreate(NewDocDraft(id: effectiveID, name: name, content: content, tags: AppModel.csv(tags))) { dismiss() } } }.buttonStyle(.borderedProminent).disabled(saving || !idValid || idTaken || content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+            HStack {
+                Spacer()
+                Button("Anuluj") { dismiss() }
+                Button("Utwórz dokument") {
+                    Task { saving = true; defer { saving = false }; if await onCreate(NewDocDraft(id: effectiveID, name: name, content: content, tags: AppModel.csv(tags))) { dismiss() } }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(saving || !idValid || idTaken || content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         }
         .padding(24)
         .sheetFrame(width: 720, height: 640)

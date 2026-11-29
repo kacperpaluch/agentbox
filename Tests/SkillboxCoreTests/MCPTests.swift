@@ -53,14 +53,6 @@ final class MCPTests: AgentboxTestCase {
         XCTAssertEqual(stored.tags, server.tags)
     }
 
-    func testAIPromptRequiresMCPWrapperAndEnvironmentReferencesForSecrets() {
-        let prompt = SkillboxService.mcpAIPrompt("Use the token from the docs")
-        XCTAssertTrue(prompt.contains("{\"mcpServers\": {...}}"))
-        XCTAssertTrue(prompt.contains("${GITHUB_TOKEN}"))
-        XCTAssertTrue(prompt.contains("Nigdy nie wymyślaj"))
-        XCTAssertTrue(prompt.contains("Use the token from the docs"))
-    }
-
     func testImportsSingleServerDefinitionWithoutMistakingEnvironmentForServer() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let service = try SkillboxService(root: root)
@@ -518,21 +510,5 @@ final class MCPTests: AgentboxTestCase {
         // The old file held nothing beyond the managed entry, so it disappears entirely instead
         // of lingering as an empty scaffold.
         XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: "opencode.json").path), "opencode.json zawierał tylko wpisy Agentbox, więc znika w całości")
-    }
-
-    /// Never the production entry, and never a value in an assertion message: a failure here once
-    /// printed the user's real key.
-    func testOpenAIKeySurvivesRoundTripAndDeletes() throws {
-        let account = "agentbox-test-\(UUID().uuidString)"
-        defer { try? OpenAIKeyStore.delete(account: account) }
-        try OpenAIKeyStore.save("  dummy-secret-1  ", account: account)
-        XCTAssertTrue(OpenAIKeyStore.load(account: account) == "dummy-secret-1", "klucz zapisuje się bez otaczających spacji")
-        try OpenAIKeyStore.save("dummy-secret-2", account: account)
-        XCTAssertTrue(OpenAIKeyStore.load(account: account) == "dummy-secret-2", "drugi zapis aktualizuje istniejący wpis")
-        try OpenAIKeyStore.save("", account: account)
-        XCTAssertTrue(OpenAIKeyStore.load(account: account) == "dummy-secret-2", "pusty klucz nie usuwa wpisu — od tego jest delete")
-        try OpenAIKeyStore.delete(account: account)
-        XCTAssertTrue(OpenAIKeyStore.load(account: account).isEmpty, "delete usuwa wpis")
-        try OpenAIKeyStore.delete(account: account)
     }
 }

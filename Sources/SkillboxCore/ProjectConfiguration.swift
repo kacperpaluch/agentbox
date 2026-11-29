@@ -106,7 +106,9 @@ extension SkillboxService {
         }
         for plugin in catalog.claudePlugins ?? [] where (selection.claudePluginIDs ?? []).contains(plugin.id) {
             let status = preview?.plugins.first { $0.id == plugin.id }
-            items.append(ProjectConfigurationItem(id: "plugin/\(plugin.id)", name: plugin.name, kind: "Plugin Claude", reason: source + " → wybór bezpośredni", state: status.map { $0.isInstalled ? "Zapisany w ustawieniach Claude" : "Do instalacji" } ?? "Nie można sprawdzić", paths: [URL(fileURLWithPath: project.path).appending(path: plugin.scope.settingsPath).path], reference: .plugin(plugin.id), changes: []))
+            let pluginState = status.map { $0.isInstalled ? "Zapisany w ustawieniach Claude" : "Do instalacji" } ?? "Nie można sprawdzić"
+            items.append(ProjectConfigurationItem(id: "plugin/\(plugin.id)", name: plugin.name, kind: "Plugin Claude", reason: source + " → wybór bezpośredni", state: pluginState,
+                                                  paths: [URL(fileURLWithPath: project.path).appending(path: plugin.scope.settingsPath).path], reference: .plugin(plugin.id), changes: []))
         }
         if let preview {
             for plan in preview.skills {

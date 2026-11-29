@@ -672,6 +672,24 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.operationLog.first?.kind, .error, "błąd zostaje w historii operacji")
     }
 
+    /// SKILLBOX_HOME opens that library in the window, like in the CLI, and a trial run there must
+    /// not write into the user's history or touch the shared folder choice.
+    func testSkillboxHomeOpensThatLibraryWithoutHistory() async throws {
+        let library = root.appending(path: "z-env")
+        setenv("SKILLBOX_HOME", library.path, 1)
+        defer { unsetenv("SKILLBOX_HOME") }
+        let model = AppModel(startsAutomatically: false)
+        XCTAssertEqual(model.rootPath, library.path)
+        XCTAssertNil(model.historyFile, "historia zostaje w pamięci")
+        XCTAssertNotNil(model.service)
+        // Picking a folder here would change the saved choice the override hides; refused like the CLI.
+        let target = try makeProjectFolder("inna-biblioteka")
+        await model.moveLibrary(to: target)
+        XCTAssertEqual(model.rootPath, library.path)
+        XCTAssertFalse(SkillboxService.isExistingLibrary(at: target))
+        XCTAssertEqual(model.operationLog.first?.kind, .error)
+    }
+
     // MARK: Operation history on disk
 
     /// Yesterday's error is still there after a restart, and the file holding it is 0600 — its

@@ -50,7 +50,19 @@ struct NewSkillView: View {
                 Spacer()
                 if !attachments.isEmpty { Button("Wyczyść") { attachments = [] } }
             }
-            HStack { Spacer(); Button("Anuluj") { dismiss() }; Button("Utwórz skill") { Task { saving = true; defer { saving = false }; if await onCreate(NewSkillDraft(id: effectiveID, name: name, description: description, content: content, tags: AppModel.csv(tags), attachments: attachments)) { dismiss() } } }.buttonStyle(.borderedProminent).disabled(saving || !idValid || idTaken || content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+            HStack {
+                Spacer()
+                Button("Anuluj") { dismiss() }
+                Button("Utwórz skill") {
+                    Task {
+                        saving = true; defer { saving = false }
+                        let draft = NewSkillDraft(id: effectiveID, name: name, description: description, content: content, tags: AppModel.csv(tags), attachments: attachments)
+                        if await onCreate(draft) { dismiss() }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(saving || !idValid || idTaken || content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         }
         .padding(24)
         .sheetFrame(width: 720, height: 640)

@@ -17,10 +17,28 @@ struct MCPPreviewView: View {
                 Text("Skille").font(.headline)
                 ForEach(preview.skills, id: \.tool) { item in GroupBox { VStack(alignment: .leading, spacing: 6) { Text(item.target).font(.caption).foregroundStyle(.secondary); SyncChangeRows(added: item.added, updated: item.updated, removed: item.removed) }.padding(7) } label: { Label(item.tool.rawValue.capitalized, systemImage: "folder") } }
                 Text("MCP").font(.headline).padding(.top, 4)
-                ForEach(preview.mcp, id: \.tool.rawValue) { item in GroupBox { VStack(alignment: .leading, spacing: 8) { Text(item.file).font(.caption).foregroundStyle(.secondary); SyncChangeRows(added: item.added, updated: [], removed: item.removed); FileChangeDisclosure(file: item.file, content: item.content, emptyMeansRemoval: "Plik nie jest potrzebny — nie zostanie utworzony, a istniejący pusty szkielet zostanie usunięty.") }.padding(7) } label: { Label(item.tool.rawValue.capitalized, systemImage: "doc.text") } }
+                ForEach(preview.mcp, id: \.tool.rawValue) { item in
+                    GroupBox {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(item.file).font(.caption).foregroundStyle(.secondary)
+                            SyncChangeRows(added: item.added, updated: [], removed: item.removed)
+                            FileChangeDisclosure(file: item.file, content: item.content, emptyMeansRemoval: "Plik nie jest potrzebny — nie zostanie utworzony, a istniejący pusty szkielet zostanie usunięty.")
+                        }
+                        .padding(7)
+                    } label: { Label(item.tool.rawValue.capitalized, systemImage: "doc.text") }
+                }
                 if !preview.docs.isEmpty {
                     Text("Dokumenty").font(.headline).padding(.top, 4)
-                    ForEach(preview.docs, id: \.file) { item in GroupBox { VStack(alignment: .leading, spacing: 8) { Text(item.file).font(.caption).foregroundStyle(.secondary); SyncChangeRows(added: item.added, updated: [], removed: item.removed); FileChangeDisclosure(file: item.file, content: item.content, leaveAsIs: item.leaveAsIs, emptyMeansRemoval: "Plik nie jest potrzebny — nie zostanie utworzony, a istniejący zarządzany plik zostanie usunięty.") }.padding(7) } label: { Label(URL(fileURLWithPath: item.file).lastPathComponent, systemImage: "doc.text") } }
+                    ForEach(preview.docs, id: \.file) { item in
+                        GroupBox {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(item.file).font(.caption).foregroundStyle(.secondary)
+                                SyncChangeRows(added: item.added, updated: [], removed: item.removed)
+                                FileChangeDisclosure(file: item.file, content: item.content, leaveAsIs: item.leaveAsIs, emptyMeansRemoval: "Plik nie jest potrzebny — nie zostanie utworzony, a istniejący zarządzany plik zostanie usunięty.")
+                            }
+                            .padding(7)
+                        } label: { Label(URL(fileURLWithPath: item.file).lastPathComponent, systemImage: "doc.text") }
+                    }
                 }
                 if !preview.plugins.isEmpty {
                     Text("Pluginy Claude").font(.headline).padding(.top, 4)

@@ -10,7 +10,7 @@ The application prepares files and directories for those clients. It does not ru
 
 - `Sources/SkillboxCore/` — models, persistence, imports, rendering, synchronization, local backups and recovery snapshots, and external process execution.
 - `Sources/SkillboxApp/` — SwiftUI/AppKit macOS interface.
-- `Sources/SkillboxCLI/` — command-line interface.
+- `Sources/SkillboxCLI/` — the `agentbox` executable; the commands themselves are `Sources/SkillboxCore/CommandLine*.swift`, one file per group, with the command list in `CommandLine+Help.swift`.
 - `Tests/SkillboxCoreTests/` — integration-style core tests and golden fixtures.
 - `Tests/SkillboxAppTests/` — tests for the window's own logic (`AppModel`, `LibraryWatcher`), driving a real service on a temporary library. Never point them at the real one.
 - `Resources/` — application metadata and icons.
@@ -55,6 +55,8 @@ Do not commit `.build/` or generated `dist/` artifacts. DMG files belong in GitH
 - Keep the core Foundation-based where practical. AppKit-specific code belongs in `SkillboxApp`.
 - Prefer small, explicit models over untyped dictionaries except at JSON/TOML serialization boundaries.
 - Keep CLI and GUI behavior consistent when they expose the same operation.
+- Every window action that changes data gets a CLI command in the same change. Its logic lives in `SkillboxCore` and both sides call it; an `AppModel` method that does more than order, reload and report is logic in the wrong place. Register the command in `AgentboxCommand.commands` — group help, `--help` and the zsh completion are generated from that list — and test it in `CommandLineParityTests`. The 0.44.0 audit found a dozen settings only the window could change, including the `Z folderu / Własne` switch.
+- The library folder has one record: `~/.config/agentbox/root`, read by the window and the CLI alike, overridden only by `SKILLBOX_HOME`. Do not add a second one.
 
 ## Data compatibility
 
@@ -109,6 +111,8 @@ These rules exist because a review of 0.24.0 found the same mistake in a dozen p
 - Keep golden MCP fixtures for Claude, Codex, and OpenCode aligned with renderer behavior.
 - Test failure and rollback paths, not only successful writes.
 - Before a release, require all tests to pass, a successful release build, `git diff --check`, DMG verification, and a secret scan.
+
+- A change to a view is checked by looking at it, not only by tests: run `SKILLBOX_HOME=<temporary library> .build/release/AgentboxApp` and look at every view the change touches, including the transitions (switching a grouping, collapsing, selecting). In 0.44.0 the skill list drew rows over each other while its tests, which counted rows, passed. `SKILLBOX_HOME` keeps the run away from the real library and the operation history — but not from the user's home directories: never synchronize `Ten Mac` (or run `sync global`) from a test library, it would remove the real library's skills from `~/.claude/skills` and the other user directories.
 
 ## UI and error handling
 

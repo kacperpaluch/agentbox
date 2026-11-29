@@ -1,0 +1,166 @@
+import Foundation
+
+extension AgentboxCommand {
+    static func sync(_ rest: [String], service: SkillboxService, args: [String]) async throws -> [String] {
+        guard let mode = rest.first else { throw UsageError(syncUsage) }
+        let dry = args.contains("--dry-run")
+        switch mode {
+        case "project" where rest.count >= 2:
+            let project = try await resolve(rest[1], service: service)
+            let preview = dry ? try await service.previewProjectSync(projectID: project.id) : try await service.syncProjectTransaction(projectID: project.id)
+            return Self.lines(for: preview)
+        case "global":
+            let ids = csv("--skills", in: args), tags = csv("--tags", in: args)
+            let docIDs = csv("--docs", in: args), docTags = csv("--doc-tags", in: args), noDoc = args.contains("--no-doc")
+            let excluded = option("--exclude", in: args).map { _ in csv("--exclude", in: args) }
+            let namesSkills = !ids.isEmpty || !tags.isEmpty
+            let namesDoc = !docIDs.isEmpty || !docTags.isEmpty || noDoc
+            // The selection is replaced, so a mistyped id must stop it — like `mcp assign`.
+            try SkillboxService.requireKnown(ids + (excluded ?? []), among: try await service.listSkills().map(\.id), kind: "skille")
+            try SkillboxService.requireKnown(docIDs, among: try await service.docsConfiguration().docs.map(\.id), kind: "dokumenty")
+            var draft: AttachmentSelection?
+            if namesSkills || namesDoc || excluded != nil || option("--tools", in: args) != nil {
+                // Only what the command names changes. A fresh selection dropped the exclusions
+                // made in the app; a skill named here explicitly is no longer excluded.
+                var selection = try await service.storedSelection(for: .global)
+                if namesSkills || option("--tools", in: args) != nil || selection.tools.isEmpty {
+                    selection.tools = try await Self.tools(in: args, service: service)
+                }
+                if namesSkills {
+                    selection.skillIDs = ids
+                    selection.skillTags = tags
+                    selection.excludedSkillIDs.removeAll { ids.contains($0) }
+                }
+                if let excluded { selection.excludedSkillIDs = excluded }
+                if namesDoc {
+                    selection.docIDs = noDoc ? [] : docIDs
+                    selection.docTags = noDoc ? [] : docTags
+                }
+                draft = selection
+            }
+            // The document plan comes first: once the sync has run, it would only say "bez zmian".
+            let docs = try await service.previewGlobalDocs(selection: draft)
+            let previews: [SkillSyncPreview]
+            var drifted: [String] = []
+            if dry {
+                // Synchronizing overwrites these copies; the preview is where that has to show.
+                drifted = try await service.driftedGlobalSkills().map { "! \($0.tool.rawValue): \($0.skillID) zmieniony w \($0.path) — sync go nadpisze; agentbox global adopt-changes przejmie zmianę do biblioteki" }
+                // A preview writes nothing, the selection included.
+                previews = try await service.previewGlobalSync(selection: draft)
+            } else {
+                if let draft { try await service.setSelection(draft, for: .global) }
+                previews = try await service.syncGlobalSelection()
+            }
+            guard !previews.isEmpty || !docs.isEmpty else { return ["Nie wybrano narzędzi dla synchronizacji globalnej"] }
+            return previews.map { "\($0.tool.rawValue): +\($0.added.count) ~\($0.updated.count) -\($0.removed.count) → \($0.target)" }
+                + docs.map { "\($0.tool.rawValue) dokument: \(Self.docState($0)) → \($0.file)" } + drifted
+        case "all":
+            let missing = try await service.projectsWithoutFolder().map { "? \($0.name) — brak folderu, pominięto" }
+            guard !dry else {
+                return try await service.previewAllProjectsSync().flatMap { ["\($0.project.name):"] + Self.lines(for: $0.preview) } + missing
+            }
+            let outcomes = try await service.syncAllProjectsTransactions()
+            let lines = missing + outcomes.map { outcome in
+                switch outcome.state {
+                case .synced: return "✓ \(outcome.plan.project.name)"
+                case .upToDate: return "= \(outcome.plan.project.name) — bez zmian"
+                case .failed(let reason): return "✗ \(outcome.plan.project.name) — cofnięto: \(reason)"
+                case .skipped: return "– \(outcome.plan.project.name) — pominięto po wcześniejszym błędzie"
+                }
+            }
+            return try requireAllSynced(lines, outcomes: outcomes)
+        default: throw UsageError(syncUsage)
+        }
+    }
+
+    /// One line per skill, so a repository that could not be reached names its skills instead of
+    /// disappearing into a count.
+    static func updateLines(_ result: SkillUpdateResult) -> [String] {
+        result.updated.map { "Zaktualizowano \($0.id)" } + result.unchanged.map { "Bez zmian: \($0)" } + result.failed.map { "✗ \($0.id) — \($0.reason)" }
+    }
+
+    static func updatePreviewLines(_ plan: SkillUpdatePlan) -> [String] {
+        var lines = ["Podgląd aktualizacji — nic nie zapisano. Treść plików może zawierać prywatne dane."]
+        for update in plan.updates {
+            lines.append("\(update.skill.name) → \(update.revision ?? "wersja lokalna")")
+            lines.append("Projekty: \(update.usage.projects.joined(separator: ", "))")
+            for change in update.changes {
+                lines.append("  \(change.kind): \(change.path) \(change.note)")
+                if change.oldText != nil || change.newText != nil {
+                    lines += TextDiff.lines(old: change.oldText ?? "", new: change.newText ?? "").map { line in
+                        (line.kind == .added ? "+ " : line.kind == .removed ? "- " : "  ") + line.text
+                    }
+                }
+            }
+        }
+        return lines + plan.unchanged.map { "Bez zmian: \($0)" } + plan.failed.map { "✗ \($0.id): \($0.reason)" }
+    }
+
+
+    static func docState(_ preview: GlobalDocPreview) -> String {
+        if let added = preview.added.first { return "+\(added)" + (preview.removed.first.map { " (zamiast \($0))" } ?? "") }
+        if let removed = preview.removed.first { return "-\(removed)" }
+        if preview.updated { return "~\(preview.docID ?? "")" }
+        return "bez zmian"
+    }
+
+    static func refresh(service: SkillboxService) async throws -> [String] {
+        var lines = ["1/3 Sprawdzanie aktualizacji skilli…"]
+        let plan = try await service.previewSkillUpdates()
+        // Every failed skill is named: one repository that moved its folders fails several at once.
+        guard plan.failed.isEmpty else {
+            throw PartialFailure(lines: lines + plan.failed.map { "✗ \($0.id) — \($0.reason)" }, errorDescription: "nie udało się sprawdzić \(PolishNoun.skillGenitive(plan.failed.count)) — nic nie zmieniono")
+        }
+        lines.append("2/3 Pełny backup przed aktualizacją i przyjęcie sprawdzonych wersji…")
+        let updated = try await service.applySkillUpdates(plan.updates)
+        let updates = updated.map(\.id)
+        let backupName: String
+        if updated.isEmpty { backupName = try await service.createFullBackup(applicationVersion: "CLI").name }
+        else {
+            guard let backup = try await service.fullBackups().first(where: { $0.problem == nil }) else { throw SkillboxError.commandFailed("Brak pełnego backupu po aktualizacji") }
+            backupName = backup.name
+        }
+        lines += updateLines(SkillUpdateResult(updated: updated, unchanged: plan.unchanged))
+        lines.append("Utworzono \(backupName)")
+        lines.append("3/3 Synchronizacja projektów…")
+        let outcomes = try await service.syncAllProjectsTransactions()
+        lines += try await service.projectsWithoutFolder().map { "? \($0.name) — brak folderu, pominięto" }
+        for outcome in outcomes {
+            switch outcome.state {
+            case .synced: lines.append("✓ \(outcome.plan.project.name)")
+            case .upToDate: lines.append("= \(outcome.plan.project.name) — bez zmian")
+            case .failed(let reason): lines.append("✗ \(outcome.plan.project.name) — cofnięto: \(reason)")
+            case .skipped: lines.append("– \(outcome.plan.project.name) — pominięto")
+            }
+        }
+        return try requireAllSynced(lines + summary(updates: updates, backupName: backupName, outcomes: outcomes), outcomes: outcomes)
+    }
+
+    /// A closing block for `refresh`. The per-project lines above scroll away on a long run, and a
+    /// rolled-back or skipped project was reported only there — so the run could end looking fine
+    /// while a project had actually failed. The summary names those projects explicitly.
+    static func summary(updates: [String], backupName: String, outcomes: [ProjectSyncOutcome]) -> [String] {
+        let synced = outcomes.filter { $0.state == .synced }
+        let upToDate = outcomes.filter { $0.state == .upToDate }
+        let failed = outcomes.filter { if case .failed = $0.state { return true } else { return false } }
+        let skipped = outcomes.filter { $0.state == .skipped }
+        var counts = ["✓ \(synced.count) zsynchronizowano", "= \(upToDate.count) bez zmian"]
+        if !failed.isEmpty { counts.append("✗ \(failed.count) cofnięto") }
+        if !skipped.isEmpty { counts.append("– \(skipped.count) pominięto") }
+        var lines = [
+            String(repeating: "─", count: 52),
+            "PODSUMOWANIE",
+            "  Skille          \(updates.isEmpty ? "bez aktualizacji" : "zaktualizowano \(updates.count): \(updates.joined(separator: ", "))")",
+            "  Backup lokalny  \(backupName)",
+            "  Projekty        \(outcomes.count) — \(counts.joined(separator: ", "))"
+        ]
+        if !failed.isEmpty {
+            lines.append("  Wymaga uwagi:")
+            for outcome in failed {
+                if case .failed(let reason) = outcome.state { lines.append("    ✗ \(outcome.plan.project.name) — \(reason)") }
+            }
+            for outcome in skipped { lines.append("    – \(outcome.plan.project.name) — nie próbowano po błędzie") }
+        }
+        return lines
+    }
+}

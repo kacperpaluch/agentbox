@@ -13,7 +13,16 @@ struct MCPServerEditor: View {
     /// it rebuilds them from `fields`, and an empty list would erase them.
     @State private var fieldsError: String?
     @State private var switchError = ""
-    init(model: AppModel, server: MCPServer, existingTags: [String]) { self.model = model; original = server; self.existingTags = existingTags; _name = State(initialValue: server.name); _transport = State(initialValue: server.transport); _command = State(initialValue: server.command); _arguments = State(initialValue: server.arguments.joined(separator: "\n")); _url = State(initialValue: server.url); _enabled = State(initialValue: server.enabled); _tags = State(initialValue: (server.tags ?? []).joined(separator: ", ")) }
+    init(model: AppModel, server: MCPServer, existingTags: [String]) {
+        self.model = model; original = server; self.existingTags = existingTags
+        _name = State(initialValue: server.name)
+        _transport = State(initialValue: server.transport)
+        _command = State(initialValue: server.command)
+        _arguments = State(initialValue: server.arguments.joined(separator: "\n"))
+        _url = State(initialValue: server.url)
+        _enabled = State(initialValue: server.enabled)
+        _tags = State(initialValue: (server.tags ?? []).joined(separator: ", "))
+    }
     /// The JSON view only makes sense once the server is actually saved — a brand-new, unsaved one
     /// has nothing in the store yet to export or to match by id.
     private var isExisting: Bool { model.mcp.servers.contains { $0.id == original.id } }
@@ -34,7 +43,17 @@ struct MCPServerEditor: View {
         // The JSON view already shows env/header values in plain text, so showing this section too
         // would just be the same fields twice in two formats — it appears only in form mode.
         if !(editingJSON && isExisting) {
-            GroupBox("Zmienne i nagłówki") { VStack(alignment: .leading, spacing: 10) { Text("Wartości są przechowywane lokalnie wprost. Aby użyć zmiennej systemowej, wpisz `${NAZWA_ZMIENNEJ}`.").font(.caption).foregroundStyle(.secondary); ForEach($fields) { $field in MCPManagedFieldRow(field: $field) { fields.removeAll { $0.id == field.id } } }; HStack { Button("Dodaj zmienną") { fields.append(MCPManagedField(location: .environment, key: "", classification: .literal)) }; Button("Dodaj nagłówek") { fields.append(MCPManagedField(location: .header, key: "", classification: .literal)) } } }.padding(7) }
+            GroupBox("Zmienne i nagłówki") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Wartości są przechowywane lokalnie wprost. Aby użyć zmiennej systemowej, wpisz `${NAZWA_ZMIENNEJ}`.").font(.caption).foregroundStyle(.secondary)
+                    ForEach($fields) { $field in MCPManagedFieldRow(field: $field) { fields.removeAll { $0.id == field.id } } }
+                    HStack {
+                        Button("Dodaj zmienną") { fields.append(MCPManagedField(location: .environment, key: "", classification: .literal)) }
+                        Button("Dodaj nagłówek") { fields.append(MCPManagedField(location: .header, key: "", classification: .literal)) }
+                    }
+                }
+                .padding(7)
+            }
         }
     }.padding(24) }
     // Pinned below the scrolling form, so the action stays reachable on any display.

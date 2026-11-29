@@ -2,19 +2,28 @@
 
 CLI korzysta z tej samej biblioteki co aplikacja. W wydaniu DMG przejdź do `Ustawienia → Wiersz poleceń (CLI)` i wybierz `Zainstaluj CLI`. Aplikacja utworzy dowiązanie `/usr/local/bin/agentbox` do binarki dołączonej do bundla, dlatego CLI będzie aktualizowane razem z aplikacją.
 
-Po instalacji uruchom pomoc poleceniem:
+## Pomoc i podpowiadanie
 
 ```bash
-agentbox --help
+agentbox --help                 # polecenia i grupy, po jednej linii
+agentbox project --help         # polecenia grupy z opisem (to samo daje: agentbox project)
+agentbox project set --help     # składnia jednego polecenia
+source <(agentbox completion zsh)   # podpowiadanie w zsh — dopisz do ~/.zshrc po compinit
 ```
 
-Podczas pracy ze źródłami można używać `swift run agentbox --help` albo `.build/release/agentbox`. Zmienna `SKILLBOX_HOME` wskazuje inną bibliotekę:
+Pomoc, `--help` i podpowiadanie zsh powstają z jednej listy poleceń w kodzie, więc zawsze się zgadzają. Podpowiadanie zna polecenia, podpolecenia i opcje każdego polecenia; w miejscu argumentu podpowiada pliki. Wersję pokazuje `agentbox --version` (także `agentbox version`) — działa nawet wtedy, gdy biblioteki nie da się otworzyć. Podczas pracy ze źródłami: `swift run agentbox --help` albo `.build/release/agentbox`.
+
+## Folder biblioteki
 
 ```bash
+agentbox library                      # folder i skąd się wziął
+agentbox library move ~/Dropbox/Agentbox
 SKILLBOX_HOME="$HOME/Documents/AgentboxData" agentbox list
 ```
 
-Wersję polecenia pokazuje `agentbox --version` (także `agentbox version`). Działa nawet wtedy, gdy biblioteki nie da się otworzyć.
+CLI i okno czytają folder biblioteki z jednego pliku, `~/.config/agentbox/root`. `library` wypisuje używany folder oraz źródło: `~/.config/agentbox/root`, `SKILLBOX_HOME` albo `folder domyślny` (`~/Library/Application Support/Skillbox`). `library move` to `Ustawienia → Folder biblioteki`: folder z istniejącą biblioteką jest podłączany po sprawdzeniu, że da się ją odczytać, a do pustego folderu najpierw kopiowana jest bieżąca biblioteka. Wybór zapisuje się dopiero po udanej operacji; otwarte okno przełączy się po ponownym uruchomieniu.
+
+`SKILLBOX_HOME` otwiera inną bibliotekę jednorazowo, bez zmiany zapisanego wyboru. Przy ustawionej zmiennej `library move` odmawia, bo wybrany folder i tak nie zostałby użyty w tej powłoce. `SKILLBOX_HOME` izoluje bibliotekę, ale nie katalogi użytkownika: `Ten Mac` (i `agentbox sync global`) nadal zapisuje do prawdziwych `~/.claude/skills`, `~/.codex/skills` itd. Synchronizacja Tego Maca z biblioteki testowej usunęłaby z nich skille zarządzane przez Twoją bibliotekę — w próbnym przebiegu jej nie uruchamiaj.
 
 ## Skille
 
@@ -242,7 +251,7 @@ agentbox mcp server edit context7 --file context7.json [--name context7-nowy]
 
 `mcp assign` zastępuje bezpośrednie serwery i tagi MCP projektu. Nieznana nazwa w `--servers` odrzuca całe polecenie i niczego nie zmienia. Wartości `--env` i `--headers` w `server add` są odwołaniami do zmiennych systemowych (`TOKEN=TOKEN` znaczy „weź zmienną `TOKEN`”). `mcp preview` wypisuje pliki tak, jak zostaną zapisane — łącznie z tokenami zapisanymi jako wartości lokalne — i zaczyna od ostrzeżenia o tym.
 
-`mcp import` to `Importuj lub użyj AI` bez części AI: czyta JSON w formacie `mcpServers` (albo definicję jednego serwera) z pliku lub ze standardowego wejścia (`-`). Bez `--yes` wypisuje znalezione serwery i to, czy zastąpią istniejące; z `--yes` je zapisuje. `--servers` zawęża import do wybranych nazw. Serwer o istniejącej nazwie jest zastępowany, ale zachowuje swoje tagi i włączenie. Wartość `${VAR}` staje się odwołaniem do zmiennej systemowej, każda inna — wartością lokalną w `mcp.json`.
+`mcp import` to `Dodaj serwer → Wklej JSON…`: czyta JSON w formacie `mcpServers` (albo definicję jednego serwera) z pliku lub ze standardowego wejścia (`-`). Bez `--yes` wypisuje znalezione serwery i to, czy zastąpią istniejące; z `--yes` je zapisuje. `--servers` zawęża import do wybranych nazw; nazwa, której nie ma w pliku, przerywa import. Serwer o istniejącej nazwie jest zastępowany, ale zachowuje swoje tagi i włączenie. Wartość `${VAR}` staje się odwołaniem do zmiennej systemowej, każda inna — wartością lokalną w `mcp.json`.
 
 `mcp export` wypisuje cały `mcpServers` (albo jeden serwer) jako czysty JSON, gotowy do zapisania w pliku i ponownego importu. **Wartości są wypisane wprost, łącznie z tokenami** — nie wklejaj tego w publiczne miejsca. `mcp server edit --file` przyjmuje JSON jednego serwera w tym samym kształcie co `mcp export <serwer>` i w całości zastępuje jego `command`/`args`/`url`/`env`/`headers`; tagi i włączenie zostają. To odpowiednik widoku JSON w edytorze serwera.
 
@@ -345,8 +354,6 @@ Kopie nie są szyfrowane i nie opuszczają tego Maca — chroń folder bibliotek
 Kilka rzeczy jest wyłącznie w aplikacji:
 
 - **podgląd różnicy pliku przy synchronizacji** — `--dry-run` wypisuje, ile wpisów się zmieni; porównanie linia po linii pokazuje okno podglądu synchronizacji;
-- **generowanie konfiguracji MCP przez AI** — wymaga klucza OpenAI zapisanego w aplikacji; gotowy JSON zaimportujesz przez `mcp import`;
-- **przeniesienie biblioteki do innego folderu** — aplikacja zapamiętuje wybór we własnych ustawieniach; CLI czyta folder z `~/.config/agentbox/root` albo `SKILLBOX_HOME`;
 - **zapis wyboru Tego Maca bez synchronizacji** — `sync global` z opcjami zapisuje wybór i od razu synchronizuje (albo z `--dry-run` niczego nie zapisuje);
 - **ustawienia aktualizacji aplikacji i instalacja CLI** oraz **obserwacja folderu biblioteki** — dotyczą okna aplikacji, nie procesu jednorazowego.
 

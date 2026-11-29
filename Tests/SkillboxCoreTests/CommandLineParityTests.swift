@@ -224,4 +224,52 @@ final class CommandLineParityTests: AgentboxTestCase {
         XCTAssertEqual(SkillSource(kind: .git, location: "git@github.com:anthropics/skills.git").repositoryName, "anthropics/skills")
         XCTAssertNil(SkillSource(kind: .local, location: "/tmp/notes").repositoryName)
     }
+
+    /// Help and completion come from one list; every command in it must answer `--help` with its
+    /// own usage, and a group without a command is a usage error that lists the group.
+    func testEveryCommandHasHelpAndCompletion() async throws {
+        let (service, _) = try library()
+        for spec in AgentboxCommand.commands {
+            let help = try await run(spec.path + ["--help"], service)
+            XCTAssertTrue(help[0].hasPrefix("Użycie: \(spec.usage)") || help[0].hasPrefix("Użycie: agentbox \(spec.path.joined(separator: " ")) <polecenie>"), "\(spec.path): \(help[0])")
+        }
+        for group in AgentboxCommand.groups where group.name != "library" {
+            do { _ = try await run([group.name], service); XCTFail("\(group.name) bez polecenia") }
+            catch let usage as AgentboxCommand.UsageError { XCTAssertTrue(usage.localizedDescription.hasPrefix("Użycie: agentbox \(group.name)"), usage.localizedDescription) }
+        }
+        let script = try await run(["completion", "zsh"], service).joined()
+        for word in ["project", "own", "follow", "root-set", "server", "--defaults", "--exclude", "compdef _agentbox agentbox"] {
+            XCTAssertTrue(script.contains(word), word)
+        }
+    }
+
+    /// The window and the CLI share `~/.config/agentbox/root`; `library move` writes it, and a
+    /// shell that overrides the library with SKILLBOX_HOME is refused instead of ignored.
+    func testLibraryCommandShowsAndMovesThroughTheSharedFile() async throws {
+        let (service, root) = try library()
+        let home = root.appending(path: "home")
+        try await addSkill("notes", root: root, service: service)
+        let shown = try await AgentboxCommand.run(["library"], service: service, home: home, environment: [:])
+        XCTAssertEqual(shown, ["\(root.appending(path: "data").path)\tfolder domyślny"])
+
+        let target = root.appending(path: "nowa")
+        _ = try await AgentboxCommand.run(["library", "move", target.path], service: service, home: home, environment: [:])
+        XCTAssertEqual(try AgentboxRootPreference.load(home: home)?.path, target.standardizedFileURL.path)
+        let copied = try await SkillboxService(root: target).listSkills().map(\.id)
+        XCTAssertEqual(copied, ["notes"], "pusty folder dostaje kopię biblioteki")
+
+        await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["library", "move", root.path], service: service, home: home, environment: ["SKILLBOX_HOME": "/x"]))
+        XCTAssertEqual(try AgentboxRootPreference.load(home: home)?.path, target.standardizedFileURL.path, "odmowa niczego nie zapisuje")
+    }
+
+    func testWindowChoiceMovesToTheSharedFileOnce() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        XCTAssertNil(try AgentboxRootPreference.adoptLegacyChoice(nil, home: home))
+        XCTAssertNil(try AgentboxRootPreference.adoptLegacyChoice("/biblioteka/okna", home: home), "jedyny zapis przechodzi do pliku")
+        XCTAssertEqual(try AgentboxRootPreference.load(home: home)?.path, "/biblioteka/okna")
+        XCTAssertNil(try AgentboxRootPreference.adoptLegacyChoice("/biblioteka/okna/", home: home), "ten sam folder to nie konflikt")
+        XCTAssertEqual(try AgentboxRootPreference.adoptLegacyChoice("/inna", home: home), "/inna", "przy różnicy wygrywa plik, a stara wartość wraca do zgłoszenia")
+        XCTAssertEqual(try AgentboxRootPreference.load(home: home)?.path, "/biblioteka/okna")
+    }
 }

@@ -355,7 +355,11 @@ enum MCPRenderer {
             content = try vibeMerged(file: file, servers: servers, previouslyManaged: Set(previous), secrets: secrets)
         }
         try refuseLocalValuesInTrackedFile(file, project: project, servers: servers)
-        return MCPPreview(tool: tool, file: file.path, content: content, added: Array(Set(names).subtracting(previous)).sorted(), removed: Array(Set(previous).subtracting(names)).sorted(), staleFile: stale?.path, staleContent: stale?.content, disabledGlobalFile: disabledGlobal?.file.path, disabledGlobalContent: disabledGlobal?.content, disabledGlobalAdded: disabledGlobal?.added ?? [], disabledGlobalRemoved: disabledGlobal?.removed ?? [])
+        return MCPPreview(tool: tool, file: file.path, content: content,
+                          added: Array(Set(names).subtracting(previous)).sorted(), removed: Array(Set(previous).subtracting(names)).sorted(),
+                          staleFile: stale?.path, staleContent: stale?.content,
+                          disabledGlobalFile: disabledGlobal?.file.path, disabledGlobalContent: disabledGlobal?.content,
+                          disabledGlobalAdded: disabledGlobal?.added ?? [], disabledGlobalRemoved: disabledGlobal?.removed ?? [])
     }
 
     /// A value stored in `mcp.json` itself — typically a token — is written into the project file as

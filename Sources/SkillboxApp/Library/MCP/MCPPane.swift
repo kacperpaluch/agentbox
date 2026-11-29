@@ -12,7 +12,7 @@ struct MCPPane: View {
     /// Read while the dialog is open, so the question says how far the deletion reaches.
     @State private var usageForDeletion: UsageReport?
     /// Which import the sheet opens on; `nil` while it is closed.
-    @State private var importMode: MCPImportView.AddMode?
+    @State private var showImport = false
     @State private var bulkJSON: IdentifiableString?
     /// The list's own selection (click, ⌘, ⇧). Return or a double click opens a single server, as in
     /// Finder; selecting several turns the bar into bulk actions.
@@ -35,11 +35,15 @@ struct MCPPane: View {
                 } description: {
                     Text("Wklej konfigurację, którą już masz — np. z ~/.claude.json albo README serwera — albo wypełnij formularz.")
                 } actions: {
-                    Button("Wklej JSON…") { importMode = .json }.buttonStyle(.borderedProminent)
+                    Button("Wklej JSON…") { showImport = true }.buttonStyle(.borderedProminent)
                     Button("Dodaj ręcznie…") { newServer() }
                 }
+                // Without it the empty pane took only its own height and the whole column, the
+                // tab bar included, sank to the middle of the window.
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if filtered.isEmpty {
                 ContentUnavailableView("Nic nie pasuje", systemImage: "magnifyingglass", description: Text("Zmień wyszukiwanie albo wybrany tag."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(selection: $selected) {
                     ForEach(filtered) { server in
@@ -59,7 +63,7 @@ struct MCPPane: View {
                 } primaryAction: { ids in editingServer = server(in: ids) }
             }
         }
-        .sheet(item: $importMode) { mode in MCPImportView(model: model, mode: mode) }
+        .sheet(isPresented: $showImport) { MCPImportView(model: model) }
         .sheet(item: $editingServer) { server in MCPServerEditor(model: model, server: server, existingTags: existingTags) }
         .sheet(item: $serverToDuplicate) { server in MCPDuplicateView(model: model, server: server) }
         .sheet(item: $bulkJSON) { text in MCPBulkJSONView(model: model, text: text.value) }
@@ -76,8 +80,7 @@ struct MCPPane: View {
     private var addMenu: some View {
         Menu {
             Button { newServer() } label: { Label("Ręcznie…", systemImage: "square.and.pencil") }
-            Button { importMode = .json } label: { Label("Wklej JSON…", systemImage: "curlybraces") }
-            Button { importMode = .ai } label: { Label("Z opisu przez AI…", systemImage: "sparkles") }
+            Button { showImport = true } label: { Label("Wklej JSON…", systemImage: "curlybraces") }
         } label: { Label("Dodaj serwer", systemImage: "plus") }
         .menuStyle(.borderedButton)
         .menuIndicator(.visible)

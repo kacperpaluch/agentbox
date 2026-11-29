@@ -20,6 +20,27 @@ Liczba przy `Projekty` w pasku bocznym mówi, ile projektów czeka na synchroniz
 
 Wcześniej tych pozycji było osiem. `Skille`, `MCP` i `Dokumenty` to jedna biblioteka z trzema rodzajami wpisu, a domyślne ustawienia to konfiguracja projektów, nie osobny ekran. Backup i odzyskiwanie są częścią ustawień. Żadna funkcja nie zniknęła — zmieniła się tylko oś podziału.
 
+## Folder biblioteki
+
+Domyślna lokalizacja to `~/Library/Application Support/Skillbox` — stara nazwa została zachowana, aby aktualizacja nie odcięła wcześniej utworzonych danych. Wybrany folder jest zapisany w jednym miejscu, `~/.config/agentbox/root`, z którego korzystają i okno, i CLI. Wcześniejsze wersje okna trzymały wybór także we własnych ustawieniach; przy pierwszym uruchomieniu 0.45.0 przenosi się on do tego pliku, a gdy oba zapisy wskazywały różne foldery, wygrywa plik, a historia operacji mówi, którego folderu okno przestało używać.
+
+`Ustawienia → Folder biblioteki` (albo `agentbox library move <folder>`) podłącza istniejącą bibliotekę bez kopiowania albo kopiuje bieżącą do pustego katalogu. Gdy bieżąca biblioteka jest niedostępna, nie ma czego kopiować — wskaż wtedy folder istniejącej biblioteki. Nieudane kopiowanie usuwa to, co zdążyło trafić do wybranego folderu, a wybór zapisuje się dopiero po udanym kopiowaniu. Otwarte okno przełącza się na folder wybrany w terminalu po ponownym uruchomieniu. `agentbox library` mówi, którego folderu używa i skąd go wziął.
+
+Zmienna `SKILLBOX_HOME` otwiera inną bibliotekę jednorazowo — w CLI i w oknie (`open -n -a Agentbox --env SKILLBOX_HOME=<folder>`; samo poprzedzenie `open` zmienną nie działa, bo `open` jej nie przekazuje). Okno otwarte w ten sposób nie zapisuje historii operacji, więc próbny przebieg nie miesza się z prawdziwą historią, i nie pozwala zmienić folderu biblioteki — wybór zapisałby się dla kolejnych uruchomień, a to okno i tak zostałoby przy zmiennej. `SKILLBOX_HOME` izoluje bibliotekę, ale nie katalogi użytkownika: `Ten Mac` (i `agentbox sync global`) nadal zapisuje do prawdziwych `~/.claude/skills`, `~/.codex/skills` itd. Synchronizacja Tego Maca z biblioteki testowej usunęłaby z nich skille zarządzane przez Twoją bibliotekę — w próbnym przebiegu jej nie uruchamiaj.
+
+```text
+Skillbox/
+├── catalog.json           # katalog skilli, źródła i tagi
+├── selections.json        # co jest przypięte do którego miejsca
+├── projects.local.json    # projekty i lokalne ścieżki
+├── mcp.json               # definicje serwerów MCP, z wartościami
+├── docs.json              # definicje dokumentów
+└── skills/
+    └── nazwa-skilla/SKILL.md
+```
+
+`selections.json` odpowiada na jedno pytanie: co trafia w które miejsce. Jeden klucz na miejsce — id projektu, id folderu nadrzędnego albo `global` — a pod nim narzędzia, skille, tagi skilli, wykluczenia, serwery MCP, tagi MCP, dokument, tagi dokumentów i pluginy. Pozostałe pliki trzymają wyłącznie definicje. Wszystkie wartości MCP — także hasła i tokeny — są w `mcp.json` jawnie; chroń folder biblioteki jak plik z hasłami.
+
 ## Pierwsze uruchomienie
 
 Pusta biblioteka i pusta lista projektów same podpowiadają pierwszy krok: przyciski dodania skilla z dysku lub z Git, wklejenia konfiguracji MCP i wskazania folderu z repozytoriami.
@@ -31,6 +52,12 @@ Pusta biblioteka i pusta lista projektów same podpowiadają pierwszy krok: przy
 5. Opcjonalnie zaimportuj serwery MCP i przypisz im tagi.
 6. W projekcie wybierz `Synchronizuj wszystko`, sprawdź plan zmian i zatwierdź.
 7. W `Ustawienia → Backup i odzyskiwanie` włącz automatyczne pełne kopie lokalne lub utwórz kopię ręcznie.
+
+### Dodawanie skilli i grupy
+
+`Dodaj skill → Z folderu na dysku` kopiuje do biblioteki katalog z `SKILL.md`. `Z repozytorium Git` przyjmuje adres i opcjonalny podfolder; każdy znaleziony katalog z `SKILL.md` jest importowany osobno, a kilka adresów można wkleić naraz, po jednym w linii. Link GitHub do konkretnego folderu, np. `https://github.com/anthropics/skills/tree/main/skills/docx`, sam wskazuje repozytorium (`anthropics/skills`), branch (`main`) i podfolder (`skills/docx`).
+
+Listę skilli grupuje `Grupuj i sortuj`: po repozytorium, tagu, źródle albo bez grupowania. Grupa repozytorium nazywa się jak na GitHubie — `właściciel/repo`, np. `anthropics/skills` albo `ChromeDevTools/chrome-devtools-mcp`, z wyszarzonym właścicielem — więc repozytoria o tej samej nazwie (np. kilka `skills`) są osobnymi grupami. Strzałka przy nagłówku zwija grupę; Agentbox pamięta zwinięte grupy.
 
 ### Wyszukiwanie i tagi
 
@@ -66,9 +93,11 @@ Vibe nie rozwija `${NAZWA}` i przekazuje serwerowi STDIO tylko podstawowe zmienn
 
 Importer przyjmuje zarówno mapę `mcpServers`, jak i pojedynczą definicję, na przykład obiekt zawierający `command`, `args` i `env`. W tym drugim przypadku wpisz nazwę serwera w polu nad przyciskiem „Analizuj” albo zaakceptuj nazwę zaproponowaną z argumentów; `env` nigdy nie jest wtedy traktowane jako osobny serwer. Jeśli macOS wstawi typograficzne cudzysłowy zamiast znaków JSON-a, Agentbox spróbuje je automatycznie poprawić podczas importu.
 
-### Kreator AI
+### Dodawanie serwera
 
-`Biblioteka → MCP → Dodaj serwer` ma trzy drogi: `Ręcznie…` otwiera od razu formularz serwera, `Wklej JSON…` importer konfiguracji, a `Z opisu przez AI…` kreator AI. W kreatorze AI wklej fragment instrukcji lub README i podaj klucz API OpenAI. Klucz zapisuje się w pęku kluczy macOS, a model w ustawieniach aplikacji, więc następnym razem oba pola są już wypełnione — przycisk `Usuń zapamiętany klucz` usuwa wpis z pęku kluczy. Błąd zapisu lub usunięcia klucza jest zgłaszany, a nie pomijany. Klucz nie trafia do biblioteki ani do kopii zapasowych. Agentbox wysyła do OpenAI wyłącznie tekst instrukcji, nigdy zawartość istniejących konfiguracji ani sekretów. Wynik nie jest automatycznie zapisywany: najpierw przechodzi przez analizę JSON, wybór serwerów i klasyfikację wartości. Sprawdź wynik przed importem — AI może przygotować format, ale nie zastępuje weryfikacji dokumentacji serwera.
+`Biblioteka → MCP → Dodaj serwer` ma dwie drogi: `Ręcznie…` otwiera formularz serwera, a `Wklej JSON…` importer konfiguracji. Konfigurację z instrukcji serwera albo od asystenta AI wklej jako JSON — przed zapisem i tak przejdzie przez analizę, wybór serwerów i klasyfikację wartości. Wersje do 0.44.0 miały też kreator AI korzystający z OpenAI; został usunięty w 0.45.0. Klucz, który zapisał w pęku kluczy (usługa `Agentbox`, konto `openai-api-key`), nie jest już używany — usuniesz go w Pęku kluczy albo poleceniem `security delete-generic-password -s Agentbox -a openai-api-key`.
+
+Usunięcie serwera kasuje go z biblioteki razem z jego bezpośrednimi przypisaniami; pliki projektów zmieniają się przy kolejnej synchronizacji.
 
 - `Zmienna systemowa` — Agentbox zapisuje nazwę zmiennej, a wartość ma dostarczyć środowisko procesu klienta AI.
 - Każda zwykła wartość, w tym hasło lub token, trafia jawnie do lokalnego `mcp.json` oraz pełnego backupu lokalnego.
@@ -175,6 +204,21 @@ Agentbox usuwa i zastępuje wyłącznie katalogi wymienione w swoim manifeście 
 `Synchronizuj wszystkie projekty` najpierw liczy plan dla wszystkich projektów i dopiero potem zapisuje. Każdy projekt jest zapisywany transakcyjnie, z własnym backupem. Projekty bez folderu są pomijane i wymienione nad planem — wcześniej jeden taki projekt zatrzymywał synchronizację wszystkich pozostałych. Pierwszy błąd zatrzymuje serię, a okno pokazuje wynik dla każdego projektu osobno: zsynchronizowany, cofnięty do stanu sprzed zmiany albo pominięty. Dzięki temu po błędzie zawsze wiadomo, które projekty zostały zmienione.
 
 Przy dłuższej serii nie trzeba zgadywać, ile jeszcze zostało: w trakcie operacji okno pokazuje pasek postępu z licznikiem `3/30` i nazwą projektu, na którym Agentbox właśnie pracuje. Licznik przechodzi dwie fazy — `Sprawdzam <projekt>`, czyli liczenie planu, a potem `Synchronizuję <projekt>`, czyli zapis — więc widać też, na którym etapie serii jest operacja. To samo dotyczy `Odśwież bibliotekę i zsynchronizuj projekty`. `Sprawdź stan` pokazuje swój licznik obok listy projektów, bez przesłaniania okna. Gdy serię uruchamiasz z okna `Synchronizacja wszystkich projektów`, pasek widać w tym oknie — nie trzeba go zamykać, żeby zobaczyć postęp.
+
+### Gdzie trafiają pliki
+
+| Narzędzie | Skille w projekcie | MCP w projekcie |
+|---|---|---|
+| Claude Code | `.claude/skills/` | `.mcp.json` |
+| Codex | `.codex/skills/` | `.codex/config.toml` |
+| OpenCode | `.opencode/skills/` | istniejący `opencode.jsonc` lub nowy `opencode.json` |
+| Mistral Vibe | `.vibe/skills/` | `.vibe/config.toml` |
+
+Dokument ląduje niezależnie od listy narzędzi jako `AGENTS.md` i `CLAUDE.md` w katalogu głównym projektu. Jeśli źródłem jest `opencode.jsonc`, podgląd ostrzega, że komentarze i formatowanie zostaną utracone przy przepisaniu pliku.
+
+### OAuth
+
+Serwer logujący się przez OAuth zapisuje się w Agentbox tylko jako URL. Logowanie przez przeglądarkę wykonuje Claude Code, Codex albo OpenCode; token zostaje w magazynie klienta, nie w Agentbox, i synchronizacja go nie nadpisuje. Każde narzędzie uwierzytelnia się osobno. Vibe potrzebuje osobnego bloku OAuth, którego Agentbox nie zapisuje — taki serwer dodaj w Vibe poleceniem `vibe mcp add <url>`.
 
 ### Wybór MCP w projekcie
 
@@ -335,7 +379,7 @@ Przed zmianą plików danych Agentbox zachowuje rotacyjne snapshoty w:
 
 Snapshot zawiera bieżące wersje `catalog.json`, `selections.json`, `projects.local.json`, `mcp.json` i `docs.json`. Zachowywanych jest 10 ostatnich snapshotów oraz najnowszy z każdego z ostatnich 7 dni, więc seria drobnych zmian nie wypycha wczorajszego stanu.
 
-W `Ustawienia → Backup i odzyskiwanie → Snapshoty biblioteki` można wybrać kopię na podstawie daty i przywrócić zapisane w niej pliki. Przywracany `mcp.json` zawiera lokalne wartości MCP — także tokeny — w wersji z chwili snapshotu. Katalog `skills/` i klucz OpenAI w pęku kluczy nie są zmieniane. Przed przywróceniem Agentbox tworzy snapshot aktualnego stanu. W terminalu: `agentbox snapshot list` i `agentbox snapshot restore <nazwa> --yes`.
+W `Ustawienia → Backup i odzyskiwanie → Snapshoty biblioteki` można wybrać kopię na podstawie daty i przywrócić zapisane w niej pliki. Przywracany `mcp.json` zawiera lokalne wartości MCP — także tokeny — w wersji z chwili snapshotu. Katalog `skills/` nie jest zmieniany. Przed przywróceniem Agentbox tworzy snapshot aktualnego stanu. W terminalu: `agentbox snapshot list` i `agentbox snapshot restore <nazwa> --yes`.
 
 Przywrócony `mcp.json` ma uprawnienia 0600, również jeśli wcześniej go brakowało. Nieudane cofnięcie przywracania lub zapisu ustawień pluginów zgłasza oba błędy i pozostawia prywatną kopię ratunkową pod ścieżką wskazaną w komunikacie. W kopiach tego zapisu plik `restore.json` przyporządkowuje pliki kopii do oryginalnych ścieżek; puste pole `copy` oznacza, że plik wcześniej nie istniał. Kopie nie są szyfrowane i mogą zawierać sekrety — nie publikuj ich.
 

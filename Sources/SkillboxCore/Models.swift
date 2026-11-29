@@ -307,7 +307,10 @@ public struct MCPServer: Codable, Identifiable, Hashable, Sendable {
     public var secretHeaders: [String: String]?
     public var tags: [String]?
 
-    public init(id: UUID = UUID(), name: String, transport: MCPTransport, command: String = "", arguments: [String] = [], url: String = "", environment: [String: String] = [:], headers: [String: String] = [:], enabled: Bool = true, literalEnvironment: [String: String]? = nil, literalHeaders: [String: String]? = nil, secretEnvironment: [String: String]? = nil, secretHeaders: [String: String]? = nil, tags: [String]? = nil) {
+    public init(id: UUID = UUID(), name: String, transport: MCPTransport, command: String = "", arguments: [String] = [], url: String = "",
+                environment: [String: String] = [:], headers: [String: String] = [:], enabled: Bool = true,
+                literalEnvironment: [String: String]? = nil, literalHeaders: [String: String]? = nil,
+                secretEnvironment: [String: String]? = nil, secretHeaders: [String: String]? = nil, tags: [String]? = nil) {
         self.id = id; self.name = name; self.transport = transport; self.command = command
         self.arguments = arguments; self.url = url; self.environment = environment
         self.headers = headers; self.enabled = enabled

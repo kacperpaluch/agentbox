@@ -65,31 +65,43 @@ import SkillboxCore
     /// looked like when it was opened.
     private let watcher = LibraryWatcher()
     /// Where the history is kept between launches; `nil` keeps it in memory only.
-    private let historyFile: OperationLogFile?
+    let historyFile: OperationLogFile?
+    /// Opened through `SKILLBOX_HOME`: a folder picked here would be saved for every later launch
+    /// while this window keeps the override, so it is refused — as `agentbox library move` does.
+    let opensOverriddenLibrary: Bool
     /// Set once a write of the history failed, so the failure is shown once instead of every time.
     private var historyWriteFailed = false
     private var reloadingFromDisk = false
     var service: SkillboxService?
     /// `root` is only passed by tests and previews, which must never touch the real library. The
-    /// app itself takes the folder the user chose, so the argument stays at its default.
+    /// app itself opens `SKILLBOX_HOME` when it is set — the same override the CLI honours — and
+    /// otherwise the folder in `~/.config/agentbox/root`, shared with the CLI.
     ///
     /// `historyFile` is where the operation history persists. The app uses the standard location;
-    /// a model given a `root` — a test or a preview — keeps it in memory unless it passes its own.
+    /// a model opened on another library — a test, a preview, `SKILLBOX_HOME` — keeps it in memory
+    /// unless it passes its own, so a trial run never writes into the user's history.
     init(root: URL? = nil, startsAutomatically: Bool = true, historyFile: URL? = nil) {
-        let history = (historyFile ?? (root == nil ? OperationLogFile.standard : nil)).map(OperationLogFile.init(url:))
+        let environmentLibrary = ProcessInfo.processInfo.environment["SKILLBOX_HOME"].map { URL(fileURLWithPath: $0) }
+        let override = root ?? environmentLibrary
+        opensOverriddenLibrary = root == nil && environmentLibrary != nil
+        let history = (historyFile ?? (override == nil ? OperationLogFile.standard : nil)).map(OperationLogFile.init(url:))
         self.historyFile = history
         let loadedHistory = history?.load()
-        let saved = root?.path ?? UserDefaults.standard.string(forKey: "SkillboxLibraryRoot")
         let defaultPath = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/Skillbox").path
         // An unreadable choice must not open the default folder in its place — that may be another
         // library altogether, and the window would show it as if it were the user's.
         var shared: String?
         var preferenceError: String?
-        if root == nil, saved == nil {
-            do { shared = try AgentboxRootPreference.load()?.path }
-            catch { preferenceError = "Nie można odczytać ~/.config/agentbox/root: \(error.localizedDescription)" }
+        var replacedChoice: String?
+        if override == nil {
+            do {
+                replacedChoice = try AgentboxRootPreference.adoptLegacyChoice(UserDefaults.standard.string(forKey: "SkillboxLibraryRoot"))
+                UserDefaults.standard.removeObject(forKey: "SkillboxLibraryRoot")
+                shared = try AgentboxRootPreference.load()?.path
+            }
+            catch { preferenceError = "Nie można odczytać ani zapisać ~/.config/agentbox/root: \(error.localizedDescription)" }
         }
-        rootPath = saved ?? shared ?? defaultPath
+        rootPath = override?.path ?? shared ?? defaultPath
         if let preferenceError { serviceError = preferenceError }
         else {
             do { service = try SkillboxService(root: URL(fileURLWithPath: rootPath)) }
@@ -101,6 +113,7 @@ import SkillboxCore
             operationLog = loadedHistory.entries
             if let problem = loadedHistory.problem { operationLog.insert(OperationLogEntry(kind: .error, text: problem), at: 0) }
         }
+        if let replacedChoice { record(.success, "Folder biblioteki bierze się teraz tylko z ~/.config/agentbox/root (\(rootPath)); okno używało wcześniej \(replacedChoice)") }
         if startsAutomatically { startWatchingLibrary(); Task { await reload(); await createFullBackupIfDue() } }
     }
 
@@ -131,7 +144,27 @@ import SkillboxCore
     // tags), so it recomputes them here too. That is the only place callers need to remember to
     // call — a skill tag edit or a new tagged MCP server no longer leaves the Projects tab showing
     // a stale "synced" badge until someone happens to touch a project directly.
-    func reload() async { do { skills = try await service?.listSkills() ?? []; projects = try await service?.listProjects() ?? []; storedProjects = try await service?.storedProjects() ?? []; projectRoots = try await service?.projectRoots() ?? []; mcp = try await service?.mcpConfiguration() ?? MCPConfiguration(); docs = try await service?.docsConfiguration() ?? DocsConfiguration(); claudePluginLibrary = try await service?.libraryClaudePlugins() ?? []; selections = try await service?.allSelections() ?? [:]; projectDefaults = try await service?.projectDefaults() ?? AttachmentSelection(tools: Tool.allCases); enabledTools = try await service?.enabledTools() ?? Tool.allCases; if !skills.contains(where: { $0.id == selection }) { selection = skills.first?.id }; await loadMarkdown() } catch { reportError(error) }; do { unregisteredSkills = try await service?.unregisteredSkills() ?? [] } catch { reportError(error) }; do { skillTexts = try await service?.skillSearchTexts(reusing: skillTexts) ?? [:] } catch { reportError(error) }; await scanRoots(); await loadStatuses(); generation += 1 }
+    func reload() async {
+        do {
+            skills = try await service?.listSkills() ?? []
+            projects = try await service?.listProjects() ?? []
+            storedProjects = try await service?.storedProjects() ?? []
+            projectRoots = try await service?.projectRoots() ?? []
+            mcp = try await service?.mcpConfiguration() ?? MCPConfiguration()
+            docs = try await service?.docsConfiguration() ?? DocsConfiguration()
+            claudePluginLibrary = try await service?.libraryClaudePlugins() ?? []
+            selections = try await service?.allSelections() ?? [:]
+            projectDefaults = try await service?.projectDefaults() ?? AttachmentSelection(tools: Tool.allCases)
+            enabledTools = try await service?.enabledTools() ?? Tool.allCases
+            if !skills.contains(where: { $0.id == selection }) { selection = skills.first?.id }
+            await loadMarkdown()
+        } catch { reportError(error) }
+        do { unregisteredSkills = try await service?.unregisteredSkills() ?? [] } catch { reportError(error) }
+        do { skillTexts = try await service?.skillSearchTexts(reusing: skillTexts) ?? [:] } catch { reportError(error) }
+        await scanRoots()
+        await loadStatuses()
+        generation += 1
+    }
 
     // MARK: Parent folders
 
@@ -801,8 +834,14 @@ import SkillboxCore
     func previewGlobalSync(_ selection: AttachmentSelection? = nil) async throws -> [SkillSyncPreview] { try await requireService().previewGlobalSync(selection: selection) }
     func previewGlobalDocs(_ selection: AttachmentSelection? = nil) async throws -> [GlobalDocPreview] { try await requireService().previewGlobalDocs(selection: selection) }
     func analyzeMCP(_ text: String, singleServerName: String? = nil) async throws -> MCPImportSummary { guard let service else { throw SkillboxError.commandFailed("Brak usługi") }; return try await service.analyzeMCPJSON(text, singleServerName: singleServerName) }
-    func generateMCP(_ instructions: String, apiKey: String, model: String) async throws -> String { guard let service else { throw SkillboxError.commandFailed("Brak usługi") }; return try await service.generateMCPConfiguration(instructions: instructions, apiKey: apiKey, model: model) }
-    func importMCP(_ text: String, serverNames: Set<String>, singleServerName: String? = nil) async throws -> MCPImportSummary { guard let service else { throw SkillboxError.commandFailed("Brak usługi") }; let result = try await service.importMCPJSON(text, serverNames: serverNames, singleServerName: singleServerName); await reload(); message = "Zaimportowano \(PolishNoun.server(result.servers.count))"; record(.success, message); return result }
+    func importMCP(_ text: String, serverNames: Set<String>, singleServerName: String? = nil) async throws -> MCPImportSummary {
+        guard let service else { throw SkillboxError.commandFailed("Brak usługi") }
+        let result = try await service.importMCPJSON(text, serverNames: serverNames, singleServerName: singleServerName)
+        await reload()
+        message = "Zaimportowano \(PolishNoun.server(result.servers.count))"
+        record(.success, message)
+        return result
+    }
     /// Applies every server the JSON describes — no selection step, because this text is a re-edit
     /// of the library's own configuration rather than something pasted in from elsewhere.
     func importMCPJSONAll(_ text: String) async throws -> MCPImportSummary { guard let service else { throw SkillboxError.commandFailed("Brak usługi") }; let result = try await service.importMCPJSON(text); await reload(); message = "Zapisano \(PolishNoun.server(result.servers.count))"; record(.success, message); return result }
@@ -811,27 +850,15 @@ import SkillboxCore
     func moveLibrary(to url: URL) async {
         isWorking = true; defer { isWorking = false }
         do {
-            let existing = SkillboxService.isExistingLibrary(at: url)
-            let candidate: SkillboxService
-            if existing {
-                candidate = try SkillboxService(root: url)
-                try await candidate.validateLibrary()
-            } else {
-                // With the library unavailable there is nothing to copy; going on would open an
-                // empty library and report it as the user's, copied.
-                guard let service else { throw SkillboxError.commandFailed("Obecna biblioteka jest niedostępna, więc nie ma czego skopiować. Wskaż folder istniejącej biblioteki albo podłącz dysk, na którym leży.") }
-                try await service.copyLibrary(to: url)
-                candidate = try SkillboxService(root: url)
-            }
-            try AgentboxRootPreference.save(url)
-            UserDefaults.standard.set(url.standardizedFileURL.path, forKey: "SkillboxLibraryRoot")
-            service = candidate
+            guard !opensOverriddenLibrary else { throw SkillboxError.invalidInput("Okno otwarto z SKILLBOX_HOME, więc wybrany folder i tak nie zostałby tu użyty — uruchom Agentbox bez tej zmiennej i spróbuj ponownie") }
+            let switched = try await SkillboxService.switchLibrary(to: url, from: service)
+            service = switched.service
             rootPath = url.standardizedFileURL.path
             serviceError = nil
             selection = nil
             // The watch belongs to a folder, so switching libraries moves it.
             startWatchingLibrary()
-            message = existing ? "Podłączono istniejącą bibliotekę" : "Biblioteka skopiowana do nowego folderu"
+            message = switched.attachedExisting ? "Podłączono istniejącą bibliotekę" : "Biblioteka skopiowana do nowego folderu"
             record(.success, message)
             await reload()
         }
