@@ -28,17 +28,17 @@ final class RecoveryMigrationTests: AgentboxTestCase {
         try await service.setMCPServers(projectID: project, serverIDs: [], tags: [])
         try await service.setDocs(projectID: project, docIDs: [], tags: [])
         let reopened = try SkillboxService(root: root)
-        let selection = try await reopened.storedSelection(for: .project(project))
+        let selection = try await reopened.selection(for: .project(project))
         XCTAssertEqual(selection.serverIDs, [])
         XCTAssertEqual(selection.docIDs, [])
-        XCTAssertEqual(selection.tools, [.claude])
+        XCTAssertEqual(Set(selection.tools), Set(Tool.allCases))
     }
 
     func testFirstMCPDefinitionWritePersistsAllLegacyAssignments() async throws {
         let (service, root, project, server) = try legacy()
         try await service.saveMCPServer(MCPServer(name: "new", transport: .stdio, command: "echo"))
         let reopened = try SkillboxService(root: root)
-        let selection = try await reopened.storedSelection(for: .project(project))
+        let selection = try await reopened.selection(for: .project(project))
         XCTAssertEqual(selection.serverIDs, [server])
         XCTAssertEqual(selection.docIDs, ["rules"])
         let raw = try String(contentsOf: root.appending(path: "selections.json"), encoding: .utf8)
@@ -49,7 +49,7 @@ final class RecoveryMigrationTests: AgentboxTestCase {
         let (service, root, project, server) = try legacy()
         _ = try await service.createDoc(id: "new", content: "New")
         let reopened = try SkillboxService(root: root)
-        let selection = try await reopened.storedSelection(for: .project(project))
+        let selection = try await reopened.selection(for: .project(project))
         XCTAssertEqual(selection.docIDs, ["rules"])
         XCTAssertEqual(selection.serverIDs, [server])
     }
@@ -72,7 +72,7 @@ final class RecoveryMigrationTests: AgentboxTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appending(path: "selections.json").path))
 
         try await service.restoreFullBackup(named: backup.name)
-        let selection = try await SkillboxService(root: root).storedSelection(for: .project(project))
+        let selection = try await SkillboxService(root: root).selection(for: .project(project))
         XCTAssertEqual(selection.serverIDs, [server])
         XCTAssertEqual(selection.docIDs, ["rules"])
     }
@@ -86,6 +86,144 @@ final class RecoveryMigrationTests: AgentboxTestCase {
         XCTAssertEqual(try Data(contentsOf: mcp), beforeMCP)
         XCTAssertEqual(try Data(contentsOf: local), beforeLocal)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "selections.json").path))
+    }
+
+    /// Before 0.47.0 a project in a folder could take the folder's selection. Reading such a
+    /// library gives the follower its own copy and marks it as owning it, which is what makes the
+    /// next save write the new shape — and what makes a 0.45.x build read the same choice.
+    func testFollowerGetsItsOwnCopyOfTheFolderSelectionOnRead() async throws {
+        let root = try temporary()
+        let rootID = UUID(), follower = UUID(), owner = UUID()
+        var local = LocalConfiguration()
+        local.projectRoots = [ProjectRoot(id: rootID, name: "grupa", path: root.path, manageGitignore: true)]
+        local.projects = [
+            Project(id: follower, name: "a", path: root.appending(path: "a").path, rootID: rootID),
+            Project(id: owner, name: "b", path: root.appending(path: "b").path, rootID: rootID, overridesRoot: true)
+        ]
+        try JSONEncoder().encode(local).write(to: root.appending(path: "projects.local.json"))
+        var selections = SelectionsConfiguration()
+        selections.selections = [rootID.uuidString: AttachmentSelection(tools: [.claude], skillIDs: ["notes"])]
+        try JSONEncoder().encode(selections).write(to: root.appending(path: "selections.json"))
+
+        let service = try SkillboxService(root: root)
+        let config = try await service.store.configuration()
+
+        let migrated = try XCTUnwrap(config.projects.first { $0.id == follower })
+        XCTAssertEqual(migrated.overridesRoot, true)
+        XCTAssertEqual(migrated.manageGitignore, true, "wybór .gitignore folderu przechodzi na projekt")
+        XCTAssertEqual(config.selections[follower.uuidString]?.skillIDs, ["notes"])
+        XCTAssertNil(config.selections[owner.uuidString], "projekt z własnymi ustawieniami zostaje bez zmian")
+        XCTAssertNotNil(config.projectRoots?.first { $0.id == rootID }, "folder zostaje jako grupa")
+
+        // The rule a 0.45.x build applies: a project with `overridesRoot == true` uses its own
+        // record. After the migration that record holds exactly what the folder gave it, so the
+        // older build does not remove anything from the project.
+        let stored = config.selections[follower.uuidString]
+        let oldEffective = migrated.overridesRoot == true ? stored : config.selections[rootID.uuidString]
+        XCTAssertEqual(oldEffective?.skillIDs, ["notes"])
+    }
+
+    /// A selection written by 0.47.x can still attach by tag and exclude individual skills. Reading
+    /// it gives exactly the list it resolved to, with the old fields cleared.
+    func testTagBasedSelectionIsExpandedToDirectIdsOnRead() async throws {
+        let root = try temporary()
+        let projectURL = root.appending(path: "project")
+        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        let service = try SkillboxService(root: root.appending(path: "data"))
+        for id in ["alpha", "beta", "gamma"] {
+            _ = try await service.createSkill(id: id, content: id, tags: id == "gamma" ? ["other"] : ["web"])
+        }
+        try await service.saveMCPServer(MCPServer(name: "api", transport: .stdio, command: "npx", tags: ["web"]))
+        let server = try await service.mcpConfiguration().servers.first!
+        _ = try await service.createDoc(id: "rules", tags: ["web"], content: "rules")
+        let project = try await service.addProject(name: "p", path: projectURL.path, tools: [.claude])
+
+        var config = try await service.store.configuration()
+        config.selections[project.id.uuidString] = AttachmentSelection(
+            tools: [.claude], skillTags: ["web"], excludedSkillIDs: ["beta"], serverTags: ["web"], docTags: ["web"]
+        )
+        try await service.store.save(config)
+
+        let reopened = try SkillboxService(root: root.appending(path: "data"))
+        let selection = try await reopened.selection(for: .project(project.id))
+        XCTAssertEqual(selection.skillIDs, ["alpha"], "tag wciąga, wykluczenie odejmuje")
+        XCTAssertEqual(selection.serverIDs, [server.id])
+        XCTAssertEqual(selection.docIDs, ["rules"])
+        XCTAssertEqual(selection.skillTags, [])
+        XCTAssertEqual(selection.excludedSkillIDs, [])
+        XCTAssertEqual(selection.serverTags, [])
+        XCTAssertEqual(selection.docTags, [])
+    }
+
+    /// Two documents matching the old tag cannot become one document, so the migration refuses
+    /// instead of quietly choosing one.
+    func testTagMatchingTwoDocumentsStopsTheMigration() async throws {
+        let root = try temporary()
+        let projectURL = root.appending(path: "project")
+        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        let service = try SkillboxService(root: root.appending(path: "data"))
+        _ = try await service.createDoc(id: "a", tags: ["mac"], content: "a")
+        _ = try await service.createDoc(id: "b", tags: ["mac"], content: "b")
+        let project = try await service.addProject(name: "p", path: projectURL.path, tools: [.claude])
+
+        var config = try await service.store.configuration()
+        config.selections[project.id.uuidString] = AttachmentSelection(tools: [.claude], docTags: ["mac"])
+        try await service.store.save(config)
+
+        let reopened = try SkillboxService(root: root.appending(path: "data"))
+        await XCTAssertThrowsErrorAsync(try await reopened.projectsWithoutFolder())
+        // The message names the documents rather than picking one.
+        do {
+            _ = try await reopened.allSelections()
+            XCTFail("oczekiwano konfliktu dokumentów")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("więcej niż jeden dokument"), error.localizedDescription)
+        }
+    }
+
+    /// A selection left behind by a project that no longer exists is not read by anything, but it
+    /// inflates every tag count. The configuration it is read into already leaves it out, and the
+    /// next save writes a file without it.
+    func testOrphanSelectionsAreDroppedOnReadAndOnTheNextSave() async throws {
+        let root = try temporary()
+        let project = Project(name: "live", path: root.path)
+        let orphan = UUID()
+        var local = LocalConfiguration()
+        local.projects = [project]
+        try JSONEncoder().encode(local).write(to: root.appending(path: "projects.local.json"))
+        var selections = SelectionsConfiguration()
+        selections.selections = [
+            project.id.uuidString: AttachmentSelection(tools: [.claude]),
+            orphan.uuidString: AttachmentSelection(tools: [.codex]),
+            SelectionTarget.global.storageKey: AttachmentSelection(tools: [.opencode])
+        ]
+        try JSONEncoder().encode(selections).write(to: root.appending(path: "selections.json"))
+
+        let service = try SkillboxService(root: root)
+        let loaded = try await service.allSelections()
+        XCTAssertNil(loaded[orphan.uuidString])
+        XCTAssertNotNil(loaded[project.id.uuidString])
+        XCTAssertNotNil(loaded[SelectionTarget.global.storageKey])
+
+        try await service.setMCPServers(projectID: project.id, serverIDs: [], tags: [])
+        let raw = try String(contentsOf: root.appending(path: "selections.json"), encoding: .utf8)
+        XCTAssertFalse(raw.contains(orphan.uuidString), "osierocony wybór znika przy następnym zapisie")
+    }
+
+    /// 0.46.0 removed opting a project out of its clients' own global MCP servers. The fields still
+    /// decode, so an older library opens; they are dropped on read and gone from the next write.
+    func testGlobalServerOptOutsAreDroppedFromMCPConfiguration() async throws {
+        let root = try temporary()
+        try #"{"version":1,"servers":[],"projectDisabledGlobalServers":{"x":{"claude":["a"]}},"defaultDisabledGlobalServers":{"codex":["b"]}}"#
+            .write(to: root.appending(path: "mcp.json"), atomically: true, encoding: .utf8)
+        let service = try SkillboxService(root: root)
+        let loaded = try await service.mcpConfiguration()
+        XCTAssertNil(loaded.projectDisabledGlobalServers)
+        XCTAssertNil(loaded.defaultDisabledGlobalServers)
+        try await service.saveMCPServer(MCPServer(name: "new", transport: .stdio, command: "echo"))
+        let written = try String(contentsOf: root.appending(path: "mcp.json"), encoding: .utf8)
+        XCTAssertFalse(written.contains("projectDisabledGlobalServers"))
+        XCTAssertFalse(written.contains("defaultDisabledGlobalServers"))
     }
 
     func testSnapshotRestoresMissingSensitiveFilePrivately() async throws {

@@ -9,9 +9,9 @@ final class GlobalSyncTests: AgentboxTestCase {
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         try "globalny".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
         let service = try SkillboxService(root: root.appending(path: "data"))
+        try await service.setEnabledTools([.claude, .opencode])
         _ = try await service.addLocal(path: source.path)
-        try await service.setTags(skillID: "notes", tags: ["wszedzie"])
-        try await service.setSelection(AttachmentSelection(tools: [.claude, .opencode], skillTags: ["wszedzie"]), for: .global)
+        try await service.setSelection(AttachmentSelection(tools: [.claude, .opencode], skillIDs: ["notes"]), for: .global)
 
         let preview = try await service.previewGlobalSync(home: home)
         XCTAssertEqual(preview.map(\.added), [["notes"], ["notes"]])
@@ -23,10 +23,10 @@ final class GlobalSyncTests: AgentboxTestCase {
 
         let reloaded = try await service.selection(for: .global)
         XCTAssertEqual(reloaded.tools, [.claude, .opencode])
-        XCTAssertEqual(reloaded.skillTags, ["wszedzie"])
+        XCTAssertEqual(reloaded.skillIDs, ["notes"])
 
         // Deselecting removes the managed copy again.
-        try await service.setSelection(AttachmentSelection(tools: [.claude]), for: .global)
+        try await service.setSelection(AttachmentSelection(), for: .global)
         _ = try await service.syncGlobalSelection(home: home)
         XCTAssertFalse(FileManager.default.fileExists(atPath: home.appending(path: ".claude/skills/notes").path))
     }
@@ -40,6 +40,7 @@ final class GlobalSyncTests: AgentboxTestCase {
         try "---\nname: notes\ndescription: Demo\n---\n".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
         try "print(1)\n".write(to: source.appending(path: "scripts/run.py"), atomically: true, encoding: .utf8)
         let service = try SkillboxService(root: root.appending(path: "data"))
+        try await service.setEnabledTools([.claude])
         _ = try await service.addLocal(path: source.path)
         try await service.setSelection(AttachmentSelection(tools: [.claude], skillIDs: ["notes"]), for: .global)
         let project = try await service.addProject(Project(name: "app", path: folder.path), selection: AttachmentSelection(tools: [.claude], skillIDs: ["notes"]))
@@ -70,6 +71,7 @@ final class GlobalSyncTests: AgentboxTestCase {
         for directory in [source, home] { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
         try "---\nname: notes\ndescription: Demo\n---\nwersja 1\n".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
         let service = try SkillboxService(root: root.appending(path: "data"))
+        try await service.setEnabledTools([.claude])
         _ = try await service.addLocal(path: source.path)
         try await service.setSelection(AttachmentSelection(tools: [.claude], skillIDs: ["notes"]), for: .global)
         _ = try await service.syncGlobalSelection(home: home)
@@ -99,6 +101,7 @@ final class GlobalSyncTests: AgentboxTestCase {
         for directory in [source, home] { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
         try "---\nname: notes\ndescription: Demo\n---\n".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
         let service = try SkillboxService(root: root.appending(path: "data"))
+        try await service.setEnabledTools([.claude])
         _ = try await service.addLocal(path: source.path)
         try await service.setSelection(AttachmentSelection(tools: [.claude], skillIDs: ["notes"]), for: .global)
         _ = try await service.syncGlobalSelection(home: home)
@@ -119,6 +122,7 @@ final class GlobalSyncTests: AgentboxTestCase {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let home = root.appending(path: "home")
         let service = try SkillboxService(root: root.appending(path: "data"))
+        try await service.setEnabledTools([.claude, .opencode])
         for id in ["old", "new"] {
             let source = root.appending(path: "source/\(id)")
             try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
@@ -152,6 +156,7 @@ final class GlobalSyncTests: AgentboxTestCase {
     /// `CLAUDE.md`, the others in `AGENTS.md` — and loses it again when the document is unpicked.
     func testGlobalDocumentReachesEveryTickedClientAndLeavesWithIt() async throws {
         let (service, home, _) = try docLibrary()
+        try await service.setEnabledTools([.claude, .codex, .vibe])
         let fm = FileManager.default
         try await service.createDoc(id: "zasady", content: "Odpowiadaj po polsku.")
         // An empty placeholder holds nothing to lose, so it is taken over instead of blocking.
@@ -190,25 +195,27 @@ final class GlobalSyncTests: AgentboxTestCase {
         XCTAssertTrue(gone.isEmpty, "bez dokumentu i bez śladów nic nie jest czytane")
     }
 
-    /// Unticking a client takes back only the file Agentbox wrote for it.
-    func testUntickedClientLosesItsDocument() async throws {
+    /// Removing the document takes back the file Agentbox wrote for every enabled client.
+    func testRemovingTheDocumentTakesItFromEveryClient() async throws {
         let (service, home, _) = try docLibrary()
+        try await service.setEnabledTools([.claude, .opencode])
         try await service.createDoc(id: "zasady", content: "tekst")
         try await service.setSelection(AttachmentSelection(tools: [.claude, .opencode], docIDs: ["zasady"]), for: .global)
         _ = try await service.syncGlobalSelection(home: home)
-        try await service.setSelection(AttachmentSelection(tools: [.claude], docIDs: ["zasady"]), for: .global)
+        try await service.setSelection(AttachmentSelection(docIDs: []), for: .global)
 
         let preview = try await service.previewGlobalDocs(home: home)
         XCTAssertEqual(preview.first { $0.tool == .opencode }?.removed, ["zasady"])
         _ = try await service.syncGlobalSelection(home: home)
         XCTAssertFalse(FileManager.default.fileExists(atPath: Tool.opencode.globalDocURL(home: home).path))
-        XCTAssertEqual(try text(Tool.claude.globalDocURL(home: home)), "tekst\n")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: Tool.claude.globalDocURL(home: home).path))
     }
 
     /// A `CLAUDE.md` the user wrote is not Agentbox's to replace, and the conflict is found before
     /// anything is written — the skills of the same run stay out too.
     func testOwnGlobalInstructionsStopTheWholeRun() async throws {
         let (service, home, root) = try docLibrary()
+        try await service.setEnabledTools([.claude])
         let source = root.appending(path: "source/notes")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         try "skill".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
@@ -227,6 +234,7 @@ final class GlobalSyncTests: AgentboxTestCase {
     /// The last document write fails: skills and the documents written before it come back.
     func testFailingDocumentRollsBackSkillsAndEarlierDocuments() async throws {
         let (service, home, root) = try docLibrary()
+        try await service.setEnabledTools([.claude, .vibe])
         let source = root.appending(path: "source/notes")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         try "skill".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
@@ -248,12 +256,13 @@ final class GlobalSyncTests: AgentboxTestCase {
         XCTAssertTrue(again.allSatisfy { $0.added == ["nowy"] && $0.removed == ["stary"] }, "manifesty też wróciły: \(again)")
     }
 
-    /// Two documents matching the Mac's tags is a conflict, as it is in a project.
-    func testTwoDocumentsMatchingTheMacIsAConflict() async throws {
+    /// Two documents assigned to the Mac is a conflict, as it is in a project.
+    func testTwoDocumentsAssignedToTheMacIsAConflict() async throws {
         let (service, home, _) = try docLibrary()
-        try await service.createDoc(id: "a", tags: ["mac"], content: "a")
-        try await service.createDoc(id: "b", tags: ["mac"], content: "b")
-        try await service.setSelection(AttachmentSelection(tools: [.claude], docTags: ["mac"]), for: .global)
+        try await service.setEnabledTools([.claude])
+        try await service.createDoc(id: "a", content: "a")
+        try await service.createDoc(id: "b", content: "b")
+        try await service.setSelection(AttachmentSelection(tools: [.claude], docIDs: ["a", "b"]), for: .global)
         await XCTAssertThrowsErrorAsync(try await service.previewGlobalDocs(home: home))
         XCTAssertFalse(FileManager.default.fileExists(atPath: Tool.claude.globalDocURL(home: home).path))
     }

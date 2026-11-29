@@ -62,17 +62,16 @@ extension SkillboxService {
         try await store.save(local, config)
     }
 
-    public func setDocs(projectID: UUID, docIDs: [String], tags: [String]) async throws {
-        let local = try await store.configuration()
-        if let project = local.projects.first(where: { $0.id == projectID }), local.inheritsRoot(project) {
-            throw SkillboxError.invalidInput("projekt \(project.name) korzysta z ustawień folderu nadrzędnego — przypisz dokumenty do folderu albo nadaj projektowi własne ustawienia")
-        }
+    public func setDocs(projectID: UUID, docIDs: [String]) async throws {
+        var config = try await store.configuration()
         let docs = try await store.docsConfiguration().docs
         try Self.requireKnown(docIDs, among: docs.map(\.id), kind: "dokumenty")
-        var config = local
+        guard docIDs.count <= 1 else {
+            throw SkillboxError.docConflict("projekt może mieć jeden dokument: \(docIDs.sorted().joined(separator: ", "))")
+        }
         var selection = config.storedSelection(for: .project(projectID))
-        selection.docIDs = Self.prunedDocIDs(Array(Set(docIDs)), tags: tags, docs: docs)
-        selection.docTags = Self.normalizedTags(tags)
+        selection.docIDs = Array(Set(docIDs))
+        selection.docTags = []
         config.selections[projectID.uuidString] = selection
         try await store.save(config)
     }
@@ -84,11 +83,6 @@ extension SkillboxService {
         guard unknown.isEmpty else { throw SkillboxError.invalidInput("nieznane \(kind): \(unknown.sorted().joined(separator: ", ")) — nic nie zmieniono") }
     }
 
-    static func prunedDocIDs(_ docIDs: [String], tags: [String], docs: [AgentDoc]) -> [String] {
-        let tagsByID = Dictionary(docs.map { ($0.id, $0.tags) }, uniquingKeysWith: { first, _ in first })
-        return pruneRedundant(docIDs, coveredBy: tags) { tagsByID[$0] ?? [] }
-    }
-
     /// The document assigned to a project, resolved through explicit ids and tag matches exactly
     /// like `previewMCP` resolves servers. More than one match is a conflict instead of an arbitrary
     /// pick — `AGENTS.md` can only ever hold one document's text.
@@ -98,19 +92,17 @@ extension SkillboxService {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: project.path, isDirectory: &isDirectory), isDirectory.boolValue else { throw SkillboxError.projectNotFound(project.path) }
         let docsConfig = try await store.docsConfiguration()
-        let selection = local.storedSelection(for: .project(local.selectionID(for: project)))
+        let selection = local.storedSelection(for: .project(project.id))
         let doc = try Self.resolvedDoc(selection, docs: docsConfig.docs, place: "projektu \(project.name)")
         return try DocsRenderer.preview(project: URL(fileURLWithPath: project.path), doc: doc)
     }
 
-    /// The one document a selection names, through explicit ids and tag matches. `place` completes
-    /// "do … pasuje" in the conflict message.
+    /// The one document a selection names. `place` completes the conflict message.
     static func resolvedDoc(_ selection: AttachmentSelection, docs: [AgentDoc], place: String) throws -> AgentDoc? {
         let ids = Set(selection.docIDs)
-        let tags = Set(selection.docTags.map { $0.lowercased() })
-        let matches = docs.filter { ids.contains($0.id) || !tags.isDisjoint(with: $0.tags.map { $0.lowercased() }) }
+        let matches = docs.filter { ids.contains($0.id) }
         guard matches.count <= 1 else {
-            throw SkillboxError.docConflict("do \(place) pasuje więcej niż jeden dokument: \(matches.map(\.id).sorted().joined(separator: ", ")) — AGENTS.md może mieć tylko jedną treść naraz")
+            throw SkillboxError.docConflict("do \(place) wybrano więcej niż jeden dokument: \(matches.map(\.id).sorted().joined(separator: ", ")) — AGENTS.md może mieć tylko jedną treść naraz")
         }
         return matches.first
     }

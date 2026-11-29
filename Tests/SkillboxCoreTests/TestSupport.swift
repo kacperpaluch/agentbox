@@ -43,23 +43,9 @@ extension SkillboxService {
 
     @discardableResult
     func addProjectRoot(_ root: ProjectRoot, folders: [String], serverIDs: [UUID]? = nil, serverTags: [String]? = nil, docIDs: [String]? = nil, docTags: [String]? = nil, treatingExistingAsKnown: Bool = true) async throws -> ProjectRoot {
-        let existing = try await store.configuration().storedSelection(for: .root(root.id))
         return try await addProjectRoot(root, folders: folders,
-                                        selection: merged(root, existing, serverIDs: serverIDs, serverTags: serverTags, docIDs: docIDs, docTags: docTags),
+                                        selection: merged(root, AttachmentSelection(), serverIDs: serverIDs, serverTags: serverTags, docIDs: docIDs, docTags: docTags),
                                         treatingExistingAsKnown: treatingExistingAsKnown)
-    }
-
-    func updateProjectRoot(_ root: ProjectRoot, serverIDs: [UUID]? = nil, serverTags: [String]? = nil, docIDs: [String]? = nil, docTags: [String]? = nil) async throws {
-        let existing = try await store.configuration().storedSelection(for: .root(root.id))
-        try await updateProjectRoot(root, selection: merged(root, existing, serverIDs: serverIDs, serverTags: serverTags, docIDs: docIDs, docTags: docTags))
-    }
-
-    @discardableResult
-    func adoptProjectsIntoRoot(_ root: ProjectRoot, following: [UUID], keepingOwnSettings: [UUID], serverIDs: [UUID]? = nil, serverTags: [String]? = nil, docIDs: [String]? = nil, docTags: [String]? = nil, treatingExistingAsKnown: Bool = true) async throws -> ProjectRoot {
-        let existing = try await store.configuration().storedSelection(for: .root(root.id))
-        return try await adoptProjectsIntoRoot(root, following: following, keepingOwnSettings: keepingOwnSettings,
-                                               selection: merged(root, existing, serverIDs: serverIDs, serverTags: serverTags, docIDs: docIDs, docTags: docTags),
-                                               treatingExistingAsKnown: treatingExistingAsKnown)
     }
 
     /// What a place has attached, as the assertions used to read it straight out of `mcp.json` and
@@ -70,9 +56,32 @@ extension SkillboxService {
 
     // Shorthands over the calls the CLI and the app make, so a test reads as one step.
 
+    /// The pre-0.48 test shape: a tag in a test stands for the items carrying it, which is exactly
+    /// what the migration did to a real library.
     func configureProject(id: UUID, skillIDs: [String], tags: [String]) async throws {
         guard let project = try await storedProjects().first(where: { $0.id == id }) else { throw SkillboxError.projectNotFound(id.uuidString) }
-        try await configureProject(name: project.name, skillIDs: skillIDs, tags: tags)
+        var selection = try await selection(for: .project(project.id))
+        let wanted = Set(tags.map { $0.lowercased() })
+        let tagged = try await listSkills().filter { !wanted.isDisjoint(with: $0.tags.map { $0.lowercased() }) }.map(\.id)
+        selection.skillIDs = Array(Set(skillIDs).union(tagged)).sorted()
+        try await setSelection(selection, for: .project(project.id))
+    }
+
+    func configureProject(name: String, skillIDs: [String], tags: [String]) async throws {
+        guard let project = try await storedProjects().first(where: { $0.name == name }) else { throw SkillboxError.projectNotFound(name) }
+        try await configureProject(id: project.id, skillIDs: skillIDs, tags: tags)
+    }
+
+    func setMCPServers(projectID: UUID, serverIDs: [UUID], tags: [String]) async throws {
+        let wanted = Set(tags.map { $0.lowercased() })
+        let tagged = try await mcpConfiguration().servers.filter { !wanted.isDisjoint(with: ($0.tags ?? []).map { $0.lowercased() }) }.map(\.id)
+        try await setMCPServers(projectID: projectID, serverIDs: Array(Set(serverIDs).union(tagged)))
+    }
+
+    func setDocs(projectID: UUID, docIDs: [String], tags: [String]) async throws {
+        let wanted = Set(tags.map { $0.lowercased() })
+        let tagged = try await docsConfiguration().docs.filter { !wanted.isDisjoint(with: $0.tags.map { $0.lowercased() }) }.map(\.id)
+        try await setDocs(projectID: projectID, docIDs: Array(Set(docIDs).union(tagged)))
     }
 
     func syncProject(name: String) async throws -> [Tool: SyncResult] {

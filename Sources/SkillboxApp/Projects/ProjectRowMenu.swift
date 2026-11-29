@@ -10,7 +10,6 @@ struct ProjectRowMenu: View {
     var body: some View {
         if row.isMac {
             Button("Pokaż w inspektorze") { perform(.inspectMac) }
-            Button("Serwery klientów…") { perform(.clientServers) }
         } else if let project = row.project {
             Button("Synchronizuj…") { perform(.sync(project)) }.disabled(isMissing)
             Button("Pokaż w inspektorze") { perform(.inspect(project)) }
@@ -20,13 +19,12 @@ struct ProjectRowMenu: View {
             Button("Usuń projekt…", role: .destructive) { perform(.delete(project)) }
         } else if let root = row.group.root {
             Button("Synchronizuj grupę…") { perform(.syncGroup(row.group)) }.disabled(row.group.projects.isEmpty)
-            Button("Ustawienia folderu…") { perform(.rootSettings(root)) }
+            Button("Folder…") { perform(.rootSettings(root)) }
             Divider()
-            // Only the shared settings go; the projects stay, each with a copy of what it inherited.
-            Button("Usuń wspólne ustawienia folderu…", role: .destructive) { perform(.deleteRoot(root)) }
+            // The projects stay; only the grouping and the watch go.
+            Button("Przestań grupować…", role: .destructive) { perform(.ungroup(root)) }
         } else {
             Button("Synchronizuj grupę…") { perform(.syncGroup(row.group)) }.disabled(row.group.projects.isEmpty)
-            Button("Wspólne ustawienia…") { perform(.setUpRoot(row.group)) }
         }
     }
 }

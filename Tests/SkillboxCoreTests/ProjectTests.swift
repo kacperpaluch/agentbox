@@ -139,10 +139,8 @@ final class ProjectTests: AgentboxTestCase {
 
         // The stored record, not the stale local copy: updateProject would otherwise wipe the
         // skill selection and the codex target would have nothing to fail on.
-        let storedRecords = try await service.storedProjects()
-        var changedProject = try XCTUnwrap(storedRecords.first { $0.id == project.id })
-        changedProject.tools = [.claude, .codex]
-        try await service.updateProject(changedProject)
+        try await service.setEnabledTools([.claude, .codex])
+        try? FileManager.default.removeItem(at: projectURL.appending(path: ".codex"))
         try "blocks directory creation".write(to: projectURL.appending(path: ".codex"), atomically: true, encoding: .utf8)
         do { _ = try await service.syncProjectTransaction(projectID: project.id); XCTFail("Oczekiwano błędu zapisu") } catch {}
         let restored = try String(contentsOf: projectURL.appending(path: ".claude/skills/demo/SKILL.md"), encoding: .utf8)
@@ -217,30 +215,6 @@ final class ProjectTests: AgentboxTestCase {
         let offered = try await service.scanProjectRoots()
         XCTAssertTrue(offered.isEmpty, "usunięty projekt nie wraca jako propozycja folderu")
         XCTAssertTrue(FileManager.default.fileExists(atPath: solo.path))
-    }
-
-    func testFollowingTheRootDropsOwnSettingsAndRefusesAProjectWithoutAFolder() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let workspace = root.appending(path: "workspace"), solo = root.appending(path: "solo")
-        for folder in [workspace.appending(path: "alpha"), solo] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await service.addProjectRoot(ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude]), folders: [workspace.appending(path: "alpha").path], selection: AttachmentSelection(tools: [.claude]))
-        let soloProject = try await service.addProject(name: "solo", path: solo.path, tools: [.claude])
-        var alpha = try await service.storedProjects().first { $0.name == "alpha" }!
-        alpha.overridesRoot = true
-        try await service.updateProject(alpha, selection: AttachmentSelection(tools: [.claude, .codex]))
-        let ownTools = try await service.listProjects().first { $0.name == "alpha" }!.tools
-        XCTAssertEqual(Set(ownTools), [.claude, .codex])
-
-        do { try await service.followRoot(projectIDs: [alpha.id, soloProject.id]); XCTFail("Projekt bez folderu nadrzędnego musi zatrzymać operację") } catch {}
-        let stillOwn = try await service.storedProjects().first { $0.id == alpha.id }!.overridesRoot
-        XCTAssertEqual(stillOwn, true, "odmowa niczego nie zmienia")
-
-        try await service.followRoot(projectIDs: [alpha.id])
-        let followed = try await service.listProjects().first { $0.id == alpha.id }!
-        XCTAssertEqual(followed.tools, [.claude], "projekt dostaje ustawienia folderu")
-        let selections = try await service.allSelections()
-        XCTAssertNil(selections[alpha.id.uuidString], "własny wybór nie zostaje jako drugie źródło prawdy")
     }
 
     func testSyncAllLeavesOutAProjectWithoutAFolderInsteadOfStoppingTheOthers() async throws {
@@ -414,7 +388,7 @@ final class ProjectTests: AgentboxTestCase {
         let statuses = Dictionary(uniqueKeysWithValues: try await service.projectStatuses().map { ($0.projectID, $0.state) })
         XCTAssertEqual(statuses[ids["aktualny"]!], .synced)
         guard case .pending(_, let outdated, _) = statuses[ids["nieaktualny"]!] else { return XCTFail("oczekiwano zmian do synchronizacji") }
-        XCTAssertEqual(outdated, 1)
+        XCTAssertEqual(outdated, Tool.allCases.count)
         guard case .blocked = statuses[ids["zablokowany"]!] else { return XCTFail("oczekiwano statusu zablokowanego") }
         XCTAssertEqual(statuses[ids["znikniety"]!], .missing)
     }
@@ -543,7 +517,7 @@ final class ProjectTests: AgentboxTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".mcp.json").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".skillbox").path))
     }
-    func testUntickingToolCleansItsFilesOnNextSync() async throws {
+    func testSwitchingOffAClientLeavesItsFilesAlone() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let source = root.appending(path: "source/demo")
         let projectURL = root.appending(path: "project")
@@ -561,39 +535,15 @@ final class ProjectTests: AgentboxTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/skills/demo").path))
         XCTAssertTrue(try String(contentsOf: projectURL.appending(path: ".codex/config.toml"), encoding: .utf8).contains("api"))
 
-        let storedRecords = try await service.storedProjects()
-        var changed = try XCTUnwrap(storedRecords.first { $0.id == project.id })
-        changed.tools = [.claude]
-        try await service.updateProject(changed)
+        // A client switched off in the settings is skipped, not cleaned: its files stay exactly as
+        // they were, and the project is not reported as out of date.
+        try await service.setEnabledTools([.claude])
         _ = try await service.syncProjectTransaction(projectID: project.id)
-        // Odznaczone narzędzie nie zostawia po sobie osieroconych plików.
-        XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/skills").path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/config.toml").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/skills/demo").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/config.toml").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".claude/skills/demo").path))
-        XCTAssertTrue(try String(contentsOf: projectURL.appending(path: ".mcp.json"), encoding: .utf8).contains("api"))
-        let manifest = try JSONDecoder().decode([String: [String]].self, from: Data(contentsOf: projectURL.appending(path: ".skillbox/mcp-manifest.json")))
-        XCTAssertNil(manifest["codex"], "manifest nie może dalej twierdzić, że codex ma wpisy")
-    }
-    func testTagSelectedSkillCanBeExcludedFromOneProject() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let projectURL = root.appending(path: "project")
-        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
-        for name in ["chciany", "niechciany"] {
-            let source = root.appending(path: "source/\(name)")
-            try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-            try "skill".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
-        }
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        for name in ["chciany", "niechciany"] {
-            _ = try await service.addLocal(path: root.appending(path: "source/\(name)").path)
-            try await service.setTags(skillID: name, tags: ["web"])
-        }
-        var project = try await service.addProject(name: "app", path: projectURL.path, tools: [.claude])
-        project.tags = ["web"]; project.excludedSkillIDs = ["niechciany"]
-        try await service.updateProject(project, serverIDs: [], serverTags: [])
-        _ = try await service.syncProjectTransaction(projectID: project.id)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".claude/skills/chciany").path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".claude/skills/niechciany").path))
+        let status = try await service.projectStatuses().first { $0.projectID == project.id }
+        XCTAssertEqual(status?.state, .synced)
     }
     func testProjectGitignoreIsExtendedOnlyWhenTheProjectOptedIn() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -654,7 +604,7 @@ final class ProjectTests: AgentboxTestCase {
         XCTAssertEqual(stored, "wersja 2 z aplikacji")
         // Edycja od razu odznacza projekty jako nieaktualne.
         guard case .pending(_, let outdated, _) = try await service.projectStatuses()[0].state else { return XCTFail("oczekiwano statusu do synchronizacji") }
-        XCTAssertEqual(outdated, 1)
+        XCTAssertEqual(outdated, Tool.allCases.count)
         _ = try await service.syncProjectTransaction(projectID: project.id)
         XCTAssertEqual(try String(contentsOf: projectURL.appending(path: ".claude/skills/notes/SKILL.md"), encoding: .utf8), "wersja 2 z aplikacji")
     }
@@ -708,67 +658,9 @@ final class ProjectTests: AgentboxTestCase {
         _ = try await service.syncProjectTransaction(projectID: project.id)
         XCTAssertEqual(try String(contentsOf: projectURL.appending(path: ".claude/skills/notes/SKILL.md"), encoding: .utf8), "nowa treść")
     }
-    func testTagsMatchRegardlessOfLetterCase() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let source = root.appending(path: "source/demo")
-        let project = root.appending(path: "project")
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        try "---\nname: demo\ndescription: Demo\n---\n".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await service.addLocal(path: source.path)
-        try await service.setTags(skillID: "demo", tags: ["Web"])
-        let added = try await service.addProject(name: "sample", path: project.path, tools: [.claude])
-        // The CLI could save a project tag with different casing than the skill tag.
-        try await service.configureProject(name: "sample", skillIDs: [], tags: ["WEB"])
-        _ = try await service.syncProject(name: "sample")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: project.appending(path: ".claude/skills/demo/SKILL.md").path))
-
-        // An MCP server tagged "SEO" must match a project assignment stored lowercased.
-        try await service.saveMCPServer(MCPServer(name: "probe", transport: .stdio, command: "echo", tags: ["SEO"]))
-        try await service.setMCPServers(projectID: added.id, serverIDs: [], tags: ["Seo"])
-        let previews = try await service.previewMCP(projectID: added.id)
-        XCTAssertTrue(previews.contains { $0.added.contains("probe") }, "\(previews.map(\.added))")
-        let stored = try await service.mcpConfiguration().servers.first { $0.name == "probe" }
-        XCTAssertEqual(stored?.tags, ["seo"], "tagi serwera są zapisywane małymi literami")
-    }
-    func testTagSelectionDropsRedundantIndividualSelection() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let source = root.appending(path: "demo")
-        let folder = root.appending(path: "sample")
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try "---\nname: demo\ndescription: Demo\n---\n".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await service.addLocal(path: source.path)
-        try await service.setTags(skillID: "demo", tags: ["SEO"])
-        try await service.saveMCPServer(MCPServer(name: "probe", transport: .stdio, command: "echo", tags: ["SEO"]))
-        let server = try await service.mcpConfiguration().servers.first { $0.name == "probe" }!
-
-        // Both are picked individually *and* covered by a tag — the tag owns them from now on.
-        let project = Project(name: "sample", path: folder.path, tools: [.claude], skillIDs: ["demo"], tags: ["seo"])
-        let added = try await service.addProject(project, serverIDs: [server.id], serverTags: ["seo"])
-        var stored = try await service.listProjects().first { $0.id == added.id }!
-        XCTAssertEqual(stored.skillIDs, [], "tag wciąga skilla, więc pojedyncze zaznaczenie jest zbędne")
-        let addedSelection = try await service.storedSelection(id: added.id)
-        XCTAssertEqual(addedSelection.serverIDs, [], "tag wciąga serwer, więc jego id jest zbędne")
-
-        // The project still gets both — only the duplicate bookkeeping is gone.
-        _ = try await service.syncProject(name: "sample")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appending(path: ".claude/skills/demo/SKILL.md").path))
-        let previews = try await service.previewMCP(projectID: added.id)
-        XCTAssertTrue(previews.contains { $0.added.contains("probe") }, "\(previews.map(\.added))")
-
-        // An excluded skill loses its individual id too, otherwise the store keeps a selection
-        // that synchronization ignores.
-        stored.tags = []; stored.skillIDs = ["demo"]; stored.excludedSkillIDs = ["demo"]
-        try await service.updateProject(stored, serverIDs: [], serverTags: [])
-        let reloaded = try await service.listProjects().first { $0.id == added.id }!
-        XCTAssertEqual(reloaded.skillIDs, [], "wykluczony skill nie zostaje zaznaczony pojedynczo")
-    }
-    /// A parent folder added in a batch, plus a subfolder that appears afterwards: the folder's
-    /// settings reach every project without being copied into any of them, and the new subfolder is
-    /// offered instead of being noticed only when something is missing from it.
+    /// A parent folder added in a batch, plus a subfolder that appears afterwards. The starting
+    /// choice is copied to every project, a new subfolder is offered with an empty choice, and
+    /// nothing depends on the folder afterwards.
     func testParentFolderSettingsReachEveryProjectAndNewSubfoldersAreDetected() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let source = root.appending(path: "source/demo")
@@ -785,9 +677,9 @@ final class ProjectTests: AgentboxTestCase {
         let stored = try await service.addProjectRoot(folder, folders: [workspace.appending(path: "alpha").path, workspace.appending(path: "beta").path], serverIDs: [server.id], serverTags: [])
         let projects = try await service.listProjects()
         XCTAssertEqual(projects.count, 2)
-        XCTAssertTrue(projects.allSatisfy { $0.skillIDs == ["demo"] && $0.tools == [.claude] }, "projekty czytają ustawienia folderu")
+        XCTAssertTrue(projects.allSatisfy { $0.skillIDs == ["demo"] && Set($0.tools) == Set(Tool.allCases) }, "każdy projekt dostał kopię wyboru")
         let rawProjects = try await service.storedProjects()
-        XCTAssertTrue(rawProjects.allSatisfy { $0.skillIDs.isEmpty }, "ustawienia zostają w folderze, a nie w kopii na każdym projekcie")
+        XCTAssertTrue(rawProjects.allSatisfy { $0.skillIDs == ["demo"] }, "wybór jest zapisany na projekcie, nie na folderze")
         let mcpPreviews = try await service.previewMCP(projectID: projects[0].id)
         XCTAssertTrue(mcpPreviews.contains { $0.added.contains("probe") }, "serwer MCP folderu wchodzi do projektu: \(mcpPreviews.map(\.added))")
 
@@ -801,41 +693,10 @@ final class ProjectTests: AgentboxTestCase {
         let afterAdopting = try await service.scanProjectRoots()
         XCTAssertEqual(afterAdopting.count, 0)
         _ = try await service.syncProjectTransaction(projectID: added[0].id)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: workspace.appending(path: "gamma/.claude/skills/demo/SKILL.md").path))
-
-        // Changing the folder changes every project that follows it, with one edit.
-        var updated = try await service.projectRoots()[0]
-        updated.tools = [.claude, .codex]
-        try await service.updateProjectRoot(updated, serverIDs: [server.id], serverTags: [])
-        let afterFolderChange = try await service.listProjects()
-        XCTAssertTrue(afterFolderChange.allSatisfy { $0.tools == [.claude, .codex] })
-        XCTAssertEqual(stored.id, updated.id)
-    }
-    /// The escape hatch: one project in the folder gets settings of its own and stops following it.
-    func testProjectCanLeaveParentFolderSettingsWithoutAffectingTheOthers() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let source = root.appending(path: "source/demo")
-        let workspace = root.appending(path: "workspace")
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        for name in ["alpha", "beta"] { try FileManager.default.createDirectory(at: workspace.appending(path: name), withIntermediateDirectories: true) }
-        try "---\nname: demo\ndescription: Demo\n---\n".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await service.addLocal(path: source.path)
-        let folder = ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude], skillIDs: ["demo"])
-        _ = try await service.addProjectRoot(folder, folders: [workspace.appending(path: "alpha").path, workspace.appending(path: "beta").path], serverIDs: [], serverTags: [])
-
-        var alpha = try await service.storedProjects().first { $0.name == "alpha" }!
-        alpha.overridesRoot = true; alpha.tools = [.codex]; alpha.skillIDs = []
-        try await service.updateProject(alpha, serverIDs: [], serverTags: [])
-        let resolved = try await service.listProjects()
-        XCTAssertEqual(resolved.first { $0.name == "alpha" }?.tools, [.codex])
-        XCTAssertTrue(resolved.first { $0.name == "alpha" }?.skillIDs.isEmpty == true)
-        XCTAssertEqual(resolved.first { $0.name == "beta" }?.skillIDs, ["demo"], "drugi projekt nadal korzysta z folderu")
-
-        // Configuring a project that still follows the folder would write a selection nothing reads.
-        let beta = resolved.first { $0.name == "beta" }!
-        do { try await service.configureProject(id: beta.id, skillIDs: [], tags: []); XCTFail("oczekiwano błędu") }
-        catch { XCTAssertTrue("\(error)".contains("folderu nadrzędnego"), "\(error)") }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: workspace.appending(path: "gamma/.claude/skills/demo/SKILL.md").path) == false,
+                      "nowy projekt startuje z pustym wyborem")
+        let rootsAfter = try await service.projectRoots()
+        XCTAssertEqual(stored.id, rootsAfter[0].id)
     }
     /// Dismissing a subfolder — explicitly, or by removing the project made from it — is an answer
     /// Agentbox has to remember, otherwise the same question comes back at every refresh.
@@ -865,9 +726,8 @@ final class ProjectTests: AgentboxTestCase {
         let afterClearing = try await service.scanProjectRoots()
         XCTAssertEqual(afterClearing.map(\.name).sorted(), ["alpha", "beta"], "wyczyszczenie listy przywraca też folder usuniętego projektu")
     }
-    /// Removing the shared settings must not change what any project synchronizes: each one that
-    /// was following the folder keeps a copy of exactly what it was getting.
-    func testDeletingParentFolderLeavesProjectsWithWhatTheyInherited() async throws {
+    /// A folder is only a group: removing it leaves every project exactly as it was.
+    func testDeletingParentFolderLeavesEveryProjectUntouched() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let source = root.appending(path: "source/demo")
         let workspace = root.appending(path: "workspace")
@@ -885,8 +745,8 @@ final class ProjectTests: AgentboxTestCase {
         let alpha = try await service.listProjects().first { $0.name == "alpha" }!
         XCTAssertNil(alpha.rootID)
         XCTAssertEqual(alpha.skillIDs, ["demo"])
-        XCTAssertEqual(alpha.tools, [.claude])
-        let alphaSelection = try await service.storedSelection(id: alpha.id)
+        XCTAssertEqual(Set(alpha.tools), Set(Tool.allCases))
+        let alphaSelection = try await service.selection(for: .project(alpha.id))
         XCTAssertEqual(alphaSelection.serverIDs, [server.id])
         let remainingRoots = try await service.projectRoots()
         XCTAssertTrue(remainingRoots.isEmpty)
@@ -1042,58 +902,6 @@ final class ProjectTests: AgentboxTestCase {
     }
     /// Projects added before parent folders existed must be able to get one, otherwise the shared
     /// settings are reachable only for folders created from scratch.
-    func testExistingProjectsCanBeTurnedIntoAParentFolderWithSharedSettings() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let workspace = root.appending(path: "workspace")
-        for name in ["alpha", "beta"] { try FileManager.default.createDirectory(at: workspace.appending(path: name), withIntermediateDirectories: true) }
-        for name in ["demo", "extra"] {
-            let source = root.appending(path: "source/\(name)")
-            try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-            try "---\nname: \(name)\ndescription: Demo\n---\n".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
-        }
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await service.addLocal(path: root.appending(path: "source/demo").path)
-        _ = try await service.addLocal(path: root.appending(path: "source/extra").path)
-        try await service.saveMCPServer(MCPServer(name: "probe", transport: .stdio, command: "echo"))
-        let server = try await service.mcpConfiguration().servers.first { $0.name == "probe" }!
-
-        // Two projects added the old way, each with its own settings.
-        let alpha = try await service.addProject(Project(name: "alpha", path: workspace.appending(path: "alpha").path, tools: [.claude], skillIDs: ["demo"]), serverIDs: [server.id], serverTags: [])
-        let beta = try await service.addProject(Project(name: "beta", path: workspace.appending(path: "beta").path, tools: [.codex], skillIDs: ["extra"]), serverIDs: [], serverTags: [])
-
-        let folder = ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude, .codex], skillIDs: ["demo", "extra"])
-        let stored = try await service.adoptProjectsIntoRoot(folder, following: [alpha.id], keepingOwnSettings: [beta.id], serverIDs: [server.id], serverTags: [])
-
-        let resolved = try await service.listProjects()
-        let adopted = resolved.first { $0.id == alpha.id }!
-        XCTAssertEqual(adopted.rootID, stored.id)
-        XCTAssertEqual(adopted.skillIDs.sorted(), ["demo", "extra"], "projekt przechodzi na ustawienia folderu")
-        XCTAssertEqual(adopted.tools.sorted { $0.rawValue < $1.rawValue }, [.claude, .codex])
-        let untouched = resolved.first { $0.id == beta.id }!
-        XCTAssertEqual(untouched.rootID, stored.id, "projekt należy do folderu…")
-        XCTAssertEqual(untouched.skillIDs, ["extra"], "…ale zachowuje własne ustawienia")
-        XCTAssertEqual(untouched.tools, [.codex])
-
-        // The folder answers for MCP of the project that follows it; the other keeps its own record.
-        let folderSelection = try await service.storedSelection(id: stored.id)
-        let followerSelection = try await service.storedSelection(id: alpha.id)
-        XCTAssertEqual(folderSelection.serverIDs, [server.id])
-        XCTAssertTrue(followerSelection.isEmpty, "stary wybór MCP nie zostaje jako druga prawda")
-        let previews = try await service.previewMCP(projectID: alpha.id)
-        XCTAssertTrue(previews.contains { $0.added.contains("probe") }, "\(previews.map(\.added))")
-
-        // One edit on the folder reaches the project that follows it.
-        var updated = stored
-        updated.skillIDs = ["demo"]
-        try await service.updateProjectRoot(updated, serverIDs: [server.id], serverTags: [])
-        let afterEdit = try await service.listProjects()
-        XCTAssertEqual(afterEdit.first { $0.id == alpha.id }?.skillIDs, ["demo"])
-        XCTAssertEqual(afterEdit.first { $0.id == beta.id }?.skillIDs, ["extra"])
-
-        // The same folder cannot become a second parent folder.
-        do { _ = try await service.adoptProjectsIntoRoot(ProjectRoot(name: "inna", path: workspace.path, tools: [.claude]), following: [], keepingOwnSettings: [], serverIDs: [], serverTags: []); XCTFail("oczekiwano błędu") }
-        catch { XCTAssertTrue("\(error)".contains("już dodany jako nadrzędny"), "\(error)") }
-    }
     /// The closing block of `refresh`. A rolled-back project used to be reported only in the middle
     /// of a long run, so the summary has to name it — this is the case that is hard to reach by
     /// hand, because a project that fails validation stops the run before any write.
@@ -1143,27 +951,6 @@ final class ProjectTests: AgentboxTestCase {
         XCTAssertEqual(afterClearing.map(\.name).sorted(), ["archiwum", "beta", "gamma"])
     }
     /// The same rule when an existing folder is turned into a parent folder.
-    func testAdoptingAnExistingFolderDoesNotProposeItsCurrentSubfolders() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let workspace = root.appending(path: "workspace")
-        for name in ["alpha", "notatki"] { try FileManager.default.createDirectory(at: workspace.appending(path: name), withIntermediateDirectories: true) }
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        let alpha = try await service.addProject(name: "alpha", path: workspace.appending(path: "alpha").path, tools: [.claude])
-
-        let stored = try await service.adoptProjectsIntoRoot(ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude]), following: [alpha.id], keepingOwnSettings: [], serverIDs: [], serverTags: [])
-        XCTAssertEqual(stored.ignoredPaths.map { URL(fileURLWithPath: $0).lastPathComponent }, ["notatki"])
-        let rightAfter = try await service.scanProjectRoots()
-        XCTAssertTrue(rightAfter.isEmpty, "\(rightAfter.map(\.name))")
-
-        // Opting out asks about what is already there.
-        let other = root.appending(path: "inny")
-        try FileManager.default.createDirectory(at: other.appending(path: "stare"), withIntermediateDirectories: true)
-        let asking = try await service.adoptProjectsIntoRoot(ProjectRoot(name: "inny", path: other.path, tools: [.claude]), following: [], keepingOwnSettings: [], serverIDs: [], serverTags: [], treatingExistingAsKnown: false)
-        XCTAssertTrue(asking.ignoredPaths.isEmpty)
-        let asked = try await service.scanProjectRoots()
-        XCTAssertEqual(asked.map(\.name), ["stare"])
-    }
-
     /// The status counters used to be built from names alone: which skill id, server name or
     /// document id appeared or disappeared. Correcting a server's command, rewriting a document or
     /// editing a skill in the library folder changes no name at all, so the project sat there
@@ -1220,25 +1007,6 @@ final class ProjectTests: AgentboxTestCase {
         XCTAssertEqual(current, .synced)
         let copied = try String(contentsOf: projectURL.appending(path: ".claude/skills/demo/SKILL.md"), encoding: .utf8)
         XCTAssertTrue(copied.contains("nowa treść"))
-    }
-    /// Followers stop reading their own opt-outs from global servers; the folder keeps what they all
-    /// hid instead of silently showing every global server again.
-    func testProjectsJoiningAFolderKeepTheirSharedGlobalServerOptOuts() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let workspace = root.appending(path: "workspace")
-        for name in ["alpha", "beta"] { try FileManager.default.createDirectory(at: workspace.appending(path: name), withIntermediateDirectories: true) }
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        let alpha = try await service.addProject(name: "alpha", path: workspace.appending(path: "alpha").path, tools: [.claude])
-        let beta = try await service.addProject(name: "beta", path: workspace.appending(path: "beta").path, tools: [.claude])
-        try await service.setDisabledGlobalServers(projectID: alpha.id, tool: .claude, names: ["wspolny", "tylko-alpha"])
-        try await service.setDisabledGlobalServers(projectID: beta.id, tool: .claude, names: ["wspolny"])
-
-        let stored = try await service.adoptProjectsIntoRoot(ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude]), following: [alpha.id, beta.id], keepingOwnSettings: [])
-
-        let disabled = try await service.mcpConfiguration().projectDisabledGlobalServers ?? [:]
-        XCTAssertEqual(disabled[stored.id.uuidString]?["claude"], ["wspolny"])
-        XCTAssertNil(disabled[alpha.id.uuidString], "stare wyłączenia nie zostają jako druga prawda")
-        XCTAssertNil(disabled[beta.id.uuidString])
     }
 }
 

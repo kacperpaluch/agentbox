@@ -6,6 +6,36 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-11-29
+
+Wydania 0.46.0–0.49.0 opisane w tym wpisie ukazały się razem jako 0.49.0: uproszczenie modelu (foldery jako grupy, wybór wprost, narzędzia globalnie) i usunięcie funkcji bez użycia.
+
+### Zmieniono
+
+- Klienci (`claude`, `codex`, `opencode`, `vibe`) są jednym ustawieniem Maca w `Ustawienia → Używane narzędzia`. Wybór narzędzi znika z formularzy projektów, folderów, Tego Maca i domyślnych, a `resolved.tools` bierze pełną listę włączonych klientów. Po aktualizacji projekty bez Vibe dostają `.vibe/` (wariant A), a każdy wybór zapisuje pełną listę klientów, więc wersja 0.48.x czyta ten sam zestaw.
+- Vibe pomija serwery, których nie umie zapisać (stdio ze zmiennymi systemowymi, więcej niż jeden nagłówek HTTP, SSE) zamiast blokować cały projekt; pozostali klienci dostają je normalnie.
+- Lista skilli ma jedno grupowanie — po repozytorium (`właściciel/repo`) — bez menu `Grupuj i sortuj`. Wyszukiwanie i filtr tagu zostają.
+- `Backup i odzyskiwanie` ma jedną listę `Przywróć stan z…` łączącą snapshoty i pełne backupy; automatyzacja to jedno pole wyboru. Oba mechanizmy w rdzeniu zostają.
+- Wybór projektu, folderu i Tego Maca to lista wybranych elementów. Tagi na skillach, serwerach i dokumentach służą już tylko do filtrowania i wyszukiwania; w formularzu `Zaznacz wszystkie z tagiem` zaznacza pasujące elementy raz, bez zapamiętywania tagu.
+- Folder nadrzędny jest tylko grupą na liście projektów i miejscem, w którym Agentbox wypatruje nowych podfolderów. Każdy projekt ma własny wybór skilli, serwerów MCP, dokumentu i pluginów — także projekt dodany z folderu, który dostaje kopię formularza.
+- Wspólną zmianę dla wielu projektów robi edycja zbiorcza: zaznacz projekty → `Zmień wybór…`, albo `agentbox project set <projekt…> …` z kilkoma nazwami. Zapis jest jeden, ze snapshotem biblioteki.
+
+### Usunięto
+
+- Wybór narzędzi w projektach, folderach i Tym Macu oraz `--tools` w `project add`, `project set`, `project root-add` i `sync global`. `Domyślne dla nowych projektów` (`project defaults`, `project add --defaults`, edytor w Ustawieniach) i `project add-tool` znikają — po etapach 1–2 trzymały już tylko narzędzia.
+- `Edytuj całą konfigurację` MCP (widok `MCPBulkJSONView`). Import JSON, edycja JSON pojedynczego serwera i `agentbox mcp export` zostają.
+- Ręczna instalacja i usuwanie pluginów Claude w inspektorze (`Zainstaluj plugin Claude ręcznie…`, `Usuń` przy zainstalowanym pluginie) oraz `plugin installed|install|uninstall`. Definicje w bibliotece, wybór i instalacja przy synchronizacji zostają; ręcznie robi się to w Claude Code (`/plugin`). Lista `Zainstalowane przez Claude Code` zostaje jako diagnostyka.
+- Przypisywanie skilli i serwerów tagiem oraz wykluczenia skilli (`skillTags`, `serverTags`, `excludedSkillIDs`, „odznacz skill wciągnięty tagiem”), a także tagi dokumentów i wynikający z nich konflikt „więcej niż jeden dokument pasuje”. CLI: `--tags`, `--exclude`, `--server-tags` i `--doc-tags` w `project set`, `mcp assign`, `docs assign`, `sync global` i `project root-add`. Liczba „miejsc” w `Tagi…` znika — tag nie przypisuje już niczego.
+- Dziedziczenie ustawień z folderu nadrzędnego: przełącznik `Ustawienia: Z folderu / Własne`, `Ustawienia folderu…` w roli wyboru, `Wspólne ustawienia…`, `Usuń wspólne ustawienia folderu…`, kolumnę `Wyjątki`, plakietkę `Własne ustawienia` i promowanie projektu przy klikaniu serwera w `Serwery klientów` (arkusz usunięty w 0.46.0). CLI: `project own`, `project follow`, `project root-adopt`, `project root-remove` oraz opcje wyboru w `project root-set`.
+- Nowy podfolder z obserwowanego folderu dostaje pusty wybór.
+- `Serwery klientów…` (`Wyłącz wszędzie`, `Włącz wszędzie`, `Wyłączaj w nowych projektach i folderach`) i całą gałąź `agentbox mcp global`. Agentbox nie czyta już `~/.codex/config.toml` ani `~/.claude.json`, nie dopisuje `enabled = false` do `.codex/config.toml` ani `disabledMcpServers` do `.claude/settings.local.json` i nie wyklucza tego drugiego pliku w `.git/info/exclude`. Globalny serwer wyłącza się w samym kliencie. Funkcja miała 0 użyć, a pól `projectDisabledGlobalServers` i `defaultDisabledGlobalServers` w `mcp.json` nie zapisuje już żadna wersja.
+
+### Naprawiono
+
+- Biblioteka sprzed 0.48.0 otwiera się z tym samym wyborem: tag jest rozwijany do listy elementów, które wciągał, a wykluczenia są odejmowane. Gdy stary tag dokumentu pasował do dwóch dokumentów, migracja zatrzymuje się z nazwami obu, zamiast wybierać jeden.
+- Biblioteka sprzed 0.47.0 otwiera się z tym samym wyborem: projekt, który korzystał z ustawień folderu, dostaje ich kopię, ustawienie `.gitignore` i jest oznaczany jako mający własne ustawienia. Zapisuje się to przy pierwszym zapisie, a wersja 0.45.x czyta taką bibliotekę bez zmian w projektach.
+- `selections.json` nie trzyma już wpisów projektów i folderów, których nie ma w `projects.local.json` (16 takich osieroconych wpisów zawyżało liczniki w `Tagi…`). Osierocone klucze są pomijane przy odczycie, a następny zapis usuwa je z pliku.
+
 ## [0.45.1] - 2026-11-29
 
 ### Zmieniono
@@ -1100,7 +1130,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.45.1...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.49.0...HEAD
+[0.49.0]: https://github.com/kacperpaluch/agentbox/compare/v0.45.1...v0.49.0
 [0.45.1]: https://github.com/kacperpaluch/agentbox/compare/v0.45.0...v0.45.1
 [0.45.0]: https://github.com/kacperpaluch/agentbox/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/kacperpaluch/agentbox/compare/v0.43.0...v0.44.0

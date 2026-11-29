@@ -48,9 +48,8 @@ final class DiffAndUsageTests: AgentboxTestCase {
 
     // MARK: Usage
 
-    /// The list has to be the *effective* one: a project inheriting a parent folder, or picking the
-    /// skill up through a tag, never names it in its own record.
-    func testSkillUsageFollowsTagsInheritanceAndExclusions() async throws {
+    /// The list is the effective one: every project naming the skill, and only those.
+    func testSkillUsageFollowsDirectSelection() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let service = try SkillboxService(root: root.appending(path: "data"))
         for id in ["notes", "review"] {
@@ -59,35 +58,31 @@ final class DiffAndUsageTests: AgentboxTestCase {
             try "---\nname: \(id)\ndescription: Demo\n---\n".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
             _ = try await service.addLocal(path: source.path)
         }
-        try await service.setTags(skillID: "review", tags: ["wspólne"])
         let folder = root.appending(path: "group")
         for name in ["a", "b"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
         _ = try await service.addProjectRoot(
-            ProjectRoot(name: "group", path: folder.path, tools: [.claude]),
+            ProjectRoot(name: "group", path: folder.path),
             folders: [folder.appending(path: "a").path, folder.appending(path: "b").path],
-            selection: AttachmentSelection(tools: [.claude], skillIDs: ["notes"], skillTags: ["wspólne"])
+            selection: AttachmentSelection(tools: [.claude], skillIDs: ["notes", "review"])
         )
         let standalone = root.appending(path: "solo")
         try FileManager.default.createDirectory(at: standalone, withIntermediateDirectories: true)
         _ = try await service.addProject(Project(name: "solo", path: standalone.path), selection: AttachmentSelection(tools: [.claude], skillIDs: ["notes"]))
 
         let notes = try await service.usage(ofSkill: "notes")
-        XCTAssertEqual(notes.projects, ["a", "b", "solo"], "projekty dziedziczące folder też go dostają")
-        XCTAssertEqual(notes.roots, ["group"])
+        XCTAssertEqual(notes.projects, ["a", "b", "solo"], "każdy projekt z folderu dostał własną kopię wyboru")
         XCTAssertFalse(notes.global)
-        XCTAssertEqual(notes.summary, "3 projekty, folder nadrzędny: group")
+        XCTAssertEqual(notes.summary, "3 projekty")
 
-        // Picked up only through a tag, and never named by any project.
         let review = try await service.usage(ofSkill: "review")
         XCTAssertEqual(review.projects, ["a", "b"])
 
-        // A project may opt out of what its folder assigns; it must then leave the list.
+        // Dropping a skill from one project takes it out of that project's list.
         let allStored = try await service.storedProjects()
-        var stored = try XCTUnwrap(allStored.first { $0.name == "a" })
-        stored.overridesRoot = true
-        try await service.updateProject(stored, selection: AttachmentSelection(tools: [.claude], excludedSkillIDs: ["notes"]))
-        let afterExclusion = try await service.usage(ofSkill: "notes")
-        XCTAssertEqual(afterExclusion.projects, ["b", "solo"])
+        let stored = try XCTUnwrap(allStored.first { $0.name == "a" })
+        try await service.updateProject(stored, selection: AttachmentSelection(tools: [.claude], skillIDs: ["notes"]))
+        let afterRemoval = try await service.usage(ofSkill: "review")
+        XCTAssertEqual(afterRemoval.projects, ["b"])
     }
 
     func testServerDocumentAndPluginUsageAreAnsweredTheSameWay() async throws {

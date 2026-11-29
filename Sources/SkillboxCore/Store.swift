@@ -39,8 +39,94 @@ public actor SkillboxStore {
         var config: LocalConfiguration = try read(localURL, fallback: LocalConfiguration())
         config.selections = try read(selectionsURL, fallback: SelectionsConfiguration()).selections
         config.selections = try Self.withLegacyAttachments(config.selections, local: localURL, mcp: mcpURL, docs: docsURL, persisted: selectionsURL, fm: fm)
+        // Reading a pre-0.47.0 library *is* the migration: a project that followed its folder gets
+        // a copy of the folder's selection and is marked as owning it, and the first save writes
+        // that shape out. A 0.45.x build opening the result sees a project with its own settings,
+        // so it reads the same choice and does not remove anything from the project.
+        Self.migrateFolderInheritance(&config)
+        // 0.48.0 made a selection a plain list: a tag no longer assigns anything, so a library that
+        // still stores one is expanded here into exactly what it resolved to. The old fields stay in
+        // the model and are cleared, which a 0.45.x build reads as the same choice.
+        let defaultsNeedMigration = !config.projectDefaults.skillTags.isEmpty || !config.projectDefaults.serverTags.isEmpty
+            || !config.projectDefaults.docTags.isEmpty || !config.projectDefaults.excludedSkillIDs.isEmpty
+        if Self.needsDirectSelectionMigration(config.selections) || defaultsNeedMigration {
+            let catalog = try read(catalogURL, fallback: Catalog())
+            let mcp = try read(mcpURL, fallback: MCPConfiguration())
+            let docs = try read(docsURL, fallback: DocsConfiguration())
+            for key in config.selections.keys {
+                guard let value = config.selections[key] else { continue }
+                config.selections[key] = try Self.directSelection(value, skills: catalog.skills, servers: mcp.servers, docs: docs.docs)
+            }
+            config.projectDefaults = try Self.directSelection(config.projectDefaults, skills: catalog.skills, servers: mcp.servers, docs: docs.docs)
+        }
+        // Selections left behind by projects and folders that no longer exist are harmless — nothing
+        // reads them — but they inflate the tag list and make every count in the UI lie. Dropping
+        // them here means the next save writes a file that holds only real places.
+        config.selections = Self.withoutOrphanSelections(config.selections, projects: config.projects, roots: config.roots)
+        // 0.49.0 made the clients one Mac-wide setting. Every selection carries the full enabled
+        // list so a 0.48.x build reads the same clients and does not remove their files.
+        Self.applyEnabledTools(to: &config)
         config.storedVersion = try version(of: [localURL, selectionsURL])
         return config
+    }
+
+    /// Only `global`, a project id and a folder id name a place. Anything else is a record of a
+    /// project removed by a version that forgot to take its selection with it.
+    static func withoutOrphanSelections(_ selections: [String: AttachmentSelection], projects: [Project], roots: [ProjectRoot]) -> [String: AttachmentSelection] {
+        let known = Set(projects.map { $0.id.uuidString })
+            .union(roots.map { $0.id.uuidString })
+            .union([SelectionTarget.global.storageKey])
+        return selections.filter { known.contains($0.key) }
+    }
+
+    /// Up to 0.46.0 a project in a parent folder could take the folder's selection, `.gitignore`
+    /// choice and global-MCP opt-outs instead of its own. That is gone: every project owns its
+    /// selection. A follower therefore starts with a copy of exactly what it used, and keeps the
+    /// folder only as a group. The folder's own record is left in place for an older build.
+    static func migrateFolderInheritance(_ config: inout LocalConfiguration) {
+        var selections = config.selections
+        for index in config.projects.indices {
+            let project = config.projects[index]
+            guard project.overridesRoot != true, let rootID = project.rootID,
+                  let root = config.roots.first(where: { $0.id == rootID }) else { continue }
+            selections[project.id.uuidString] = selections[rootID.uuidString] ?? AttachmentSelection()
+            if config.projects[index].manageGitignore == nil {
+                config.projects[index].manageGitignore = root.manageGitignore
+            }
+            config.projects[index].overridesRoot = true
+        }
+        config.selections = selections
+    }
+
+    static func needsDirectSelectionMigration(_ selections: [String: AttachmentSelection]) -> Bool {
+        selections.values.contains { !$0.skillTags.isEmpty || !$0.serverTags.isEmpty || !$0.docTags.isEmpty || !$0.excludedSkillIDs.isEmpty }
+    }
+
+    /// Expands the old tag-based assignment into the list it resolved to, then clears the fields
+    /// that are no longer read. Running it twice is harmless: an expanded selection has no tags left.
+    static func directSelection(_ selection: AttachmentSelection, skills: [Skill], servers: [MCPServer], docs: [AgentDoc]) throws -> AttachmentSelection {
+        var result = selection
+        let skillTags = Set(selection.skillTags.map { $0.lowercased() })
+        let taggedSkills = skills.filter { !skillTags.isDisjoint(with: $0.tags.map { $0.lowercased() }) }.map(\.id)
+        result.skillIDs = Array(Set(selection.skillIDs).union(taggedSkills).subtracting(Set(selection.excludedSkillIDs))).sorted()
+
+        let serverTags = Set(selection.serverTags.map { $0.lowercased() })
+        let taggedServers = servers.filter { !serverTags.isDisjoint(with: ($0.tags ?? []).map { $0.lowercased() }) }.map(\.id)
+        result.serverIDs = Array(Set(selection.serverIDs).union(taggedServers)).sorted { $0.uuidString < $1.uuidString }
+
+        let docTags = Set(selection.docTags.map { $0.lowercased() })
+        let taggedDocs = docs.filter { !docTags.isDisjoint(with: $0.tags.map { $0.lowercased() }) }.map(\.id)
+        let chosenDocs = Set(selection.docIDs).union(taggedDocs)
+        guard chosenDocs.count <= 1 else {
+            throw SkillboxError.docConflict("do jednego wyboru pasuje więcej niż jeden dokument: \(chosenDocs.sorted().joined(separator: ", ")) — AGENTS.md może mieć tylko jedną treść naraz. Wybierz jeden tag albo jeden dokument wprost")
+        }
+        result.docIDs = Array(chosenDocs)
+
+        result.skillTags = []
+        result.serverTags = []
+        result.docTags = []
+        result.excludedSkillIDs = []
+        return result
     }
 
     /// Attachments as they were stored before 0.17.0, when every project and folder carried its own
@@ -129,6 +215,11 @@ public actor SkillboxStore {
     }
     public func mcpConfiguration() throws -> MCPConfiguration {
         var value = try read(mcpURL, fallback: MCPConfiguration())
+        // Opting a project out of a client's own global servers was removed in 0.46.0. The fields
+        // still decode, but nothing reads them any more, so they are dropped here and the next save
+        // writes a file without them.
+        value.projectDisabledGlobalServers = nil
+        value.defaultDisabledGlobalServers = nil
         value.storedVersion = try version(of: [mcpURL])
         return value
     }
@@ -172,9 +263,19 @@ public actor SkillboxStore {
     /// The two halves of a `LocalConfiguration`, encoded. Split out so every overload below writes
     /// both files and no caller can accidentally persist the projects without their attachments.
     private func localWrites(_ config: LocalConfiguration) throws -> [(data: Data, url: URL)] {
+        var stored = config
+        Self.applyEnabledTools(to: &stored)
         var selections = SelectionsConfiguration()
-        selections.selections = config.selections
-        return [(try encoder.encode(config), localURL), (try encoder.encode(selections), selectionsURL)]
+        selections.selections = stored.selections
+        return [(try encoder.encode(stored), localURL), (try encoder.encode(selections), selectionsURL)]
+    }
+
+    /// Rewrites the tools field of every selection to the Mac-wide list. No editor offers a
+    /// per-project choice any more, and an older build reads this field as the project's clients.
+    static func applyEnabledTools(to config: inout LocalConfiguration) {
+        let active = config.activeTools
+        for key in config.selections.keys { config.selections[key]?.tools = active }
+        config.projectDefaults.tools = active
     }
     public func save(_ config: MCPConfiguration) throws { try save(configuration(), config) }
     public func save(_ config: DocsConfiguration) throws { try save(configuration(), config) }

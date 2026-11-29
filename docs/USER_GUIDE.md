@@ -39,17 +39,16 @@ Skillbox/
     └── nazwa-skilla/SKILL.md
 ```
 
-`selections.json` odpowiada na jedno pytanie: co trafia w które miejsce. Jeden klucz na miejsce — id projektu, id folderu nadrzędnego albo `global` — a pod nim narzędzia, skille, tagi skilli, wykluczenia, serwery MCP, tagi MCP, dokument, tagi dokumentów i pluginy. Pozostałe pliki trzymają wyłącznie definicje. Wszystkie wartości MCP — także hasła i tokeny — są w `mcp.json` jawnie; chroń folder biblioteki jak plik z hasłami.
+`selections.json` odpowiada na jedno pytanie: co trafia w które miejsce. Jeden klucz na miejsce — id projektu albo `global` — a pod nim narzędzia, skille, serwery MCP, dokument i pluginy. Pozostałe pliki trzymają wyłącznie definicje. Wszystkie wartości MCP — także hasła i tokeny — są w `mcp.json` jawnie; chroń folder biblioteki jak plik z hasłami.
 
 ## Pierwsze uruchomienie
 
 Pusta biblioteka i pusta lista projektów same podpowiadają pierwszy krok: przyciski dodania skilla z dysku lub z Git, wklejenia konfiguracji MCP i wskazania folderu z repozytoriami.
 
 1. Dodaj skill z lokalnego katalogu albo repozytorium Git.
-2. Opcjonalnie ustaw `Ustawienia → Domyślne dla nowych projektów → Edytuj…`, wybierając skille, MCP i dokumenty.
-3. Dodaj projekt; formularz startuje z tym wyborem, który możesz zmienić przed zapisem.
-4. Przypisz skille bezpośrednio lub przez tagi dynamiczne.
-5. Opcjonalnie zaimportuj serwery MCP i przypisz im tagi.
+2. Dodaj projekt; w formularzu wybierz skille, serwery MCP, dokument i pluginy.
+3. Dalsze zmiany rób w inspektorze projektu albo zbiorczo na zaznaczonych projektach.
+4. Opcjonalnie zaimportuj serwery MCP i przypisz im tagi.
 6. W projekcie wybierz `Synchronizuj wszystko`, sprawdź plan zmian i zatwierdź.
 7. W `Ustawienia → Backup i odzyskiwanie` włącz automatyczne pełne kopie lokalne lub utwórz kopię ręcznie.
 
@@ -63,7 +62,7 @@ Listę skilli grupuje `Grupuj i sortuj`: po repozytorium, tagu, źródle albo be
 
 Pole wyszukiwania w `Biblioteka` przeszukuje nazwy, tagi oraz treść — `SKILL.md` skilli i tekst dokumentów. Wiersz znaleziony tylko po treści ma oznaczenie `w treści`. Serwery MCP są wyszukiwane po nazwie i tagach. Biblioteka pamięta ostatnio otwarty rodzaj wpisu (Skille, MCP, Dokumenty, Pluginy).
 
-`Tagi…` obok filtra tagów pokazuje każdy tag z liczbą skilli, serwerów, dokumentów i miejsc (projektów, folderów, Tego Maca i domyślnych dla nowych projektów), które go używają. `Zmień nazwę…` zmienia tag wszędzie naraz, w jednym zapisie ze snapshotem biblioteki — także w wyborach projektów, więc projekt przypisujący przez stary tag dalej dostaje te same skille. Nazwa, która już istnieje, łączy oba tagi. W terminalu: `agentbox tags` i `agentbox tags rename <stary> <nowy>`.
+`Tagi…` obok filtra tagów pokazuje każdy tag z liczbą skilli, serwerów i dokumentów, które go noszą. `Zmień nazwę…` zmienia tag wszędzie naraz, w jednym zapisie ze snapshotem biblioteki. Nazwa, która już istnieje, łączy oba tagi. Projekty wskazują elementy po identyfikatorze, więc zmiana tagu niczego w nich nie przestawia. W terminalu: `agentbox tags` i `agentbox tags rename <stary> <nowy>`.
 
 ## Aktualizacje aplikacji
 
@@ -116,17 +115,17 @@ Menu przy serwerze ma także `Duplikuj…`. Wpisz własną nową nazwę technicz
 
 ### Co trafia do projektu i dlaczego
 
-Zaznacz projekt w tabeli — inspektor po prawej (przycisk w pasku narzędzi go pokazuje i chowa) ma dwie zakładki: `Przegląd` i `Wybór`. `Przegląd` pokazuje skille, MCP, dokumenty i pluginy wybrane przez Agentbox, źródło przypisania (projekt lub folder nadrzędny), pasujące tagi oraz stan plików. Wykluczone skille i wyłączone serwery są widoczne z powodem pominięcia. Widać również elementy, które poprzedni manifest wskazuje do usunięcia. Konflikt nie ukrywa listy przypisań — powód blokady jest pokazany nad nią.
+Zaznacz projekt w tabeli — inspektor po prawej (przycisk w pasku narzędzi go pokazuje i chowa) ma dwie zakładki: `Przegląd` i `Wybór`. `Przegląd` pokazuje skille, MCP, dokumenty i pluginy wybrane przez Agentbox oraz stan plików. Wyłączone w bibliotece serwery są widoczne z powodem pominięcia. Widać również elementy, które poprzedni manifest wskazuje do usunięcia. Konflikt nie ukrywa listy przypisań — powód blokady jest pokazany nad nią.
 
 `Definicja…` otwiera wpis biblioteki. Skille mają rozwijane różnice plików. `Przejmij zmiany z projektu…` jest dostępne przy wykrytych lokalnych zmianach, a `Synchronizuj…` w nagłówku inspektora pokazuje wspólny plan, także różnice MCP i dokumentów, zanim cokolwiek zapisze.
 
-`Wybór` to ten sam formularz co przy dodawaniu projektu: narzędzia oraz zwijane sekcje `Skille`, `Serwery MCP`, `Pluginy Claude` i `Więcej opcji` (dokument i `.gitignore`). Nagłówek każdej sekcji mówi, ile jest wybrane i jakie tagi, więc zwiniętą sekcję widać bez rozwijania; Agentbox pamięta, które są zwinięte. Domyślnie zwinięte jest tylko `Więcej opcji`. Pole `Szukaj skilli i serwerów MCP` zawęża obie listy po nazwie lub tagu (bez polskich znaków i wielkości liter); ukrywa tylko wiersze, więc zaznaczenia zostają, a nagłówki `wybrane N z M` liczą wszystkie. Nic nie zapisuje się do kliknięcia `Zapisz` w przypiętym pasku na dole; `Przywróć` odrzuca zmiany. Projekt, który dziedziczy z folderu, zmienia wybór folderu — inspektor mówi wtedy, ile projektów obejmie zmiana. Przełącznik `Ustawienia: Z folderu / Własne` w nagłówku przełącza projekt między ustawieniami folderu a własnymi; przejście na własne zaczyna od tego, co projekt ma dziś, a powrót do folderu pyta o potwierdzenie, bo usuwa własny wybór. Nazwę i folder projektu zmienia `⋯ → Nazwa i folder…`. W terminalu: `agentbox project own <projekt>`, `agentbox project follow <projekt> --yes` i `agentbox project set <projekt> …` (opcje w [instrukcji CLI](CLI.md#projekty)).
+`Wybór` to ten sam formularz co przy dodawaniu projektu: zwijane sekcje `Skille`, `Serwery MCP`, `Pluginy Claude` i `Więcej opcji` (dokument i `.gitignore`); klienci są wspólni dla całego Maca. Nagłówek każdej sekcji mówi, ile jest wybrane, więc zwiniętą sekcję widać bez rozwijania; Agentbox pamięta, które są zwinięte. Domyślnie zwinięte jest tylko `Więcej opcji`. Pole `Szukaj skilli i serwerów MCP` zawęża obie listy po nazwie lub tagu (bez polskich znaków i wielkości liter); ukrywa tylko wiersze, więc zaznaczenia zostają, a nagłówki `wybrane N z M` liczą wszystkie. Nic nie zapisuje się do kliknięcia `Zapisz` w przypiętym pasku na dole; `Przywróć` odrzuca zmiany. Każdy projekt ma własny wybór, a dla kilku zaznaczonych naraz otwiera się edycja zbiorcza. Nazwę i folder projektu zmienia `⋯ → Nazwa i folder…`. W terminalu: `agentbox project set <projekt…> …` — kilka nazw to ta sama edycja zbiorcza (opcje w [instrukcji CLI](CLI.md#projekty)).
 
 Stan MCP opisuje wspólny plik konfiguracyjny — zmiana tego pliku nie oznacza, że zmienił się każdy serwer z osobna. Widok nie sprawdza działania serwerów ani zawartości sesji klienta AI. Globalny wybór skilli ma własny wiersz `Ten Mac` na górze tabeli. Odpowiednik tekstowy to `agentbox project explain <nazwa>`.
 
 ### Stan projektów
 
-Agentbox obserwuje folder biblioteki, więc zmiana zrobiona poza aplikacją — skill poprawiony w edytorze, `agentbox` uruchomiony w terminalu, przywrócony backup — odświeża okno sama z siebie, bez klikania. W bibliotece każdy skill pokazuje, gdzie trafia: `Używany przez: N projektów, folder nadrzędny: …` — licząc także projekty, które biorą go przez tag albo przez folder nadrzędny, i pomijając te, które go wykluczają. To samo pytanie zadaje potwierdzenie usunięcia skilla, serwera MCP, dokumentu i definicji pluginu, żeby skala usunięcia była widoczna, zanim je potwierdzisz. W terminalu odpowiada `agentbox usage <skill>`.
+Agentbox obserwuje folder biblioteki, więc zmiana zrobiona poza aplikacją — skill poprawiony w edytorze, `agentbox` uruchomiony w terminalu, przywrócony backup — odświeża okno sama z siebie, bez klikania. W bibliotece każdy skill pokazuje, gdzie trafia: `Używany przez: N projektów` — tylko projekty, które mają go w swoim wyborze. To samo pytanie zadaje potwierdzenie usunięcia skilla, serwera MCP, dokumentu i definicji pluginu, żeby skala usunięcia była widoczna, zanim je potwierdzisz. W terminalu odpowiada `agentbox usage <skill>`.
 
 `Projekty → Sprawdź stan` sprawdza wszystkie projekty naraz i pokazuje odznakę przy każdym z nich:
 
@@ -177,7 +176,7 @@ Definicję w bibliotece można poprawić (`Edytuj`) — poprawka obowiązuje wsz
 
 `Usuń` przy pluginie aktywnym w projekcie odinstalowuje go przez Claude Code i jednocześnie odznacza w wyborze tego projektu, więc kolejna synchronizacja go nie przywróci.
 
-Projekt korzystający z ustawień folderu nadrzędnego dziedziczy także wybór pluginów; zmiana w jego zakładce `Wybór` zmienia wybór folderu, o czym inspektor mówi nad formularzem. Sekcja `Pluginy Claude` jest też w ustawieniach folderu i w formularzu nowego projektu.
+Projekty w jednym folderze mają własne wybory pluginów; ten sam wybór dla kilku ustawisz edycją zbiorczą. Sekcja `Pluginy Claude` jest też w formularzu nowego projektu.
 
 Jeśli instalacja pluginu nie powiedzie się w trakcie synchronizacji, Agentbox przywraca `.claude/settings.json` i `.claude/settings.local.json` do stanu sprzed niej, więc projekt nie zostaje z połową wybranych pluginów.
 
@@ -222,31 +221,19 @@ Serwer logujący się przez OAuth zapisuje się w Agentbox tylko jako URL. Logow
 
 ### Wybór MCP w projekcie
 
-Serwery MCP wybiera się tak samo jak skille: pojedynczo albo dynamicznie według tagów. Oba sposoby można łączyć, a projekt może korzystać równocześnie z dowolnej liczby serwerów, również takich, które wcześniej były traktowane jako wzajemnie wykluczające się warianty.
+Serwery MCP wybiera się tak samo jak skille: pojedynczo, z listy. Projekt może korzystać równocześnie z dowolnej liczby serwerów. Tagi na serwerach służą do filtrowania listy i do jednorazowego `Zaznacz wszystkie z tagiem` — nie są zapisywane w wyborze projektu, więc nowy serwer z tym tagiem nie trafi do projektu sam.
 
 Tagi dodaje się w szczegółach serwera MCP. Menu `Używane tagi` pokazuje istniejące wartości, co pomaga zachować jednolite nazwy. To samo menu jest dostępne podczas tagowania pojedynczych i wielu skilli. Wielkość liter nie ma znaczenia — tagi są zapisywane małymi literami, a `SEO` i `seo` to ten sam tag. Biblioteka ze starymi przypisaniami presetów (usuniętych jako funkcja w 0.3.1) migruje je automatycznie do bezpośredniego wyboru serwerów przy pierwszym otwarciu — bez utraty przypisań i bez żadnej akcji ze strony użytkownika.
 
-### Serwery klientów
-
-Codex CLI, jego wtyczka IDE i aplikacja ChatGPT Desktop dzielą jeden plik `~/.codex/config.toml` — serwer dodany w którymkolwiek z nich ładuje się automatycznie w każdym projekcie Codexa. Claude Code ma analogiczny mechanizm: serwer dodany w zasięgu `user` (`~/.claude.json`) też trafia wszędzie. `Serwery klientów…` (w inspektorze wiersza `Ten Mac` albo w jego menu `⋯`) pokazuje te serwery od strony narzędzia — po jednym wierszu na serwer, rozwijalnym do listy folderów i projektów, które go widzą. To widok diagnostyczny („gdzie ten serwer jest aktywny”), a nie biblioteka ani miejsce, dlatego otwiera się jako arkusz, a nie jako osobna pozycja w pasku bocznym.
-
-Agentbox nie zarządza tymi plikami i niczego w nich nie nadpisuje — tylko je czyta. Odznaczenie folderu albo projektu przy serwerze zapisuje w bibliotece lokalny override: dla Codexa to samo `enabled = false` w `.codex/config.toml`, bez powtarzania `command`/`args`; dla Claude Code — nazwa w `disabledMcpServers` w `.claude/settings.local.json`, obok pozostałych ustawień w tym pliku. Sam przełącznik zapisuje tylko wybór; na dysk zmiana trafia po `Synchronizuj wszystkie` w `Projekty`, z tym samym podglądem i transakcją co reszta synchronizacji.
-
-Po rozwinięciu serwera folder ze wspólnymi ustawieniami (ikona ⚙️ na liście `Projekty`) pokazuje **każdy** należący do niego projekt osobno, z własnym checkboxem — nie jeden zbiorczy wiersz. Projekt, który dziś dziedziczy ustawienia folderu, ma plakietkę `dziedziczy z folderu`, a jego checkbox pokazuje aktualny, wspólny stan. Odznaczenie takiego projektu pyta o potwierdzenie: to nie jest osobny przełącznik tylko dla tego serwera, tylko ten sam mechanizm co przełącznik `Własne` w inspektorze projektu — projekt zaczyna od dokładnie tego, co ma dziś (skille, serwery MCP, dokument, i to co folder akurat wyłączał globalnie), ale przestaje automatycznie dostawać przyszłe zmiany folderu. Projekty, które tylko leżą w jednym katalogu bez wspólnych ustawień, są pogrupowane pod nazwą tego katalogu wyłącznie wizualnie — każdy zawsze miał własny, niezależny przełącznik.
-
-Po rozwinięciu serwera pierwsza pozycja to `Wyłączaj w nowych projektach i folderach`. Wyłączanie globalnego serwera jest z natury per projekt, więc bez tej opcji projekt dodany za miesiąc znów widziałby go jako aktywny i trzeba by pamiętać o ponownym kliknięciu `Wyłącz wszędzie`. Zaznaczenie nie zmienia niczego w projektach, które już istnieją — decyduje wyłącznie o tym, z czym startuje następny.
-
-Przy nazwie każdego serwera są też dwa linki — `Wyłącz wszędzie` i `Włącz wszędzie` — które stosują ten sam wybór do wszystkich folderów i samodzielnych projektów naraz, bez klikania każdego checkboxa osobno. Działają na poziomie folderów (nie forsują `Własnych ustawień` na każdym projekcie z osobna) — dokładnie odwrotność pojedynczego odznaczenia opisanego wyżej.
-
 ### Wybór dokumentu w projekcie
 
-Dokument wybiera się jednym z dwóch sposobów: wprost z listy albo dynamicznie przez tag — nigdy oboma naraz w sposób, który dawałby więcej niż jedno dopasowanie. `AGENTS.md` ma tylko jedną treść, więc jeśli tagi wciągnęłyby dwa różne dokumenty do tego samego projektu, synchronizacja zatrzymuje się z komunikatem `Konflikt dokumentu` zamiast wybierać dowolny z nich — formularz wyboru ostrzega o tym już przy zaznaczaniu tagów.
+Dokument wybiera się wprost z listy — jeden na projekt, bo `AGENTS.md` ma tylko jedną treść. Przypisanie dwóch dokumentów naraz jest odrzucane komunikatem `Konflikt dokumentu`, zamiast wybierać dowolny z nich.
 
 Zsynchronizowany dokument ląduje jako `AGENTS.md` (pełna treść) i `CLAUDE.md` (jednolinijkowy, wygenerowany import `@AGENTS.md`) w katalogu głównym projektu, niezależnie od tego, jakie narzędzia (Claude/Codex/OpenCode) ma projekt zaznaczone. `CLAUDE.md` nie edytuje się osobno — Claude Code przez import wczytuje treść `AGENTS.md`, więc jeden tekst wystarcza obu. Claude Code od v2.1.277 potrafi czytać `AGENTS.md` sam, ale tylko wtedy, gdy w projekcie ani wyżej nie ma żadnego `CLAUDE.md` ani `CLAUDE.local.md`; import działa zawsze i nie powoduje podwójnego wczytania. Własny `CLAUDE.md` projektu nie blokuje synchronizacji: Agentbox dopisuje na jego końcu oznaczony blok z importem `@AGENTS.md` (znacznik jest komentarzem HTML, który Claude Code pomija przy wczytywaniu), a resztę pliku zostawia bajt w bajt. Plik, który już importuje `AGENTS.md`, zostaje bez zmian. Wyjątkiem jest `CLAUDE.md` powtarzający tylko treść przypisanego dokumentu (z dopisanym blokiem albo bez niego, bez względu na puste linie) — tak zostaje po przeniesieniu własnego `CLAUDE.md` do biblioteki. Agentbox zastępuje go wtedy samym `@AGENTS.md`, żeby Claude Code nie wczytywał tej samej treści dwa razy; tekst zostaje w dokumencie w bibliotece, a odpięcie dokumentu usuwa taki plik razem z `AGENTS.md`. Odpięcie dokumentu albo sprzątanie projektu usuwa tylko ten blok — a wygenerowany w całości `CLAUDE.md` znika razem z `AGENTS.md`. Jeśli `AGENTS.md` został zmieniony w projekcie od ostatniej synchronizacji (np. agent coś do niego dopisał), Agentbox go nie nadpisze ani nie usunie: projekt pokazuje się jako zablokowany, dopóki nie przeniesiesz zmiany do dokumentu w bibliotece albo nie usuniesz pliku.
 
 ### Wykluczenia w projekcie
 
-Projekt może wciągać skille tagiem i jednocześnie pomijać wybrane pozycje. Zaznaczenie tagu skilli od razu zaznacza na liście `Skille` wszystkie skille z tym tagiem, a przy nazwie każdego widać tag, przez który wchodzi (np. `#web`). Odznaczenie takiego skilla pomija go w tym jednym miejscu — to jest wykluczenie, osobnej sekcji `Wykluczenia` już nie ma. Ponowne zaznaczenie cofa wykluczenie. Skill bez pasującego tagu zaznacza się i odznacza zwyczajnie. Serwery MCP wciągnięte tagiem są zaznaczone i zablokowane — serwerów nie da się wykluczać, więc pomija się je, odznaczając tag.
+Wybór projektu to zwykła lista zaznaczonych elementów — nie ma ukrytej drugiej listy z tagów ani wykluczeń. `Zaznacz wszystkie z tagiem` w formularzu zaznacza pasujące skille albo serwery raz, bez zapamiętywania tagu: później dodany element z tym tagiem nie trafi do projektu sam. Aby dodać ten sam nowy skill kilku projektom, zaznacz je i użyj edycji zbiorczej.
 
 ### Usuwanie projektu i sprzątanie plików
 
@@ -278,39 +265,33 @@ Dokument wybrany w sekcji `Dokument` trafia w całości do pliku instrukcji uży
 
 Plik w projekcie (`AGENTS.md`, `CLAUDE.md`) nadal działa obok niego — klienci wczytują oba, a przy sprzecznych zasadach zwykle wygrywa ten bliższy projektu. Obowiązują te same reguły co w projekcie: pasować może tylko jeden dokument, własny plik o innej treści zatrzymuje synchronizację z komunikatem `Konflikt dokumentu` (pusty plik jest przejmowany), a odznaczenie dokumentu albo narzędzia usuwa wyłącznie plik zapisany przez Agentbox. Obok każdego pliku powstaje manifest `.skillbox/docs-manifest.json` (np. `~/.codex/.skillbox/`). Skille i dokumenty są zapisywane razem: błąd przy którymkolwiek pliku cofa wszystkie wcześniejsze zmiany tej synchronizacji.
 
-Zaznacz wiersz `Ten Mac`, a w inspektorze narzędzia, skille lub tagi oraz dokument. Kolumna `Stan` pokazuje, czy katalogi użytkownika odpowiadają wyborowi. `Podgląd` w inspektorze na bieżąco pokazuje planowane dodania, aktualizacje i usunięcia, `Zapisz` zapamiętuje wybór w `selections.json` pod kluczem `global`, a `Synchronizuj` (albo `Zapisz i synchronizuj`) zapisuje zmiany na dysku. Odznaczenie skilla usuwa go z katalogu użytkownika przy kolejnej synchronizacji — również tutaj usuwane są wyłącznie katalogi z manifestu Agentbox.
+Zaznacz wiersz `Ten Mac`, a w inspektorze skille i dokument. Kolumna `Stan` pokazuje, czy katalogi użytkownika odpowiadają wyborowi. `Podgląd` w inspektorze na bieżąco pokazuje planowane dodania, aktualizacje i usunięcia, `Zapisz` zapamiętuje wybór w `selections.json` pod kluczem `global`, a `Synchronizuj` (albo `Zapisz i synchronizuj`) zapisuje zmiany na dysku. Odznaczenie skilla usuwa go z katalogu użytkownika przy kolejnej synchronizacji — również tutaj usuwane są wyłącznie katalogi z manifestu Agentbox.
 
 Skill poprawiony wprost w katalogu użytkownika, np. w `~/.claude/skills/<skill>`, synchronizacja zastąpiłaby wersją z biblioteki. Dlatego `Podgląd` wymienia go jako zmianę w kopii, a przycisk `Przejmij zmiany do biblioteki…` (po potwierdzeniu) kopiuje tę wersję do biblioteki — tak jak `Przejmij z projektu…` w projekcie. W CLI: `agentbox global adopt-changes` wypisuje takie skille, a z `--yes` je przejmuje; `agentbox sync global --dry-run` dopisuje ostrzeżenie `!` przy każdym z nich. Skilla z Git nie da się przejąć — zmianę trzeba wprowadzić w repozytorium źródłowym. Klient, którego kopie już odpowiadają bibliotece, nie jest przepisywany przy synchronizacji.
 
 ### Używane narzędzia
 
-`Ustawienia → Ogólne → Używane narzędzia` wybiera klientów, z których korzystasz na tym Macu; co najmniej jeden musi zostać włączony. Edytory projektów, folderów i skilli globalnych pokazują tylko włączonych klientów. Synchronizacja pomija wyłączonych całkowicie — niczego dla nich nie zapisuje i niczego nie usuwa, także w katalogach użytkownika. Wybór w projektach się nie zmienia: wyłączony klient zostaje zapisany w projekcie i wraca do synchronizacji po ponownym włączeniu.
+`Ustawienia → Ogólne → Używane narzędzia` wybiera klientów, z których korzystasz na tym Macu; co najmniej jeden musi zostać włączony. To jedno ustawienie decyduje o wszystkich projektach i o Tym Macu — nie ma osobnego wyboru narzędzi w projekcie ani w folderze. Synchronizacja pomija wyłączonych całkowicie: niczego dla nich nie zapisuje i niczego nie usuwa, także w katalogach użytkownika. Po ponownym włączeniu klient wraca do synchronizacji z tym samym wyborem.
 
-To co innego niż odznaczenie klienta w ustawieniach projektu: odznaczenie usuwa przy kolejnej synchronizacji pliki, które Agentbox zapisał dla tego klienta. `Usuń i posprzątaj pliki` usuwa pliki wszystkich klientów, także wyłączonych.
+`Usuń i posprzątaj pliki` w projekcie usuwa pliki wszystkich klientów, także wyłączonych.
 
 ### Mistral Vibe
 
-Skille trafiają do `.vibe/skills/`, a serwery MCP do bloku `[[mcp_servers]]` na końcu `.vibe/config.toml`; pozostałe ustawienia w tym pliku zostają bez zmian. Vibe czyta folder `.vibe/` projektu tylko wtedy, gdy folder jest zaufany. Zaufane foldery Vibe trzyma w `~/.vibe/trusted_folders.toml`, a `vibe --trust` ufa folderowi na jedno uruchomienie. Serwery z projektu łączą się z serwerami z `~/.vibe/config.toml` po nazwie: serwer o tej samej nazwie zastępuje globalny, a pozostałe globalne działają dalej. Istniejące projekty nie dostają Vibe same: zaznacz go w ustawieniach projektu albo folderu, albo dodaj wszędzie naraz poleceniem `agentbox project add-tool vibe`. Własny serwer o nazwie przypisanego serwera zatrzymuje synchronizację, tak jak w innych klientach. Serwer logujący się przez OAuth dodaj w samym Vibe (`vibe mcp add <url>`), a nie przypisuj go w Agentbox do projektu z Vibe: wpis z projektu nie ma danych logowania, a zastąpiłby globalny wpis o tej samej nazwie. Vibe nie ma też odpowiednika wyłączania serwerów globalnych w jednym projekcie, więc ta opcja dotyczy tylko Codex i Claude Code.
-
-### Domyślne dla nowych projektów
-
-`Ustawienia → Domyślne dla nowych projektów → Edytuj…` to lokalny szablon dla nowych projektów. Wybierz w nim klientów, skille, serwery MCP i dokumenty. `Dodaj projekt` oraz `Dodaj wiele` mają przełącznik `Zacznij od: Domyślne ustawienia / Pusty wybór`; zestaw można zmienić przed zapisem. Edycja domyślnych nie zmienia istniejących projektów ani folderów nadrzędnych.
+Skille trafiają do `.vibe/skills/`, a serwery MCP do bloku `[[mcp_servers]]` na końcu `.vibe/config.toml`; pozostałe ustawienia w tym pliku zostają bez zmian. Vibe czyta folder `.vibe/` projektu tylko wtedy, gdy folder jest zaufany. Zaufane foldery Vibe trzyma w `~/.vibe/trusted_folders.toml`, a `vibe --trust` ufa folderowi na jedno uruchomienie. Serwery z projektu łączą się z serwerami z `~/.vibe/config.toml` po nazwie: serwer o tej samej nazwie zastępuje globalny, a pozostałe globalne działają dalej. Vibe jest włączany razem z pozostałymi klientami w `Ustawienia → Używane narzędzia`, więc po aktualizacji dostaje `.vibe/` także w projektach, które go wcześniej nie miały. Vibe wyraża mniej niż pozostałe klienty: nie przekazuje serwerom stdio zmiennych systemowych, czyta jeden nagłówek HTTP i nie obsługuje SSE. Taki serwer jest pomijany tylko w Vibe — reszta klientów dostaje go normalnie. Własny serwer o nazwie przypisanego serwera zatrzymuje synchronizację, tak jak w innych klientach. Serwer logujący się przez OAuth dodaj w samym Vibe (`vibe mcp add <url>`), a nie przypisuj go w Agentbox do projektu z Vibe: wpis z projektu nie ma danych logowania, a zastąpiłby globalny wpis o tej samej nazwie. Vibe nie ma też odpowiednika wyłączania serwerów globalnych w jednym projekcie, więc ta opcja dotyczy tylko Codex i Claude Code.
 
 ### Dodawanie wielu projektów
 
-W sekcji `Projekty` wybierz `Dodaj wiele`, a następnie wskaż folder nadrzędny. Agentbox pokaże jego bezpośrednie, nieukryte podfoldery. Zaznacz projekty i ustaw wspólne narzędzia, pojedyncze skille i MCP, dynamiczne tagi obu typów, wykluczenia oraz opcję `.gitignore`. Podfolder zapisany już jako projekt jest oznaczony i nie można dodać go ponownie.
+W sekcji `Projekty` wybierz `Dodaj wiele`, a następnie wskaż folder nadrzędny. Agentbox pokaże jego bezpośrednie, nieukryte podfoldery. Zaznacz projekty i ustaw wybór, który dostanie każdy z nich: skille, serwery MCP, dokument i pluginy. Podfolder zapisany już jako projekt jest oznaczony i nie można dodać go ponownie.
 
-### Ustawienia folderu nadrzędnego
+Folder nadrzędny jest **grupą na liście projektów** i miejscem, w którym Agentbox wypatruje nowych podfolderów. Nie przechowuje własnego wyboru: każdy projekt dostaje kopię formularza i od tej chwili ma własne ustawienia. Zmianę w kilku projektach naraz robi się edycją zbiorczą.
 
-Domyślnie ustawienia z `Dodaj wiele` zapisują się **na folderze nadrzędnym**, a jego podfoldery je dziedziczą. Zmiana w folderze obejmuje od razu wszystkie projekty, które z niego korzystają — nie trzeba edytować każdego z osobna. Ustawienia folderu otwiera dwuklik na nagłówku grupy, `⋯ → Ustawienia folderu…` albo przycisk w inspektorze zaznaczonej grupy.
+### Edycja zbiorcza projektów
 
-Projekty dodane wcześniej — pojedynczo albo przed pojawieniem się folderów nadrzędnych — też mogą dostać wspólne ustawienia. W menu `⋯` nagłówka ich grupy (oraz w inspektorze grupy) jest `Wspólne ustawienia…`. Formularz startuje od sumy tego, czego projekty w folderze już używają — skilli, MCP i pluginów — więc utworzenie folderu niczego nikomu nie zabiera, a przy każdym projekcie widać, co dokładnie się zmieni (`bez zmian`, `+2 skilli`, `−1 MCP`, `inny dokument`, `+1 globalnych MCP`). Jeśli projekty używają różnych dokumentów, formularz niczego nie wybiera za ciebie: trzeba wskazać dokument i potwierdzić zmianę. Folder zachowuje wyłączenia globalnych serwerów wspólne dla wszystkich przechodzących projektów. Odznaczony projekt zostaje w folderze, ale zachowuje własne ustawienia.
+Zaznacz kilka projektów w liście (klik, ⌘, ⇧, ⌘A) i wybierz w pasku zaznaczenia `Zmień wybór…`. Jeden formularz zapisuje ten sam wybór do wszystkich zaznaczonych — jednym zapisem i jednym snapshotem biblioteki. To zastępuje dawne dziedziczenie z folderu: zmiana jest widoczna w formularzu, a nie ukryta w osobnym rekordzie folderu. Prawy przycisk myszy na zaznaczeniu daje tę samą akcję.
 
-Pojedynczy projekt może wyłamać się z tego schematu: w inspektorze przełącznik `Ustawienia` przełącza między `Z folderu „…”` a `Własne`. Projekt zaczyna wtedy od tego, co dostawał z folderu, więc odejście od wspólnych ustawień nic nie zmienia, dopóki czegoś nie poprawisz. Na liście projektów widać obie sytuacje: projekt, który dziedziczy z folderu, ma przy nazwie małą strzałkę z podpowiedzią; projekt, który się wyłamał, ma zamiast niej pomarańczową plakietkę `Własne ustawienia` — od razu widać, że zmiana w folderze nadrzędnym go nie obejmie.
+### Folder jako grupa
 
-Odznaczenie `Zapisz ustawienia na folderze nadrzędnym` przy dodawaniu wraca do dawnego zachowania: każdy projekt dostaje własną kopię ustawień, bez dziedziczenia.
-
-Usunięcie ustawień folderu (menu „…” w nagłówku grupy → `Usuń wspólne ustawienia folderu…`) nie rusza projektów. Każdy, który dziedziczył, dostaje kopię tego, co dotąd dostawał — łącznie z przypisaniami MCP — więc do repozytoriów trafia dokładnie to samo co przed usunięciem.
+Folder nadrzędny otwiera dwuklik na nagłówku grupy, `⋯ → Folder…` albo przycisk w inspektorze zaznaczonej grupy. Można w nim zmienić nazwę i wyłączyć pytanie o nowe podfoldery. `Przestań grupować…` usuwa tylko grupę i obserwowanie — projekty zostają z własnymi ustawieniami i nic nie zmienia się w ich plikach.
 
 ### Nowe podfoldery
 
@@ -321,7 +302,7 @@ Folder nadrzędny z włączoną opcją `Pytaj, gdy w tym folderze pojawi się no
 - po każdej zmianie danych w aplikacji,
 - na żądanie, przyciskiem `Sprawdź stan` w sekcji `Projekty`.
 
-Wykrywanie jest własnością folderu nadrzędnego, nie listy projektów: dopóki folder nie istnieje, nie ma czego skanować. Projekty pogrupowane po ścieżce dostają go przez `⋯ → Wspólne ustawienia…` w nagłówku grupy.
+Wykrywanie jest własnością folderu nadrzędnego, nie listy projektów: dopóki folder nie istnieje, nie ma czego skanować. Nowy podfolder dostaje pusty wybór — dodaj mu skille i serwery pojedynczo albo edycją zbiorczą.
 
 Podfoldery, które leżą w folderze w chwili jego tworzenia i nie stają się projektami, są uznawane za znane — odznaczenie podfolderu przy dodawaniu jest odpowiedzią, a nie odłożonym pytaniem. Wyłącza to opcja `Pytaj tylko o podfoldery, które pojawią się od teraz`, a `Przywróć pominięte` w ustawieniach folderu przywraca je wszystkie.
 
@@ -336,11 +317,11 @@ Usunięcie projektu należącego do obserwowanego folderu jest traktowane jak od
 
 Lista projektów grupuje projekty według folderu nadrzędnego, a pozostałe — według ich bezpośredniego folderu — i pokazuje pełną ścieżkę grupy. Nagłówek zwija pojedynczą grupę, a `Więcej → Rozwiń/Zwiń wszystko` wszystkie naraz; Agentbox pamięta zwinięte grupy po ponownym uruchomieniu. Nagłówek grupy pokazuje, ile jej projektów czeka na synchronizację i ile ma problem, a `⋯ → Synchronizuj grupę…` otwiera ten sam podgląd co synchronizacja wszystkich. Przycisk `Synchronizuj` pojawia się w wierszu tylko wtedy, gdy projekt ma zmiany do zapisania; aktualne wiersze mają sam status i menu `⋯`. Projekty bez folderu są w nim pomijane.
 
-W grupie najpierw stoją projekty wymagające uwagi (zablokowane, bez folderu, do synchronizacji), potem pozostałe alfabetycznie. Kolumna `Wyjątki` pokazuje tylko to, czym projekt różni się od reszty grupy: własne ustawienia w folderze nadrzędnym, innych klientów albo inne tagi skilli niż większość grupy. Przycisk `Synchronizuj` jest niebieski tylko przy projektach, które mają coś do zapisania.
+W grupie najpierw stoją projekty wymagające uwagi (zablokowane, bez folderu, do synchronizacji), potem pozostałe alfabetycznie. Przycisk `Synchronizuj` jest niebieski tylko przy projektach, które mają coś do zapisania.
 
 Pole wyszukiwania w pasku okna filtruje projekty po nazwie i ścieżce, a przełącznik `Wszystkie · Do synchronizacji · Problemy` z liczbami zostawia tylko projekty w danym stanie. Podczas szukania i filtrowania grupy są rozwinięte, a te bez pasujących projektów — ukryte.
 
-Projekty to tabela z kolumnami `Projekt`, `Stan`, `Wyjątki` i `Akcje` — szerokość kolumn można zmieniać. Zaznacza się je jak pliki w Finderze: kliknięciem, z ⌘ lub ⇧, ⌘A albo strzałkami; zaznaczenie grupy oznacza jej widoczne projekty. Dwuklik albo Return otwiera konfigurację projektu (przy grupie — ustawienia folderu), a klawisz Delete pyta o usunięcie zaznaczonych. Gdy zaznaczonych jest kilka projektów, pasek akcji zamienia się na pasek zaznaczenia: `Synchronizuj` (z podglądem, pomija projekty bez folderu), `Ustawienia folderu` (przełącza projekty z własnymi ustawieniami z powrotem na ustawienia ich folderu — ich własny wybór jest usuwany, a pliki zmieniają się przy synchronizacji) i `Usuń` (te same dwie opcje co przy pojedynczym projekcie, jednym zapisem). Prawy przycisk myszy na kilku zaznaczonych wierszach pokazuje te same akcje, a na jednym — menu tego projektu albo grupy, takie samo jak pod „…”. Przycisk `Synchronizuj wszystkie projekty` tworzy wspólny podgląd całej listy przed pierwszym zapisem. Następnie synchronizuje projekty kolejno; każdy z nich zachowuje własny backup, transakcyjny zapis skilli i MCP oraz rollback w razie błędu.
+Projekty to tabela z kolumnami `Projekt`, `Stan` i `Akcje` — szerokość kolumn można zmieniać. Zaznacza się je jak pliki w Finderze: kliknięciem, z ⌘ lub ⇧, ⌘A albo strzałkami; zaznaczenie grupy oznacza jej widoczne projekty. Dwuklik albo Return otwiera konfigurację projektu (przy grupie — ustawienia folderu), a klawisz Delete pyta o usunięcie zaznaczonych. Gdy zaznaczonych jest kilka projektów, pasek akcji zamienia się na pasek zaznaczenia: `Synchronizuj` (z podglądem, pomija projekty bez folderu), `Zmień wybór…` (ten sam wybór dla wszystkich, jednym zapisem) i `Usuń` (te same dwie opcje co przy pojedynczym projekcie, jednym zapisem). Prawy przycisk myszy na kilku zaznaczonych wierszach pokazuje te same akcje, a na jednym — menu tego projektu albo grupy, takie samo jak pod „…”. Przycisk `Synchronizuj wszystkie projekty` tworzy wspólny podgląd całej listy przed pierwszym zapisem. Następnie synchronizuje projekty kolejno; każdy z nich zachowuje własny backup, transakcyjny zapis skilli i MCP oraz rollback w razie błędu.
 
 Podgląd projektu pokazuje osobno dla każdego klienta — Claude, Codex, OpenCode i Vibe:
 

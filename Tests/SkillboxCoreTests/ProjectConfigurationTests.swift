@@ -2,7 +2,7 @@ import XCTest
 @testable import SkillboxCore
 
 final class ProjectConfigurationTests: AgentboxTestCase {
-    func testExplainsInheritedTagsExclusionsDefinitionsAndActualDrift() async throws {
+    func testExplainsDirectSelectionDefinitionsAndActualDrift() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let workspace = root.appending(path: "workspace"), folder = workspace.appending(path: "app")
@@ -13,20 +13,20 @@ final class ProjectConfigurationTests: AgentboxTestCase {
         let disabled = MCPServer(name: "disabled", transport: .stdio, command: "echo", enabled: false, tags: ["swift"])
         try await service.saveMCPServer(server); try await service.saveMCPServer(disabled)
         let doc = try await service.createDoc(id: "rules", content: "rules")
-        let selection = AttachmentSelection(tools: [.claude], skillIDs: ["direct"], skillTags: ["SWIFT"], excludedSkillIDs: ["excluded"], serverTags: ["swift"], docIDs: [doc.id])
+        let selection = AttachmentSelection(tools: [.claude], skillIDs: ["included", "direct"], serverIDs: [server.id, disabled.id], docIDs: [doc.id])
         let parent = try await service.addProjectRoot(ProjectRoot(name: "Workspace", path: workspace.path), folders: [folder.path], selection: selection)
         let projects = try await service.listProjects()
         let project = try XCTUnwrap(projects.first)
 
         let before = try await service.projectConfiguration(projectID: project.id)
-        XCTAssertEqual(before.inheritedRoot?.id, parent.id)
+        let roots = try await service.projectRoots()
+        XCTAssertEqual(roots.first?.id, parent.id)
         XCTAssertTrue(before.problems.isEmpty, "\(before.problems)")
         let included = try XCTUnwrap(before.items.first { $0.reference == .skill("included") })
         XCTAssertEqual(included.state, "Do dodania")
-        XCTAssertTrue(included.reason.contains("Workspace"))
-        XCTAssertTrue(included.reason.lowercased().contains("tag #swift"))
-        XCTAssertTrue(before.items.first { $0.reference == .skill("direct") }?.reason.contains("bezpośredni") == true)
-        XCTAssertEqual(before.items.first { $0.reference == .skill("excluded") }?.state, "Wykluczony")
+        XCTAssertTrue(included.reason.contains("app"))
+        XCTAssertTrue(included.reason.contains("bezpośredni"))
+        XCTAssertNil(before.items.first { $0.reference == .skill("excluded") }, "niezaznaczony skill nie pojawia się w wyjaśnieniu")
         XCTAssertEqual(before.items.first { $0.reference == .server(disabled.id) }?.state, "Wyłączony w bibliotece")
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appending(path: ".claude").path), "wyjaśnienie tylko odczytuje")
 
@@ -44,7 +44,7 @@ final class ProjectConfigurationTests: AgentboxTestCase {
         XCTAssertTrue(output.contains { $0.contains("Zmiana w projekcie") })
     }
 
-    func testBlockedProjectStillExplainsSelectionAndOwnSettingsDoNotClaimInheritance() async throws {
+    func testBlockedProjectStillExplainsSelection() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let folder = root.appending(path: "app")
@@ -56,7 +56,6 @@ final class ProjectConfigurationTests: AgentboxTestCase {
         try FileManager.default.createDirectory(at: unmanaged, withIntermediateDirectories: true)
         try "user's own".write(to: unmanaged.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
         let report = try await service.projectConfiguration(projectID: project.id)
-        XCTAssertNil(report.inheritedRoot)
         XCTAssertFalse(report.problems.isEmpty)
         XCTAssertTrue(report.items.first?.reason.contains("Own") == true)
         XCTAssertTrue(report.items.first?.state.contains("Zablokowany") == true)

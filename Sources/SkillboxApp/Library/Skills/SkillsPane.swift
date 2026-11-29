@@ -9,8 +9,6 @@ struct SkillsPane: View {
     let search: String
     let selectedTag: String
     @State private var showNewSkill = false
-    @State private var sort: SkillSort = .name
-    @State private var grouping: SkillGrouping = .repository
     /// The list's own selection: click, ⌘ and ⇧ work as everywhere on the Mac. One skill opens in the
     /// detail; several turn the detail and the bar into bulk actions. `model.selection` keeps the one
     /// skill whose text is loaded.
@@ -27,22 +25,16 @@ struct SkillsPane: View {
     @State private var confirmBatchDelete = false
     var tags: [String] { Array(Set(model.skills.flatMap(\.tags))).sorted() }
     var filtered: [Skill] {
-        var result = model.skills.filter { libraryMatches(name: $0.name, id: $0.id, tags: $0.tags, content: model.skillTexts[$0.id]?.text, search: search, selectedTag: selectedTag) }
-        switch sort { case .name: result.sort { $0.name < $1.name }; case .newest: result.sort { $0.updatedAt > $1.updatedAt }; case .source: result.sort { $0.source.kind.rawValue < $1.source.kind.rawValue } }
-        return result
+        model.skills
+            .filter { libraryMatches(name: $0.name, id: $0.id, tags: $0.tags, content: model.skillTexts[$0.id]?.text, search: search, selectedTag: selectedTag) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
+    /// Skills are grouped by the repository they came from — `właściciel/repo` — because that is the
+    /// only grouping that says where an update comes from. Local skills sit in one group.
     var groups: [SkillGroup] {
-        switch grouping {
-        case .none: return [SkillGroup(name: "Wszystkie skille", skills: filtered)]
-        case .source:
-            return Dictionary(grouping: filtered) { $0.source.kind == .git ? "Git" : "Lokalne" }.map { SkillGroup(name: $0.key, skills: $0.value) }.sorted { $0.name < $1.name }
-        case .repository:
-            return Dictionary(grouping: filtered) { $0.source.repositoryName ?? "Lokalne" }.map { SkillGroup(name: $0.key, skills: $0.value) }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        case .tag:
-            var values: [String: [Skill]] = [:]
-            for skill in filtered { if skill.tags.isEmpty { values["Bez tagów", default: []].append(skill) } else { for tag in skill.tags { values["#\(tag)", default: []].append(skill) } } }
-            return values.map { SkillGroup(name: $0.key, skills: $0.value) }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        }
+        Dictionary(grouping: filtered) { $0.source.repositoryName ?? "Lokalne" }
+            .map { SkillGroup(name: $0.key, skills: $0.value) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     var body: some View {
@@ -168,7 +160,6 @@ struct SkillsPane: View {
                 Button("Odznacz") { selected = model.selection.map { [$0] } ?? [] }.buttonStyle(.bordered)
             }
             Spacer()
-            filterMenu
             Button { Task { await model.checkUpdates() } } label: {
                 Label("Sprawdź aktualizacje", systemImage: "arrow.triangle.2.circlepath")
             }
@@ -185,16 +176,6 @@ struct SkillsPane: View {
             }
             Text("\(filtered.count) z \(model.skills.count)").rowMetadata()
         }
-    }
-
-    private var filterMenu: some View {
-        Menu {
-            Picker("Grupowanie", selection: $grouping) { ForEach(SkillGrouping.allCases) { Text($0.rawValue).tag($0) } }
-            Picker("Sortowanie", selection: $sort) { ForEach(SkillSort.allCases) { Text($0.rawValue).tag($0) } }
-            Divider()
-            Button("Rozwiń wszystko") { collapsed = [] }
-            Button("Zwiń wszystko") { collapsed = Set(groups.map(\.name)) }
-        } label: { Label("Grupuj i sortuj", systemImage: "line.3.horizontal.decrease.circle") }
     }
 
     private var skillList: some View {
@@ -224,11 +205,11 @@ struct SkillsPane: View {
                 Image(systemName: "chevron.right").rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 12)
             }
             .buttonStyle(.plain).foregroundStyle(.secondary)
-            .disabled(!search.isEmpty || grouping == .none)
+            .disabled(!search.isEmpty)
             .accessibilityLabel(expanded ? "Zwiń grupę \(group.name)" : "Rozwiń grupę \(group.name)")
             Toggle("Zaznacz grupę \(group.name)", isOn: groupCheckBinding(group.skills)).labelsHidden().toggleStyle(.checkbox)
                 .help("Zaznacz całą grupę")
-            Image(systemName: grouping == .repository ? "shippingbox" : grouping == .tag ? "tag" : grouping == .source ? "tray.full" : "square.grid.2x2").foregroundStyle(.tint)
+            Image(systemName: "shippingbox").foregroundStyle(.tint)
             groupTitle(group.name)
             Text("\(group.skills.count)").rowMetadata()
             Spacer()
@@ -241,7 +222,7 @@ struct SkillsPane: View {
     /// `owner/repo` with the owner dimmed, so `anthropics/skills` reads as a repository called
     /// `skills` and the owner tells it apart from others of that name.
     @ViewBuilder private func groupTitle(_ name: String) -> some View {
-        if grouping == .repository, let slash = name.firstIndex(of: "/") {
+        if let slash = name.firstIndex(of: "/") {
             (Text(name[...slash]).foregroundStyle(.secondary) + Text(name[name.index(after: slash)...])).sectionLabel()
         } else {
             Text(name).sectionLabel()
@@ -249,7 +230,7 @@ struct SkillsPane: View {
     }
 
     private func groupCheckBinding(_ skills: [Skill]) -> Binding<Bool> { let ids = Set(skills.map(\.id)); return Binding(get: { !ids.isEmpty && ids.isSubset(of: checked) }, set: { if $0 { selected = checked.union(ids) } else { selected = checked.subtracting(ids) } }) }
-    private func isExpanded(_ name: String) -> Bool { !search.isEmpty || !collapsed.contains(name) || grouping == .none }
+    private func isExpanded(_ name: String) -> Bool { !search.isEmpty || !collapsed.contains(name) }
     private func toggle(_ name: String) { if collapsed.contains(name) { collapsed.remove(name) } else { collapsed.insert(name) } }
     private func chooseSkill() { let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; if panel.runModal() == .OK, let url = panel.url { Task { await model.addLocal(url) } } }
 }

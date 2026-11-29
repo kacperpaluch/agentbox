@@ -20,59 +20,32 @@ final class CommandLineParityTests: AgentboxTestCase {
         try await AgentboxCommand.run(args, service: service)
     }
 
-    /// „Ustawienia: Z folderu → Własne” and back, which only the window could do.
-    func testProjectSwitchesBetweenFolderAndOwnSettings() async throws {
+    /// The bulk edit: several project names take the same choice in one command.
+    func testProjectSetAppliesTheSameChoiceToSeveralProjects() async throws {
         let (service, root) = try library()
         try await addSkill("notes", root: root, service: service)
         let folder = root.appending(path: "praca")
-        try FileManager.default.createDirectory(at: folder.appending(path: "sklep"), withIntermediateDirectories: true)
-        _ = try await run(["project", "root-add", "praca", folder.path, "--tools", "claude", "--skills", "notes", "--folders", "sklep"], service)
-        let folderIDLoaded = try await service.projectRoots().first
-        let folderID = try XCTUnwrap(folderIDLoaded).id
-        try await service.setDisabledGlobalServers(selectionID: folderID, tool: .claude, names: ["apple-mail"])
-
-        // While it follows the folder, its attachments are refused with both ways out.
-        do {
-            _ = try await run(["project", "set", "sklep", "--skills", ""], service)
-            XCTFail("projekt dziedziczący nie może mieć własnego wyboru")
-        } catch {
-            XCTAssertTrue(error.localizedDescription.contains("project own sklep"), error.localizedDescription)
-            XCTAssertTrue(error.localizedDescription.contains("root-set praca"), error.localizedDescription)
+        for name in ["sklep", "blog"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
+        _ = try await run(["project", "root-add", "praca", folder.path, "--tools", "claude", "--skills", "notes", "--folders", "sklep,blog"], service)
+        let stored = try await service.storedProjects()
+        for name in ["sklep", "blog"] {
+            let project = try XCTUnwrap(stored.first { $0.name == name })
+            let selection = try await service.selection(for: .project(project.id))
+            XCTAssertEqual(selection.skillIDs, ["notes"], "startowy wybór kopiuje się do każdego projektu")
+            XCTAssertEqual(Set(selection.tools), Set(Tool.allCases))
         }
 
-        _ = try await run(["project", "own", "sklep"], service)
-        let projectLoaded = try await service.storedProjects().first
-        let project = try XCTUnwrap(projectLoaded)
-        XCTAssertEqual(project.overridesRoot, true)
-        // It starts from exactly what it inherited, global-server opt-outs included.
-        let own = try await service.storedSelection(for: .project(project.id))
-        XCTAssertEqual(own.skillIDs, ["notes"])
-        XCTAssertEqual(own.tools, [.claude])
-        let optOuts = try await service.disabledGlobalServers(selectionID: project.id)
-        XCTAssertEqual(optOuts, [.claude: ["apple-mail"]])
-
-        // Now its own choice can change, and the folder's stays.
-        _ = try await run(["project", "set", "sklep", "--skills", ""], service)
-        let changed = try await service.storedSelection(for: .project(project.id))
-        XCTAssertEqual(changed.skillIDs, [])
-        let folderSelection = try await service.storedSelection(for: .root(folderID))
-        XCTAssertEqual(folderSelection.skillIDs, ["notes"])
-
-        // Going back drops the own choice, so it asks first.
-        _ = try await run(["project", "follow", "sklep"], service)
-        let stillOwn = try await service.storedProjects().first?.overridesRoot
-        XCTAssertEqual(stillOwn, true, "bez --yes nic się nie zmienia")
-        _ = try await run(["project", "follow", "sklep", "--yes"], service)
-        let followingLoaded = try await service.storedProjects().first
-        let following = try XCTUnwrap(followingLoaded)
-        XCTAssertNil(following.overridesRoot)
-        let resolvedLoaded = try await service.listProjects().first
-        let resolved = try XCTUnwrap(resolvedLoaded)
-        XCTAssertEqual(resolved.skillIDs, ["notes"])
+        _ = try await run(["project", "set", "sklep", "blog", "--skills", ""], service)
+        for name in ["sklep", "blog"] {
+            let project = try XCTUnwrap(stored.first { $0.name == name })
+            let selection = try await service.selection(for: .project(project.id))
+            XCTAssertTrue(selection.skillIDs.isEmpty)
+        }
+        // A name and a folder belong to one project.
+        await XCTAssertThrowsErrorAsync(try await self.run(["project", "set", "sklep", "blog", "--name", "inny"], service))
     }
 
-    /// `project set` changes only what it names — `--tools` used to be impossible, and `--tags`
-    /// alone cleared the picked skills.
+    /// `project set` changes only what it names, and an unknown value stops the whole command.
     func testProjectSetChangesOnlyWhatItNames() async throws {
         let (service, root) = try library()
         try await addSkill("alpha", root: root, service: service)
@@ -81,71 +54,47 @@ final class CommandLineParityTests: AgentboxTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         _ = try await run(["project", "add", "app", folder.path, "--tools", "claude"], service)
         _ = try await run(["project", "set", "app", "--skills", "alpha"], service)
-        _ = try await run(["project", "set", "app", "--tags", "web", "--tools", "claude,codex", "--gitignore", "on"], service)
+        _ = try await run(["project", "set", "app", "--tools", "claude,codex", "--gitignore", "on"], service)
 
         let projectLoaded = try await service.storedProjects().first
 
         var project = try XCTUnwrap(projectLoaded)
-        var selection = try await service.storedSelection(for: .project(project.id))
+        var selection = try await service.selection(for: .project(project.id))
         XCTAssertEqual(selection.skillIDs, ["alpha"])
-        XCTAssertEqual(selection.skillTags, ["web"])
-        XCTAssertEqual(selection.tools, [.claude, .codex])
+        XCTAssertEqual(Set(selection.tools), Set(Tool.allCases))
         XCTAssertEqual(project.manageGitignore, true)
 
         // A typo stops the whole command.
-        await XCTAssertThrowsErrorAsync(try await self.run(["project", "set", "app", "--exclude", "nieznany", "--name", "inna"], service))
+        await XCTAssertThrowsErrorAsync(try await self.run(["project", "set", "app", "--skills", "nieznany", "--name", "inna"], service))
         await XCTAssertThrowsErrorAsync(try await self.run(["project", "set", "app", "--gitignore", "tak"], service))
         let projectReloaded = try await service.storedProjects().first
         project = try XCTUnwrap(projectReloaded)
         XCTAssertEqual(project.name, "app")
 
-        _ = try await run(["project", "set", "app", "--name", "sklep", "--exclude", "beta"], service)
+        _ = try await run(["project", "set", "app", "--name", "sklep", "--skills", "alpha,beta"], service)
         let renamed = try await service.storedProjects().first
         project = try XCTUnwrap(renamed)
-        selection = try await service.storedSelection(for: .project(project.id))
+        selection = try await service.selection(for: .project(project.id))
         XCTAssertEqual(project.name, "sklep")
-        XCTAssertEqual(selection.excludedSkillIDs, ["beta"])
+        XCTAssertEqual(selection.skillIDs, ["alpha", "beta"])
     }
 
-    func testFolderSettingsAndProjectDefaults() async throws {
+    func testFolderIdentityChangesWithoutTouchingProjects() async throws {
         let (service, root) = try library()
         try await addSkill("notes", root: root, service: service)
-        _ = try await run(["mcp", "server", "add", "context7", "--command", "npx"], service)
         let folder = root.appending(path: "praca")
         try FileManager.default.createDirectory(at: folder.appending(path: "sklep"), withIntermediateDirectories: true)
-        _ = try await run(["project", "root-add", "praca", folder.path, "--tools", "claude", "--folders", "sklep"], service)
+        _ = try await run(["project", "root-add", "praca", folder.path, "--skills", "notes", "--folders", "sklep"], service)
+        let listed = try await service.listProjects()
+        let project = try XCTUnwrap(listed.first)
 
-        _ = try await run(["project", "root-set", "praca", "--skills", "notes", "--servers", "context7", "--watch", "off", "--name", "firma"], service)
-        await XCTAssertThrowsErrorAsync(try await self.run(["project", "root-set", "firma", "--servers", "brak"], service))
+        _ = try await run(["project", "root-set", "praca", "--watch", "off", "--name", "firma"], service)
         let folderRootLoaded = try await service.projectRoots().first
         let folderRoot = try XCTUnwrap(folderRootLoaded)
         XCTAssertEqual(folderRoot.name, "firma")
         XCTAssertFalse(folderRoot.watchesNewFolders)
-        let selection = try await service.storedSelection(for: .root(folderRoot.id))
-        XCTAssertEqual(selection.skillIDs, ["notes"])
-        XCTAssertEqual(selection.serverIDs.count, 1)
-        // The project following it sees the change.
-        let projectLoaded = try await service.listProjects().first
-        let project = try XCTUnwrap(projectLoaded)
-        XCTAssertEqual(project.skillIDs, ["notes"])
-
-        _ = try await run(["project", "root-remove", "firma"], service)
-        let roots = try await service.projectRoots()
-        XCTAssertTrue(roots.isEmpty)
-        let keptLoaded = try await service.listProjects().first
-        let kept = try XCTUnwrap(keptLoaded)
-        XCTAssertEqual(kept.skillIDs, ["notes"], "projekt zachowuje to, co dziedziczył")
-
-        _ = try await run(["project", "defaults", "--tools", "codex", "--skills", "notes"], service)
-        let shown = try await run(["project", "defaults"], service)
-        XCTAssertTrue(shown.contains("skille\tnotes"), shown.description)
-        let other = root.appending(path: "inny")
-        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
-        _ = try await run(["project", "add", "inny", other.path, "--defaults"], service)
-        let addedLoaded = try await service.storedProjects().first { $0.name == "inny" }
-        let added = try XCTUnwrap(addedLoaded)
-        XCTAssertEqual(added.tools, [.codex])
-        XCTAssertEqual(added.skillIDs, ["notes"])
+        let after = try await service.selection(for: .project(project.id))
+        XCTAssertEqual(after.skillIDs, ["notes"], "zmiana nazwy folderu nie rusza wyboru projektu")
     }
 
     func testEditingSkillsDocsAndServers() async throws {
@@ -238,7 +187,7 @@ final class CommandLineParityTests: AgentboxTestCase {
             catch let usage as AgentboxCommand.UsageError { XCTAssertTrue(usage.localizedDescription.hasPrefix("Użycie: agentbox \(group.name)"), usage.localizedDescription) }
         }
         let script = try await run(["completion", "zsh"], service).joined()
-        for word in ["project", "own", "follow", "root-set", "server", "--defaults", "--exclude", "compdef _agentbox agentbox"] {
+        for word in ["project", "root-set", "server", "--servers", "compdef _agentbox agentbox"] {
             XCTAssertTrue(script.contains(word), word)
         }
     }
@@ -281,14 +230,14 @@ final class CommandLineParityTests: AgentboxTestCase {
         try await addSkill("notes", root: root, service: service)
         let home = root.appending(path: "home")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        let args = ["sync", "global", "--skills", "notes", "--tools", "claude"]
+        let args = ["sync", "global", "--skills", "notes"]
 
         do {
             _ = try await AgentboxCommand.run(args, service: service, home: home, environment: ["SKILLBOX_HOME": root.path])
             XCTFail("sync global przy SKILLBOX_HOME musi odmówić")
         } catch { XCTAssertTrue(error.localizedDescription.contains("SKILLBOX_HOME"), error.localizedDescription) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: home.appending(path: ".claude").path), "nic nie trafiło do katalogu użytkownika")
-        let untouched = try await service.storedSelection(for: .global)
+        let untouched = try await service.selection(for: .global)
         XCTAssertEqual(untouched.skillIDs, [], "odmowa nie zapisuje też wyboru")
 
         let preview = try await AgentboxCommand.run(args + ["--dry-run"], service: service, home: home, environment: ["SKILLBOX_HOME": root.path])

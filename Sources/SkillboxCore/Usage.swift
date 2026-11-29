@@ -9,15 +9,14 @@ import Foundation
 /// deletion quietly reaches every selection, including a folder covering thirty projects.
 public struct UsageReport: Hashable, Sendable {
     public var projects: [String]
-    public var roots: [String]
     public var global: Bool
     /// Why the usage could not be worked out. A failed lookup is not "unused" — reporting it that
     /// way took the warning out of the very dialog that asks whether to delete.
     public var failure: String?
-    public init(projects: [String] = [], roots: [String] = [], global: Bool = false, failure: String? = nil) {
-        self.projects = projects; self.roots = roots; self.global = global; self.failure = failure
+    public init(projects: [String] = [], global: Bool = false, failure: String? = nil) {
+        self.projects = projects; self.global = global; self.failure = failure
     }
-    public var isUnused: Bool { failure == nil && projects.isEmpty && roots.isEmpty && !global }
+    public var isUnused: Bool { failure == nil && projects.isEmpty && !global }
 
     /// One line for a confirmation dialog, or `nil` when nothing uses the item.
     public var summary: String? {
@@ -25,7 +24,6 @@ public struct UsageReport: Hashable, Sendable {
         guard !isUnused else { return nil }
         var parts: [String] = []
         if !projects.isEmpty { parts.append(PolishNoun.project(projects.count)) }
-        if !roots.isEmpty { parts.append("folder\(roots.count == 1 ? "" : "y") nadrzędn\(roots.count == 1 ? "y" : "e"): \(roots.joined(separator: ", "))") }
         if global { parts.append("ten Mac") }
         return parts.joined(separator: ", ")
     }
@@ -33,15 +31,7 @@ public struct UsageReport: Hashable, Sendable {
 
 extension SkillboxService {
     public func usage(ofSkill skillID: String) async throws -> UsageReport {
-        let catalog = try await store.catalog()
-        return try await usage(
-            matches: { SkillboxService.selectedSkills(in: catalog, for: $0).contains { $0.id == skillID } },
-            selectionMatches: { selection in
-                let tags = Set(selection.skillTags.map { $0.lowercased() })
-                let tagged = catalog.skills.first { $0.id == skillID }.map { !tags.isDisjoint(with: $0.tags.map { $0.lowercased() }) } ?? false
-                return (selection.skillIDs.contains(skillID) || tagged) && !selection.excludedSkillIDs.contains(skillID)
-            }
-        )
+        try await usage(selection: { $0.skillIDs.contains(skillID) })
     }
 
     public func usage(ofServer serverID: UUID) async throws -> UsageReport {
@@ -53,11 +43,7 @@ extension SkillboxService {
     }
 
     public func usage(ofDoc docID: String) async throws -> UsageReport {
-        let docs = try await store.docsConfiguration()
-        let tagsOfDoc = Set((docs.docs.first { $0.id == docID }?.tags ?? []).map { $0.lowercased() })
-        return try await usage(selection: { selection in
-            selection.docIDs.contains(docID) || !Set(selection.docTags.map { $0.lowercased() }).isDisjoint(with: tagsOfDoc)
-        })
+        try await usage(selection: { $0.docIDs.contains(docID) })
     }
 
     public func usage(ofPlugin pluginID: UUID) async throws -> UsageReport {
@@ -76,13 +62,9 @@ extension SkillboxService {
         let config = try await store.configuration()
         var projects: [String] = []
         for project in config.resolvedProjects.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
-            let used = matches?(project) ?? selectionMatches(config.storedSelection(for: .project(config.selectionID(for: project))))
+            let used = matches?(project) ?? selectionMatches(config.storedSelection(for: .project(project.id)))
             if used { projects.append(project.name) }
         }
-        let roots = config.roots
-            .filter { selectionMatches(config.storedSelection(for: .root($0.id))) }
-            .map(\.name)
-            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-        return UsageReport(projects: projects, roots: roots, global: selectionMatches(config.storedSelection(for: .global)))
+        return UsageReport(projects: projects, global: selectionMatches(config.storedSelection(for: .global)))
     }
 }

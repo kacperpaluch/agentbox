@@ -13,7 +13,6 @@ struct MCPPane: View {
     @State private var usageForDeletion: UsageReport?
     /// Which import the sheet opens on; `nil` while it is closed.
     @State private var showImport = false
-    @State private var bulkJSON: IdentifiableString?
     /// The list's own selection (click, ⌘, ⇧). Return or a double click opens a single server, as in
     /// Finder; selecting several turns the bar into bulk actions.
     @State private var selected = Set<UUID>()
@@ -66,7 +65,6 @@ struct MCPPane: View {
         .sheet(isPresented: $showImport) { MCPImportView(model: model) }
         .sheet(item: $editingServer) { server in MCPServerEditor(model: model, server: server, existingTags: existingTags) }
         .sheet(item: $serverToDuplicate) { server in MCPDuplicateView(model: model, server: server) }
-        .sheet(item: $bulkJSON) { text in MCPBulkJSONView(model: model, text: text.value) }
         .sheet(isPresented: $showBatchTags) { BatchTagView(count: checked.count, existingTags: existingTags, noun: .server) { text in await model.addMCPServerTags(checked, text: text) } }
         .confirmationDialog("Usunąć serwer \(serverToDelete?.name ?? "")?", presenting: $serverToDelete) { serverToDelete in Button("Usuń", role: .destructive) { Task { await model.deleteMCPServer(serverToDelete.id) } }; Button("Anuluj", role: .cancel) {} } message: { _ in Text(serverToDelete.map { server in
             (usageForDeletion?.summary).map { "Używany przez: \($0). Serwer zostanie usunięty także z przypisań projektów." }
@@ -94,11 +92,6 @@ struct MCPPane: View {
         ActionBar {
             if checked.count < 2 {
                 addMenu
-                Button { Task { do { bulkJSON = IdentifiableString(value: try await model.exportMCPConfigurationJSON()) } catch { model.reportError(error) } } } label: {
-                    Label("Edytuj całą konfigurację", systemImage: "curlybraces")
-                }
-                .buttonStyle(.bordered)
-                .disabled(model.mcp.servers.isEmpty)
             } else {
                 Text("Wybrano \(checked.count)").rowMetadata()
                 Button { showBatchTags = true } label: { Label("Dodaj tagi", systemImage: "tag") }.buttonStyle(.borderedProminent)

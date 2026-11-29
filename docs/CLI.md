@@ -61,7 +61,7 @@ agentbox adopt-library [--yes]
 
 `agentbox project explain <nazwa>` wypisuje wynik wyboru Agentbox, pochodzenie przypisań, wykluczenia, stany i ścieżki docelowe. Obejmuje też projekty zablokowane przez konflikt: problem nie ukrywa przypisań.
 
-`usage` odpowiada, gdzie skill faktycznie trafia: wypisuje liczbę projektów, foldery nadrzędne i ten Mac, a pod spodem nazwy projektów. Liczone są także projekty, które biorą skill przez tag albo przez folder nadrzędny, i pomijane te, które go wykluczają — czyli dokładnie to, co zobaczy synchronizacja. Warto uruchomić przed `delete`.
+`usage` odpowiada, gdzie skill faktycznie trafia: wypisuje liczbę projektów i ten Mac, a pod spodem nazwy projektów — dokładnie to, co zobaczy synchronizacja. Warto uruchomić przed `delete`.
 
 ## Używane narzędzia
 
@@ -70,43 +70,31 @@ agentbox tools
 agentbox tools set claude,codex
 ```
 
-```bash
-agentbox project add-tool vibe
-```
-
-`project add-tool` dodaje klienta do wszystkich folderów nadrzędnych i projektów z własnymi ustawieniami; projekty podążające za folderem dostają go przez folder. Nic nie jest synchronizowane — sprawdź `agentbox sync all --dry-run` i zsynchronizuj.
-
-`tools` pokazuje, z których klientów (`claude`, `codex`, `opencode`, `vibe`) korzystasz na tym Macu. Synchronizacja pomija wyłączonych, nie zapisując ani nie usuwając ich plików. Bez `--tools` polecenia `project add`, `project root-add` i `sync global` biorą włączonych klientów; podanie w `--tools` wyłączonego albo nieznanego klienta kończy się błędem.
+`tools` pokazuje, z których klientów (`claude`, `codex`, `opencode`, `vibe`) korzystasz na tym Macu. To jedno ustawienie decyduje o wszystkich projektach i o Tym Macu — nie ma `--tools` w poleceniach projektów ani `project add-tool`. Synchronizacja pomija wyłączonych, nie zapisując ani nie usuwając ich plików.
 
 ## Projekty
 
 ```bash
 agentbox project list
-agentbox project add sklep /pełna/ścieżka/do/sklepu --tools claude,codex,opencode [--defaults]
-agentbox project set sklep --skills seo-audit,docx --tags seo
-agentbox project set sklep --tools claude,codex --exclude docx --gitignore on
+agentbox project add sklep /pełna/ścieżka/do/sklepu
+agentbox project set sklep --skills seo-audit,docx
+agentbox project set sklep --gitignore on
+agentbox project set sklep blog --skills styl --servers context7
 agentbox project set sklep --name sklep-2 --path /nowa/ścieżka
-agentbox project defaults
-agentbox project defaults --tools claude --tags styl --servers context7
 ```
 
-`project add` bez `--defaults` tworzy projekt z pustym wyborem i narzędziami z `--tools`. Z `--defaults` startuje z domyślnych ustawień nowych projektów — tak jak `Domyślne ustawienia` w oknie dodawania; `--tools` podane obok zastępuje narzędzia z szablonu.
+`project add` tworzy projekt z pustym wyborem. Klienci biorą się z `agentbox tools set`, wspólnie dla wszystkich projektów.
 
-`project set` to edytor projektu z aplikacji. Zmienia **tylko to, co podasz**; reszta zostaje. Opcje wyboru (te same w `project set`, `project root-set` i `project defaults`):
+`project set` to edytor projektu z aplikacji. Zmienia **tylko to, co podasz**; reszta zostaje. Kilka nazw projektów w jednym poleceniu to edycja zbiorcza: ten sam wybór trafia do każdego z nich jednym zapisem. `--name` i `--path` dotyczą jednego projektu. Opcje wyboru (te same w `project set` i `project root-add`):
 
 | Opcja | Co ustawia |
 |---|---|
-| `--tools claude,codex` | narzędzia (co najmniej jedno) |
-| `--skills a,b` | skille wybrane wprost; skill podany tu przestaje być wykluczony |
-| `--tags x,y` | tagi skilli |
-| `--exclude a,b` | skille wykluczone, mimo że pasuje do nich tag |
-| `--servers a,b` / `--server-tags x` | serwery MCP i ich tagi |
-| `--docs a,b` / `--doc-tags x` | dokumenty i ich tagi |
+| `--skills a,b` | skille wybrane wprost |
+| `--servers a,b` | serwery MCP |
+| `--docs a` | jeden dokument |
 | `--plugins "A,B"` | pluginy Claude Code z biblioteki (po nazwie) |
 
 Pusta wartość (`--skills ""`) czyści daną część. Nieznany skill, serwer, dokument albo plugin odrzuca całe polecenie i niczego nie zmienia. Poza wyborem `project set` przyjmuje `--name` (zmiana nazwy), `--path` (nowy folder; pliki Agentbox ze starego folderu są sprzątane, tak jak w `Nazwa i folder…`) i `--gitignore on|off`. Do zapisania zmian w plikach służy potem `agentbox sync project <nazwa>`.
-
-`project defaults` bez opcji wypisuje domyślne ustawienia nowych projektów, a z opcjami je zmienia. Istniejące projekty zostają bez zmian — to tylko szablon dla następnych.
 
 ```bash
 agentbox project status
@@ -136,12 +124,8 @@ agentbox project remove-missing --yes
 ### Foldery nadrzędne i nowe podfoldery
 
 ```bash
-agentbox project root-add workspace ~/Projekty --tools claude --skills styl --folders sklep,blog
-agentbox project root-adopt workspace ~/Projekty --skills styl [--keep-own blog]
-agentbox project root-set workspace --skills styl,seo --tools claude,codex [--name praca] [--watch off] [--gitignore on]
-agentbox project root-remove workspace
-agentbox project own sklep
-agentbox project follow sklep blog [--yes]
+agentbox project root-add workspace ~/Projekty --skills styl --folders sklep,blog
+agentbox project root-set workspace [--name praca] [--watch off]
 agentbox project roots
 agentbox project scan [--root workspace]
 agentbox project adopt-new [--root workspace] --yes [--sync]
@@ -149,22 +133,13 @@ agentbox project ignore-new [--root workspace]
 agentbox project unignore workspace
 ```
 
-`project root-add` tworzy folder nadrzędny z ustawieniami wspólnymi dla jego podfolderów — tak samo jak `Dodaj wiele` w aplikacji. `--folders` wybiera podfoldery, które od razu stają się projektami; pominięcie tej opcji dodaje sam folder, a jego podfoldery zaproponuje `project scan`. `--no-watch` wyłącza wykrywanie nowych podfolderów, a `--gitignore` włącza dopisywanie plików MCP do `.gitignore` projektów.
+`project root-add` tworzy folder-grupę i projekty z wybranych podfolderów — tak samo jak `Dodaj wiele` w aplikacji. Wybór (`--skills`, …) jest kopiowany do **każdego** dodanego projektu; sam folder nie przechowuje ustawień. `--folders` wybiera podfoldery, które od razu stają się projektami; pominięcie tej opcji dodaje sam folder, a jego podfoldery zaproponuje `project scan`. `--no-watch` wyłącza wykrywanie nowych podfolderów.
 
-`project root-adopt` robi to samo dla folderu, którego projekty są już w Agentbox: wszystkie przechodzą na wspólne ustawienia, a `--keep-own` wymienia te, które mają zachować własne. Bez `--tools` folder dostaje sumę narzędzi swoich projektów.
+`project roots` wypisuje foldery-grupy: ścieżkę, liczbę projektów i czy folder jest obserwowany.
 
-`project roots` wypisuje foldery nadrzędne dodane w aplikacji przez `Dodaj wiele`: ścieżkę, liczbę projektów, czy folder jest obserwowany i jego narzędzia.
+`project scan` pokazuje podfoldery, które pojawiły się w obserwowanych folderach i nie są jeszcze projektami. `project adopt-new` dodaje je jako projekty z pustym wyborem — bez `--yes` tylko je wylicza, a `--sync` synchronizuje je od razu po dodaniu. `project ignore-new` zapamiętuje odmowę, więc te podfoldery nie wracają w kolejnych skanach, a `project unignore <folder>` czyści tę listę.
 
-`project scan` pokazuje podfoldery, które pojawiły się w obserwowanych folderach i nie są jeszcze projektami. `project adopt-new` dodaje je jako projekty korzystające z ustawień folderu — bez `--yes` tylko je wylicza, a `--sync` synchronizuje je od razu po dodaniu. `project ignore-new` zapamiętuje odmowę, więc te podfoldery nie wracają w kolejnych skanach, a `project unignore <folder>` czyści tę listę.
-
-`project root-set` to `Ustawienia folderu…`: zmienia wspólne ustawienia folderu (opcje wyboru z tabeli powyżej oraz `--name`, `--gitignore on|off`, `--watch on|off`). Zmiana dotyczy każdego projektu, który korzysta z ustawień folderu; projekty z własnymi zostają bez zmian. `project root-remove` to `Usuń wspólne ustawienia folderu…`: folder znika z Agentbox, a każdy projekt zachowuje kopię tego, co dziedziczył, więc w plikach nic się nie zmienia.
-
-`project own` i `project follow` to przełącznik `Ustawienia: Z folderu / Własne` w inspektorze projektu:
-
-- `project own <projekt>` daje projektowi własne ustawienia. Startuje dokładnie od tego, co dziedziczył — wyboru, ustawienia `.gitignore` i wyłączonych globalnych serwerów MCP — więc pliki się nie zmieniają, dopóki ich nie edytujesz przez `project set`, `mcp assign`, `docs assign` albo `plugin assign`.
-- `project follow <projekt...>` przełącza projekty z powrotem na ustawienia folderu. Ich własny wybór jest wtedy usuwany, dlatego bez `--yes` polecenie tylko mówi, co się stanie.
-
-Projekt korzystający z ustawień folderu odrzuca `project set` (poza `--name` i `--path`), `mcp assign`, `docs assign` i `plugin assign`. Komunikat podaje obie drogi: `project root-set <folder>` dla całego folderu albo `project own <projekt>`.
+`project root-set` zmienia nazwę folderu i obserwowanie nowych podfolderów. Projekty zachowują własne ustawienia. `Przestań grupować` jest tylko w oknie — usuwa grupę i zostawia projekty z ich wyborem.
 
 ## Synchronizacja skilli
 
@@ -172,8 +147,7 @@ Projekt korzystający z ustawień folderu odrzuca `project set` (poza `--name` i
 agentbox sync project sklep
 agentbox sync project sklep --dry-run
 agentbox sync all
-agentbox sync global --skills seo-audit,docx --tags seo --tools claude,opencode
-agentbox sync global --exclude docx
+agentbox sync global --skills seo-audit,docx
 agentbox sync global --docs zasady-globalne --dry-run
 agentbox sync global --no-doc
 agentbox sync global --dry-run
@@ -183,11 +157,11 @@ agentbox global adopt-changes --yes
 
 `sync project` i `sync all` synchronizują razem skille, MCP, dokumenty i pluginy Claude Code wybrane dla projektu, tą samą ścieżką transakcyjną co GUI: przed zapisem powstaje backup projektu, a błąd cofa zmiany. Plugin jest instalowany tylko wtedy, gdy projekt jeszcze go nie deklaruje — ten już zainstalowany nie kosztuje wywołania CLI Claude Code. `sync all` pomija projekty, których folderu nie ma na dysku, i wypisuje je jako `? nazwa — brak folderu, pominięto` (to nie jest błąd). Zatrzymuje serię na pierwszym błędzie i wypisuje wynik dla każdego projektu — `✓` zsynchronizowany, `✗` cofnięty, `–` pominięty. Jeśli którykolwiek projekt został cofnięty albo pominięty, polecenie po wypisaniu raportu kończy się kodem 1.
 
-`sync global` zapisuje wybór skilli, tagów, dokumentu i narzędzi, a następnie kopiuje skille do katalogów użytkownika (`~/.claude/skills`, `~/.codex/skills`, `~/.config/opencode/skills`, `~/.vibe/skills`), a dokument do plików instrukcji użytkownika. Wywołany bez `--skills`, `--tags` i opcji dokumentu używa wyboru zapisanego wcześniej w aplikacji. Wykluczenia ustawione w aplikacji zostają; skill podany wprost w `--skills` przestaje być wykluczony, a `--exclude a,b` zastępuje listę wykluczeń (`--exclude ""` ją czyści). Jeśli zapis do któregoś klienta się nie powiedzie, pozostali klienci — skille i dokumenty — wracają do stanu sprzed polecenia.
+`sync global` zapisuje wybór skilli, dokumentu i narzędzi, a następnie kopiuje skille do katalogów użytkownika (`~/.claude/skills`, `~/.codex/skills`, `~/.config/opencode/skills`, `~/.vibe/skills`), a dokument do plików instrukcji użytkownika. Wywołany bez `--skills` i opcji dokumentu używa wyboru zapisanego wcześniej w aplikacji. Jeśli zapis do któregoś klienta się nie powiedzie, pozostali klienci — skille i dokumenty — wracają do stanu sprzed polecenia.
 
-`--docs <id>` albo `--doc-tags <tag>` wybiera dokument dla Tego Maca, a `--no-doc` go odpina; skille zostają wtedy takie, jak były zapisane. Dokument trafia do `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md` i `~/.vibe/AGENTS.md` zaznaczonych narzędzi, a wiersz `<narzędzie> dokument:` mówi, co się z nim stanie: `+id` (dodany), `~id` (nowa treść), `-id` (usunięty) albo `bez zmian`.
+`--docs <id>` wybiera dokument dla Tego Maca, a `--no-doc` go odpina; skille zostają wtedy takie, jak były zapisane. Dokument trafia do `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md` i `~/.vibe/AGENTS.md` zaznaczonych narzędzi, a wiersz `<narzędzie> dokument:` mówi, co się z nim stanie: `+id` (dodany), `~id` (nowa treść), `-id` (usunięty) albo `bez zmian`.
 
-`--dry-run` pokazuje planowane zmiany bez zapisu — również bez zapisu wyboru podanego w `--skills`, `--tags`, `--exclude`, `--docs` i `--tools`. Skill zmieniony wprost w katalogu użytkownika dostaje osobny wiersz `! <narzędzie>: <skill> zmieniony w …`, bo synchronizacja by go nadpisała. Klient, którego kopie już odpowiadają bibliotece, nie jest przepisywany.
+`--dry-run` pokazuje planowane zmiany bez zapisu — również bez zapisu wyboru podanego w `--skills` i `--docs`. Skill zmieniony wprost w katalogu użytkownika dostaje osobny wiersz `! <narzędzie>: <skill> zmieniony w …`, bo synchronizacja by go nadpisała. Klient, którego kopie już odpowiadają bibliotece, nie jest przepisywany.
 
 `global adopt-changes` to `project adopt-changes` dla Tego Maca: bez `--yes` wypisuje zarządzane skille zmienione w katalogach użytkownika od ostatniej synchronizacji, z `--yes` zastępuje nimi kopie w bibliotece. Skille z Git są oznaczone i pomijane.
 
@@ -232,7 +206,7 @@ agentbox mcp server add docsearch \
   --headers Authorization=DOCSEARCH_TOKEN \
   --tags seo
 
-agentbox mcp assign sklep --servers context7 --tags seo
+agentbox mcp assign sklep --servers context7
 agentbox mcp preview sklep
 agentbox mcp sync sklep
 agentbox mcp usage context7
@@ -259,34 +233,6 @@ agentbox mcp server edit context7 --file context7.json [--name context7-nowy]
 
 `mcp server remove` usuwa serwer z biblioteki i jego bezpośrednie przypisania do projektów — tak samo jak `Usuń` przy serwerze w aplikacji.
 
-### Globalne serwery Codex i Claude Code
-
-Codex CLI, jego wtyczka IDE i aplikacja ChatGPT Desktop dzielą jeden plik `~/.codex/config.toml` — serwer MCP dodany w dowolnym z nich ładuje się automatycznie w każdym projekcie. Claude Code ma podobny mechanizm: serwer dodany w zasięgu `user` (`~/.claude.json`) też trafia do każdego projektu. Agentbox nie zarządza tymi plikami — tylko je odczytuje i pozwala wyłączyć wybrany serwer dla jednego projektu, bez ruszania globalnej definicji.
-
-```bash
-agentbox mcp global list sklep
-agentbox mcp global disable sklep codex apple-mail
-agentbox mcp global enable sklep codex apple-mail
-agentbox sync project sklep
-
-# folder ze wspólnymi ustawieniami — jedna decyzja dla wszystkich jego projektów
-agentbox mcp global list praca --folder
-agentbox mcp global disable praca codex apple-mail --folder
-agentbox sync all
-```
-
-```bash
-agentbox mcp global defaults
-agentbox mcp global defaults add codex apple_mail
-agentbox mcp global defaults remove codex apple_mail
-```
-
-`defaults` decyduje, z czym startuje **następny** dodany projekt albo folder. Wyłączanie globalnego serwera jest z natury per projekt, więc bez tego projekt dodany za miesiąc znów widziałby go jako aktywny. Istniejące projekty nie są tym ruszane — zmiana obowiązuje wyłącznie przy tworzeniu nowej pozycji, więc można ją włączać i wyłączać bez skutków ubocznych.
-
-`--folder` adresuje folder nadrzędny zamiast pojedynczego projektu. To jedyny sposób, żeby zmienić wybór dla projektu, który dziedziczy ustawienia z folderu — jego własny wpis nie zawiera niczego, co dałoby się zmienić. Próba użycia takiego projektu wprost kończy się błędem, który podaje nazwę folderu i gotową komendę.
-
-`global disable`/`global enable` tylko zapisują wybór — trzeba potem zsynchronizować projekt, żeby trafił do plików. Dla Codexa Agentbox dopisuje do `.codex/config.toml` samo `enabled = false` (bez powtarzania `command`/`args` — to udokumentowany sposób Codexa na nadpisanie jednego pola z warstwy globalnej). Dla Claude Code nazwa trafia do `disabledMcpServers` w `.claude/settings.local.json`, obok pozostałych, niezwiązanych z Agentboksem ustawień w tym pliku, które zostają nietknięte. Ten plik jest dopisywany do `.git/info/exclude` dopiero wtedy, gdy faktycznie trafi do niego wyłączenie — i pod własnym nagłówkiem, nie razem z plikami MCP, które mogą zawierać sekrety.
-
 ## Dokumenty
 
 ```bash
@@ -295,7 +241,7 @@ agentbox docs new standard --tags backend --file agents.md
 agentbox docs edit standard [--name "Standard"] [--file agents.md|-]
 agentbox docs tag standard backend web
 agentbox docs usage standard
-agentbox docs assign sklep --docs standard --tags backend
+agentbox docs assign sklep --docs standard
 agentbox docs preview sklep
 agentbox docs sync sklep
 agentbox docs delete standard
@@ -303,7 +249,7 @@ agentbox docs delete standard
 
 `docs edit` zmienia nazwę wyświetlaną (`--name`) i/lub treść (`--file`) dokumentu — jak edytor dokumentu w aplikacji; projekty z tym dokumentem od razu pokazują go jako nieaktualny. `docs usage` mówi, gdzie dokument faktycznie trafia.
 
-`docs assign` zastępuje bezpośrednie dokumenty i tagi projektu — dokładnie jak `mcp assign`, łącznie z odrzuceniem nieznanego identyfikatora w `--docs`. `AGENTS.md` zmieniony w projekcie od ostatniej synchronizacji zatrzymuje `docs sync` i `sync project`: przenieś zmianę do dokumentu w bibliotece albo usuń plik. Do jednego projektu może pasować tylko jeden dokument naraz; więcej dopasowań przez tagi jest konfliktem, który `docs preview`/`docs sync` zgłoszą zamiast wybrać dowolny.
+`docs assign` zastępuje dokument projektu — dokładnie jak `mcp assign`, łącznie z odrzuceniem nieznanego identyfikatora w `--docs`. `AGENTS.md` zmieniony w projekcie od ostatniej synchronizacji zatrzymuje `docs sync` i `sync project`: przenieś zmianę do dokumentu w bibliotece albo usuń plik. Projekt może mieć jeden dokument; podanie dwóch jest odrzucane.
 
 Zsynchronizowany dokument ląduje jako `AGENTS.md` (pełna treść) i `CLAUDE.md` (wygenerowany import `@AGENTS.md`) w katalogu głównym projektu, niezależnie od tego, jakie narzędzia ma projekt zaznaczone.
 

@@ -1,7 +1,7 @@
 import SwiftUI
 import SkillboxCore
 
-/// A folder row in the inspector: what the group is and the two things a folder is opened for.
+/// A folder row in the inspector: what the group is and the one thing a folder is opened for.
 struct GroupInspector: View {
     let model: AppModel
     let group: ProjectGroup
@@ -14,8 +14,7 @@ struct GroupInspector: View {
             Text(summary).font(.callout)
             HStack {
                 Button("Synchronizuj grupę…") { perform(.syncGroup(group)) }.disabled(group.projects.isEmpty || model.isWorking)
-                if let root = group.root { Button("Ustawienia folderu…") { perform(.rootSettings(root)) } }
-                else { Button("Wspólne ustawienia…") { perform(.setUpRoot(group)) } }
+                if let root = group.root { Button("Folder…") { perform(.rootSettings(root)) } }
             }
             Spacer()
         }
@@ -23,9 +22,5 @@ struct GroupInspector: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var summary: String {
-        let count = PolishNoun.project(group.projects.count)
-        guard let root = group.root else { return "\(count) bez wspólnych ustawień." }
-        return "\(count); ustawień folderu używa \(model.followers(of: root))."
-    }
+    private var summary: String { "\(PolishNoun.project(group.projects.count)) w grupie." }
 }

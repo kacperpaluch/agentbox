@@ -2,8 +2,7 @@ import SwiftUI
 import SkillboxCore
 
 /// Titled grid of skill checkboxes — the same visual language everywhere skills are selected:
-/// projects, folders, batch add and the Mac. A skill a selected tag pulls in carries that tag as a
-/// badge; unticking it leaves it out of this place (see `SkillPick`).
+/// projects, batch add, bulk edit and the Mac. A selection is a plain list of ids.
 struct SkillCheckGrid: View {
     let title: String
     let skills: [Skill]
@@ -15,15 +14,10 @@ struct SkillCheckGrid: View {
             else {
                 CheckGrid(minimum: 190) {
                     ForEach(skills.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) { skill in
-                        let tag = SkillPick.coveringTag(skill, in: selection)
-                        Toggle(isOn: Binding(get: { SkillPick.isIncluded(skill, in: selection) }, set: { selection = SkillPick.setting(skill, included: $0, in: selection) })) {
-                            HStack(spacing: Space.tight) {
-                                Text(skill.name)
-                                if let tag { Text("#\(tag)").rowMetadata() }
-                            }
-                        }
-                        .toggleStyle(.checkbox)
-                        .help(tag.map { "Wchodzi przez tag #\($0). Odznacz, by pominąć go tutaj." } ?? "")
+                        Toggle(skill.name, isOn: setBinding(skill.id, in: Binding(
+                            get: { Set(selection.skillIDs) },
+                            set: { selection.skillIDs = $0.sorted() }
+                        ))).toggleStyle(.checkbox)
                     }
                 }.padding(6)
             }

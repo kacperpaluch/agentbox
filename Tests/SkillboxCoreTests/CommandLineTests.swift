@@ -2,59 +2,6 @@ import XCTest
 @testable import SkillboxCore
 
 final class CommandLineTests: AgentboxTestCase {
-    /// A project inheriting a folder has no MCP selection of its own, so the CLI must be able to
-    /// address the folder — and must say so, with the exact command, when it refuses the project.
-    func testCommandLineTargetsFolderForGlobalServersAndExplainsInheritedProjects() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let home = root.appending(path: "home")
-        let folder = root.appending(path: "praca")
-        try FileManager.default.createDirectory(at: folder.appending(path: "sklep"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: home.appending(path: ".codex"), withIntermediateDirectories: true)
-        try "[mcp_servers.apple-mail]\ncommand = \"npx\"\n".write(to: home.appending(path: ".codex/config.toml"), atomically: true, encoding: .utf8)
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await AgentboxCommand.run(["project", "root-add", "praca", folder.path, "--tools", "codex", "--folders", "sklep"], service: service)
-        let projects = try await service.listProjects()
-        let project = try XCTUnwrap(projects.first)
-        XCTAssertEqual(project.name, "sklep")
-
-        // The project follows the folder, so targeting it directly is refused — with directions.
-        do {
-            _ = try await AgentboxCommand.run(["mcp", "global", "disable", "sklep", "codex", "apple-mail"], service: service)
-            XCTFail("Oczekiwano odmowy dla projektu dziedziczącego")
-        } catch let error as SkillboxError {
-            XCTAssertTrue(error.localizedDescription.contains("praca"), error.localizedDescription)
-            XCTAssertTrue(error.localizedDescription.contains("--folder"), error.localizedDescription)
-        }
-
-        // `--folder` records the opt-out on the folder itself. (`list` is not asserted here: it
-        // reads the real ~/.codex/config.toml, which a test cannot point elsewhere.)
-        _ = try await AgentboxCommand.run(["mcp", "global", "disable", "praca", "codex", "apple-mail", "--folder"], service: service)
-        let roots = try await service.projectRoots()
-        let folderRoot = try XCTUnwrap(roots.first)
-        let storedOptOut = try await service.disabledGlobalServers(selectionID: folderRoot.id)
-        XCTAssertEqual(storedOptOut, [Tool.codex: ["apple-mail"]])
-        // The folder's choice is what the inheriting project actually synchronizes.
-        _ = try await service.syncMCP(projectID: project.id)
-        let written = try String(contentsOf: folder.appending(path: "sklep/.codex/config.toml"), encoding: .utf8)
-        XCTAssertTrue(written.contains("[mcp_servers.apple-mail]") && written.contains("enabled = false"), written)
-
-        _ = try await AgentboxCommand.run(["mcp", "global", "enable", "praca", "codex", "apple-mail", "--folder"], service: service)
-        _ = try await service.syncMCP(projectID: project.id)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appending(path: "sklep/.codex/config.toml").path))
-    }
-    func testCommandLineManagesGlobalServerDefaults() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        let empty = try await AgentboxCommand.run(["mcp", "global", "defaults"], service: service)
-        XCTAssertTrue(empty.joined().contains("nie startują"), empty.description)
-        _ = try await AgentboxCommand.run(["mcp", "global", "defaults", "add", "codex", "apple_mail"], service: service)
-        let listed = try await AgentboxCommand.run(["mcp", "global", "defaults"], service: service)
-        XCTAssertEqual(listed, ["default\tcodex\tapple_mail"])
-        _ = try await AgentboxCommand.run(["mcp", "global", "defaults", "remove", "codex", "apple_mail"], service: service)
-        let afterRemove = try await service.defaultDisabledGlobalServers()
-        XCTAssertEqual(afterRemove, [:])
-    }
     func testCommandLineListsProjectStatusesAndSynchronizes() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let source = root.appending(path: "source/notes"); let projectURL = root.appending(path: "project")
@@ -229,14 +176,14 @@ final class CommandLineTests: AgentboxTestCase {
         return (try SkillboxService(root: root.appending(path: "data")), root)
     }
 
-    /// A preview is a preview: the saved selection — exclusions included — stays as it was.
+    /// A preview is a preview: the saved selection stays as it was.
     func testGlobalDryRunDoesNotSaveTheSelection() async throws {
         let (service, root) = try cliLibrary()
         let source = root.appending(path: "source/notes")
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         try "skill".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
         _ = try await AgentboxCommand.run(["add", source.path], service: service)
-        let saved = AttachmentSelection(tools: [.claude], skillTags: ["x"], excludedSkillIDs: ["inny"])
+        let saved = AttachmentSelection(tools: [.claude], skillIDs: ["inny"])
         try await service.setSelection(saved, for: .global)
         let selections = root.appending(path: "data/selections.json")
         let before = try Data(contentsOf: selections)
@@ -246,8 +193,8 @@ final class CommandLineTests: AgentboxTestCase {
         XCTAssertEqual(try Data(contentsOf: selections), before)
 
         _ = try await service.previewGlobalSync()
-        let kept = try await service.storedSelection(for: .global)
-        XCTAssertEqual(kept.excludedSkillIDs, ["inny"])
+        let kept = try await service.selection(for: .global)
+        XCTAssertEqual(kept.skillIDs, ["inny"])
     }
 
     func testMCPAssignWithAnUnknownNameChangesNothing() async throws {
@@ -259,7 +206,7 @@ final class CommandLineTests: AgentboxTestCase {
         _ = try await AgentboxCommand.run(["mcp", "assign", "app", "--servers", "context7"], service: service)
         await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["mcp", "assign", "app", "--servers", "contex7"], service: service))
         let project = try await service.storedProjects().first { $0.name == "app" }
-        let selection = try await service.storedSelection(for: .project(try XCTUnwrap(project).id))
+        let selection = try await service.selection(for: .project(try XCTUnwrap(project).id))
         XCTAssertEqual(selection.serverIDs.count, 1, "literówka nie czyści przypisania")
     }
 

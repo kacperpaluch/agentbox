@@ -15,9 +15,7 @@ extension SkillboxService {
     /// unsaved checkboxes. Without it the stored choice is previewed.
     public func previewGlobalSync(selection draft: AttachmentSelection? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws -> [SkillSyncPreview] {
         let chosen = try await globalSelectionForSync(draft)
-        // Exclusions are offered in the same editor as the choices, so leaving them out here meant
-        // the Mac quietly received a skill its owner had unticked.
-        let current = try await selectedSkills(ids: chosen.skillIDs, tags: chosen.skillTags, excluding: chosen.excludedSkillIDs)
+        let current = try await selectedSkills(ids: chosen.skillIDs)
         let library = await store.skillsDirectory
         return try (chosen.tools + Self.abandonedGlobalTools(chosen: chosen, among: try await enabledTools(), home: home)).map { tool in
             try Self.skillPreview(tool: tool, target: tool.globalSkillsURL(home: home), current: chosen.tools.contains(tool) ? current : [], library: library)
@@ -55,13 +53,12 @@ extension SkillboxService {
         return preview.content.isEmpty || (try? String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8)) != preview.content
     }
 
-    /// The global choice limited to the clients this Mac uses, like `resolved(_ project:)` does for
-    /// a project. A switched-off client's user directory is left exactly as it is.
+    /// The global choice with the Mac-wide client list, like `resolved(_ project:)` does for a
+    /// project. Since 0.49.0 there is no separate client choice for this Mac either.
     private func globalSelectionForSync(_ draft: AttachmentSelection?) async throws -> AttachmentSelection {
         var chosen: AttachmentSelection
         if let draft { chosen = draft } else { chosen = try await selection(for: .global) }
-        let enabled = try await enabledTools()
-        chosen.tools = chosen.tools.filter(enabled.contains)
+        chosen.tools = try await enabledTools()
         return chosen
     }
 
@@ -94,7 +91,7 @@ extension SkillboxService {
         let docPlans = try await globalDocPlans(nil, home: home)
         let chosen = try await globalSelectionForSync(nil)
         let abandoned = Self.abandonedGlobalTools(chosen: chosen, among: try await enabledTools(), home: home)
-        let selected = try await selectedSkills(ids: chosen.skillIDs, tags: chosen.skillTags, excluding: chosen.excludedSkillIDs)
+        let selected = try await selectedSkills(ids: chosen.skillIDs)
         let current = selected.map(\.id)
         // A client whose copies already match the library is left alone: rewriting identical bytes
         // also copied every one of its skills aside first. The preview compares the bytes.
@@ -138,11 +135,11 @@ extension SkillboxService {
         do {
             for tool in written {
                 try Self.injectedFailure?("global:\(tool.rawValue)")
-                _ = try await syncGlobal(tool: tool, skillIDs: chosen.skillIDs, tags: chosen.skillTags, excluding: chosen.excludedSkillIDs, home: home)
+                _ = try await syncGlobal(tool: tool, skillIDs: chosen.skillIDs, home: home)
             }
             for tool in abandoned {
                 try Self.injectedFailure?("global:\(tool.rawValue)")
-                _ = try await syncGlobal(tool: tool, skillIDs: [], tags: [], home: home)
+                _ = try await syncGlobal(tool: tool, skillIDs: [], home: home)
             }
             for plan in docPlans {
                 try Self.injectedFailure?("global-doc:\(plan.tool.rawValue)")

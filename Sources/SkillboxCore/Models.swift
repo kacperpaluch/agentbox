@@ -90,8 +90,9 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     /// Parent folder this project came from. `nil` for a project added on its own, so projects
     /// saved before parent folders existed keep decoding and keep their own settings.
     public var rootID: UUID?
-    /// `true` when the user gave this project settings of its own instead of the parent folder's.
-    /// `nil` means it follows the folder, which is what a project added in a batch does.
+    /// Used before 0.47.0 to say whether a project used its own settings or followed the folder.
+    /// Inheritance is gone: every project owns its selection and new records write `true`. The field
+    /// stays so a library from 0.45.x still reads, and so 0.45.x reads a migrated library correctly.
     public var overridesRoot: Bool?
 
     public init(id: UUID = UUID(), name: String, path: String, tools: [Tool] = [], skillIDs: [String] = [], tags: [String] = [], excludedSkillIDs: [String]? = nil, manageGitignore: Bool? = nil, rootID: UUID? = nil, overridesRoot: Bool? = nil) {
@@ -111,18 +112,21 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey { case id, name, path, manageGitignore, rootID, overridesRoot }
 }
 
-/// A parent folder added with `Dodaj wiele`. It holds the settings its subprojects inherit, so one
-/// change reaches every project in the folder, and it remembers which new subfolders the user does
-/// not want to be asked about again.
+/// A parent folder added with `Dodaj wiele`. Since 0.47.0 it is a group in the projects list and a
+/// place to watch for new subfolders — it owns no attachments. Every project has its own selection,
+/// and a change made to several projects is a bulk edit, not inheritance.
 public struct ProjectRoot: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID
     public var name: String
     public var path: String
-    // As on `Project`: filled in from `selections.json`, never stored here.
+    // Not stored — `CodingKeys` leaves them out. Kept as in-memory carriers so a caller can describe
+    // the starting selection for the projects it creates; nothing reads them from disk.
     public var tools: [Tool] = []
     public var skillIDs: [String] = []
     public var tags: [String] = []
     public var excludedSkillIDs: [String]?
+    /// Read from a library written before 0.47.0, when a folder could set `.gitignore` for the
+    /// projects that followed it. The migration copies it onto those projects; nothing writes it.
     public var manageGitignore: Bool?
     /// Whether Agentbox looks for new subfolders here and offers to add them as projects.
     public var watchesNewFolders: Bool
@@ -136,8 +140,8 @@ public struct ProjectRoot: Codable, Identifiable, Hashable, Sendable {
         self.watchesNewFolders = watchesNewFolders; self.ignoredPaths = ignoredPaths
     }
 
-    /// Like `Project`: the folder's identity and watch settings live here, its attachments in
-    /// `selections.json` under the folder's own id.
+    /// The folder's identity and watch settings live here. Attachments used to live in
+    /// `selections.json` under the folder's id; new versions never write them.
     enum CodingKeys: String, CodingKey { case id, name, path, manageGitignore, watchesNewFolders, ignoredPaths }
 }
 
@@ -332,29 +336,13 @@ public struct MCPServer: Codable, Identifiable, Hashable, Sendable {
 public struct MCPConfiguration: Codable, Sendable {
     public var version = 1
     public var servers: [MCPServer] = []
-    /// Per-project opt-out of a tool's own global/user-scope MCP servers — the ones defined outside
-    /// Agentbox (`~/.codex/config.toml`, Claude Code's user scope) that load in every project
-    /// automatically. Keyed by selection ID (project or parent folder, like `projectServerIDs`),
-    /// then by `Tool.rawValue`, holding the names disabled for that selection.
+    /// Removed in 0.46.0 together with `Serwery klientów`. The fields stay only so a library written
+    /// by an older version still decodes; the store clears them on read and nothing writes them.
     public var projectDisabledGlobalServers: [String: [String: [String]]]?
-    /// Global servers a newly added project (or parent folder) starts out opted out of, keyed by
-    /// `Tool.rawValue`. Applied once, when the selection is created, rather than consulted on every
-    /// lookup — so a project added later can still be switched back on like any other, and existing
-    /// projects are never changed behind the user's back.
     public var defaultDisabledGlobalServers: [String: [String]]?
     public var storedVersion = StoredVersion()
     public init() {}
     enum CodingKeys: String, CodingKey { case version, servers, projectDisabledGlobalServers, defaultDisabledGlobalServers }
-}
-
-/// One MCP server Agentbox found declared globally for a tool — outside any project, so it loads
-/// everywhere unless a project opts out. Agentbox only reads these to list them; it never edits the
-/// files they live in.
-public struct GlobalMCPServerRef: Identifiable, Hashable, Sendable {
-    public var tool: Tool
-    public var name: String
-    public var id: String { "\(tool.rawValue):\(name)" }
-    public init(tool: Tool, name: String) { self.tool = tool; self.name = name }
 }
 
 public struct MCPImportSummary: Sendable {
@@ -426,19 +414,9 @@ public struct MCPPreview: Sendable {
     /// after `opencode.jsonc` appeared. Its managed entries are stripped in the same transaction.
     public var staleFile: String?
     public var staleContent: String?
-    /// Claude Code's per-project opt-out of its global MCP servers lives in a different file than
-    /// `.mcp.json` (`.claude/settings.local.json`), so it is tracked as a second managed file here
-    /// instead of folded into `content`. Codex's equivalent override lives inside the same
-    /// `.codex/config.toml` block as everything else, so it needs none of this and stays nil.
-    public var disabledGlobalFile: String?
-    public var disabledGlobalContent: String?
-    public var disabledGlobalAdded: [String]
-    public var disabledGlobalRemoved: [String]
-    public init(tool: Tool, file: String, content: String, added: [String], removed: [String], staleFile: String? = nil, staleContent: String? = nil, disabledGlobalFile: String? = nil, disabledGlobalContent: String? = nil, disabledGlobalAdded: [String] = [], disabledGlobalRemoved: [String] = []) {
+    public init(tool: Tool, file: String, content: String, added: [String], removed: [String], staleFile: String? = nil, staleContent: String? = nil) {
         self.tool = tool; self.file = file; self.content = content; self.added = added; self.removed = removed
         self.staleFile = staleFile; self.staleContent = staleContent
-        self.disabledGlobalFile = disabledGlobalFile; self.disabledGlobalContent = disabledGlobalContent
-        self.disabledGlobalAdded = disabledGlobalAdded; self.disabledGlobalRemoved = disabledGlobalRemoved
     }
 }
 

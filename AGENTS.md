@@ -55,7 +55,7 @@ Do not commit `.build/` or generated `dist/` artifacts. DMG files belong in GitH
 - Keep the core Foundation-based where practical. AppKit-specific code belongs in `SkillboxApp`.
 - Prefer small, explicit models over untyped dictionaries except at JSON/TOML serialization boundaries.
 - Keep CLI and GUI behavior consistent when they expose the same operation.
-- Every window action that changes data gets a CLI command in the same change. Its logic lives in `SkillboxCore` and both sides call it; an `AppModel` method that does more than order, reload and report is logic in the wrong place. Register the command in `AgentboxCommand.commands` — group help, `--help` and the zsh completion are generated from that list — and test it in `CommandLineParityTests`. The 0.44.0 audit found a dozen settings only the window could change, including the `Z folderu / Własne` switch.
+- Every window action that changes data gets a CLI command in the same change. Its logic lives in `SkillboxCore` and both sides call it; an `AppModel` method that does more than order, reload and report is logic in the wrong place. Register the command in `AgentboxCommand.commands` — group help, `--help` and the zsh completion are generated from that list — and test it in `CommandLineParityTests`. The 0.44.0 audit found a dozen settings only the window could change; the 0.47.0–0.49.0 simplification removed the folder-inheritance switch and the per-project client choice, so the shared rules are now fewer.
 - The library folder has one record: `~/.config/agentbox/root`, read by the window and the CLI alike, overridden only by `SKILLBOX_HOME`. Do not add a second one.
 
 ## Data compatibility

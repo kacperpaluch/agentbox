@@ -20,7 +20,7 @@ extension AgentboxCommand {
         }
     }
 
-    static let selectionOptions = "[--tools t] [--skills a,b] [--tags x] [--exclude a,b] [--servers a,b] [--server-tags x] [--docs a,b] [--doc-tags x] [--plugins a,b]"
+    static let selectionOptions = "[--skills a,b] [--servers a,b] [--docs a] [--plugins a,b]"
 
     static let groups: [(name: String, summary: String)] = [
         ("project", "projekty i foldery nadrzędne"),
@@ -54,21 +54,15 @@ extension AgentboxCommand {
         CommandSpec("project list", "Projekty: nazwa, folder, narzędzia"),
         CommandSpec("project status", "Stan każdego projektu względem biblioteki"),
         CommandSpec("project explain", "<projekt>", "Co Agentbox wybrał dla projektu i dlaczego"),
-        CommandSpec("project add", "<nazwa> <folder> [--tools t] [--defaults]", "Dodaje projekt; --defaults startuje z domyślnych ustawień"),
-        CommandSpec("project set", "<projekt> [--name x] [--path folder] [--gitignore on|off] \(selectionOptions)", "Zmienia projekt; tylko podane opcje, pusta wartość czyści"),
-        CommandSpec("project own", "<projekt>", "Własne ustawienia zamiast ustawień folderu (start: to, co dziedziczył)"),
-        CommandSpec("project follow", "<projekt...> [--yes]", "Z powrotem na ustawienia folderu; usuwa własny wybór"),
-        CommandSpec("project defaults", selectionOptions, "Domyślne ustawienia nowych projektów (bez opcji: wypisuje)"),
-        CommandSpec("project add-tool", "<narzędzie>", "Dodaje klienta do wszystkich folderów i projektów z własnymi ustawieniami"),
+        CommandSpec("project add", "<nazwa> <folder>", "Dodaje projekt z pustym wyborem"),
+        CommandSpec("project set", "<projekt...> [--name x] [--path folder] [--gitignore on|off] \(selectionOptions)", "Zmienia projekty; tylko podane opcje, kilka nazw to edycja zbiorcza"),
         CommandSpec("project adopt", "<projekt> [--yes]", "Kopiuje do biblioteki niezarządzane skille z projektu"),
         CommandSpec("project adopt-changes", "<projekt> [--yes]", "Przejmuje do biblioteki zarządzane skille zmienione w projekcie"),
         CommandSpec("project unsync", "<projekt>", "Usuwa z folderu projektu pliki zapisane przez Agentbox"),
         CommandSpec("project remove", "<projekt> [--clean]", "Usuwa projekt z Agentbox; --clean najpierw sprząta pliki"),
         CommandSpec("project remove-missing", "[--yes]", "Usuwa z Agentbox projekty, których folderu nie ma"),
-        CommandSpec("project root-add", "<nazwa> <folder> [--tools t] [--skills a,b] [--tags x] [--folders a,b] [--gitignore] [--no-watch]", "Tworzy folder nadrzędny ze wspólnymi ustawieniami"),
-        CommandSpec("project root-adopt", "<nazwa> <folder> [--tools t] [--skills a,b] [--tags x] [--keep-own a,b] [--gitignore] [--no-watch]", "Łączy istniejące projekty z folderu we wspólne ustawienia"),
-        CommandSpec("project root-set", "<folder> [--name x] [--gitignore on|off] [--watch on|off] \(selectionOptions)", "Zmienia wspólne ustawienia folderu"),
-        CommandSpec("project root-remove", "<folder>", "Usuwa wspólne ustawienia; projekty zachowują to, co dziedziczyły"),
+        CommandSpec("project root-add", "<nazwa> <folder> [--skills a,b] [--folders a,b] [--no-watch]", "Tworzy folder-grupę; wybór kopiuje się do każdego dodanego projektu"),
+        CommandSpec("project root-set", "<folder> [--name x] [--watch on|off]", "Zmienia nazwę folderu i obserwowanie nowych podfolderów"),
         CommandSpec("project roots", "Foldery nadrzędne"),
         CommandSpec("project scan", "[--root folder]", "Nowe podfoldery w obserwowanych folderach"),
         CommandSpec("project adopt-new", "[--root folder] [--yes] [--sync]", "Dodaje nowe podfoldery jako projekty"),
@@ -77,7 +71,7 @@ extension AgentboxCommand {
 
         CommandSpec("sync project", "<projekt> [--dry-run]", "Synchronizuje skille, MCP, dokumenty i pluginy projektu"),
         CommandSpec("sync all", "[--dry-run]", "Synchronizuje wszystkie projekty"),
-        CommandSpec("sync global", "[--skills a,b] [--tags x] [--exclude a,b] [--docs id] [--doc-tags x] [--no-doc] [--tools t] [--dry-run]", "Zapisuje wybór Tego Maca i synchronizuje katalogi użytkownika"),
+        CommandSpec("sync global", "[--skills a,b] [--docs id] [--no-doc] [--dry-run]", "Zapisuje wybór Tego Maca i synchronizuje katalogi użytkownika"),
         CommandSpec("global adopt-changes", "[--yes]", "Przejmuje do biblioteki skille zmienione w katalogach użytkownika"),
 
         CommandSpec("mcp list", "Serwery MCP w bibliotece"),
@@ -91,13 +85,9 @@ extension AgentboxCommand {
         CommandSpec("mcp import", "<plik|-> [--servers a,b] [--yes]", "Importuje serwery z JSON-a mcpServers"),
         CommandSpec("mcp export", "[<nazwa>]", "JSON serwerów, wartości wprost (także tokeny)"),
         CommandSpec("mcp usage", "<nazwa>", "Gdzie serwer faktycznie trafia"),
-        CommandSpec("mcp assign", "<projekt> --servers a,b [--tags x,y]", "Zastępuje serwery i tagi MCP projektu"),
+        CommandSpec("mcp assign", "<projekt> --servers a,b", "Zastępuje serwery MCP projektu"),
         CommandSpec("mcp preview", "<projekt>", "Pliki MCP projektu tak, jak zostaną zapisane"),
         CommandSpec("mcp sync", "<projekt>", "Zapisuje wyłącznie pliki MCP projektu"),
-        CommandSpec("mcp global list", "<projekt|folder> [--folder]", "Globalne serwery klientów i ich stan w projekcie"),
-        CommandSpec("mcp global disable", "<projekt|folder> <narzędzie> <serwer> [--folder]", "Wyłącza globalny serwer w projekcie albo folderze"),
-        CommandSpec("mcp global enable", "<projekt|folder> <narzędzie> <serwer> [--folder]", "Włącza z powrotem globalny serwer"),
-        CommandSpec("mcp global defaults", "[add|remove <narzędzie> <serwer>]", "Z czym startuje nowy projekt"),
 
         CommandSpec("docs list", "Dokumenty w bibliotece"),
         CommandSpec("docs new", "<id> [--name x] [--tags a,b] [--file plik|-]", "Tworzy dokument"),
@@ -105,7 +95,7 @@ extension AgentboxCommand {
         CommandSpec("docs tag", "<id> <tag...>", "Zastępuje tagi dokumentu"),
         CommandSpec("docs delete", "<id>", "Usuwa dokument"),
         CommandSpec("docs usage", "<id>", "Gdzie dokument faktycznie trafia"),
-        CommandSpec("docs assign", "<projekt> --docs a,b [--tags x,y]", "Zastępuje dokumenty i tagi projektu"),
+        CommandSpec("docs assign", "<projekt> --docs a", "Zastępuje dokument projektu"),
         CommandSpec("docs preview", "<projekt>", "AGENTS.md projektu tak, jak zostanie zapisany"),
         CommandSpec("docs sync", "<projekt>", "Zapisuje wyłącznie dokumenty projektu"),
 
@@ -114,9 +104,6 @@ extension AgentboxCommand {
         CommandSpec("plugin set", "<nazwa> [--name x] [--plugin p@m] [--marketplace źródło] [--scope project|local]", "Zmienia definicję pluginu"),
         CommandSpec("plugin remove", "<nazwa>", "Usuwa definicję z biblioteki i wyborów"),
         CommandSpec("plugin assign", "<projekt> --plugins a,b", "Zastępuje wybór pluginów projektu"),
-        CommandSpec("plugin installed", "<projekt>", "Pluginy, które Claude Code ma w projekcie"),
-        CommandSpec("plugin install", "<projekt> <plugin@marketplace> [--marketplace źródło] [--scope project|local]", "Instaluje plugin bez definicji w bibliotece"),
-        CommandSpec("plugin uninstall", "<projekt> <plugin@marketplace>", "Usuwa plugin z projektu"),
 
         CommandSpec("backup list", "Pełne backupy biblioteki"),
         CommandSpec("backup create", "Tworzy pełny backup"),

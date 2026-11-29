@@ -29,7 +29,7 @@ extension AgentboxCommand {
             return ["Usunięto dokument \(rest[1])"]
         case "assign" where rest.count >= 2:
             let project = try await resolve(rest[1], service: service)
-            try await service.setDocs(projectID: project.id, docIDs: csv("--docs", in: args), tags: csv("--tags", in: args))
+            try await service.setDocs(projectID: project.id, docIDs: csv("--docs", in: args))
             return ["Przypisano dokumenty"]
         case "preview" where rest.count >= 2:
             let project = try await resolve(rest[1], service: service)

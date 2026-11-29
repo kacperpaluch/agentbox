@@ -1,15 +1,13 @@
 import Foundation
 
-/// One tag and everything that uses it: entries carrying it and places attaching by it.
+/// One tag and the library items carrying it.
 public struct TagSummary: Identifiable, Hashable, Sendable {
     public let name: String
     public var skills = 0
     public var servers = 0
     public var docs = 0
-    /// Projects, parent folders, this Mac and the new-project defaults that attach by this tag.
-    public var places = 0
     public var id: String { name }
-    public var total: Int { skills + servers + docs + places }
+    public var total: Int { skills + servers + docs }
     public init(name: String) { self.name = name }
 }
 
@@ -25,15 +23,12 @@ extension SkillboxService {
         for skill in catalog.skills { count(skill.tags, \.skills) }
         for server in mcp.servers { count(server.tags ?? [], \.servers) }
         for doc in docs.docs { count(doc.tags, \.docs) }
-        for selection in Array(config.selections.values) + [config.projectDefaults] { count(selection.skillTags + selection.serverTags + selection.docTags, \.places) }
         return result.values.sorted { $0.name < $1.name }
     }
 
-    /// Renames a tag everywhere at once — skills, MCP servers, documents and every place that
-    /// attaches by it — in one save with one snapshot. A name already in use merges the two.
-    ///
-    /// The places matter most: renaming the tag on the skills alone would silently detach them
-    /// from every project that picks them by the old name, at the next synchronization.
+    /// Renames a tag on every library item that carries it — skills, MCP servers and documents — in
+    /// one save with one snapshot. A name already in use merges the two. Selections name items by id,
+    /// so they need no change: a renamed tag never detaches anything from a project.
     @discardableResult
     public func renameTag(_ old: String, to new: String) async throws -> TagSummary {
         let from = old.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -49,21 +44,9 @@ extension SkillboxService {
             var seen = Set<String>()
             return tags.map { $0.lowercased() == from ? to : $0 }.filter { seen.insert($0.lowercased()).inserted }
         }
-        func renamed(_ selection: AttachmentSelection) -> AttachmentSelection {
-            var value = selection
-            let before = changed.places
-            value.skillTags = renamed(value.skillTags, \.places)
-            value.serverTags = renamed(value.serverTags, \.places)
-            value.docTags = renamed(value.docTags, \.places)
-            // One place using the tag for several kinds is still one place.
-            changed.places = min(changed.places, before + 1)
-            return value
-        }
         for index in catalog.skills.indices { catalog.skills[index].tags = renamed(catalog.skills[index].tags, \.skills) }
         for index in mcp.servers.indices where mcp.servers[index].tags != nil { mcp.servers[index].tags = renamed(mcp.servers[index].tags ?? [], \.servers) }
         for index in docs.docs.indices { docs.docs[index].tags = renamed(docs.docs[index].tags, \.docs) }
-        for key in Array(config.selections.keys) { config.selections[key] = config.selections[key].map(renamed) }
-        config.projectDefaults = renamed(config.projectDefaults)
         guard changed.total > 0 else { throw SkillboxError.invalidInput("tag \(from) nie jest nigdzie używany") }
         try await store.save(catalog, config, mcp, docs)
         return changed

@@ -66,7 +66,7 @@ struct ContentView: View {
         .overlay { if model.isWorking { WorkingOverlay(progress: model.progress) } }
         .sheet(isPresented: $showGit) { AddGitView { url, path in await model.addGit(url, subpath: path) } }
         .sheet(isPresented: $showProject) {
-            ProjectEditor(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, claudePlugins: model.claudePluginLibrary, project: nil, initialSelection: model.projectDefaults) { project, selection in
+            ProjectEditor(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, claudePlugins: model.claudePluginLibrary, project: nil, initialSelection: AttachmentSelection(tools: model.enabledTools)) { project, selection in
                 await model.addProject(project, selection: selection)
             }
         }

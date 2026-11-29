@@ -2,7 +2,6 @@ import SwiftUI
 import SkillboxCore
 
 struct AttachmentPicker: View {
-    @Environment(\.enabledTools) private var enabledTools
     let skills: [Skill]
     let servers: [MCPServer]
     let docs: [AgentDoc]
@@ -21,39 +20,39 @@ struct AttachmentPicker: View {
         self._selection = selection; self.manageGitignore = manageGitignore; self.forMac = forMac
     }
 
+    /// Tags only filter and select in one go now. They are never stored in the selection, so a new
+    /// skill with that tag does not join a project by itself.
     private var availableTags: [String] { Array(Set(skills.flatMap(\.tags))).sorted() }
     private var mcpTags: [String] { Array(Set(servers.flatMap { $0.tags ?? [] })).sorted() }
-    private var docTags: [String] { Array(Set(docs.flatMap(\.tags))).sorted() }
-    private var matchedDocs: [AgentDoc] { docs.filter { covered($0.tags, by: Set(selection.docTags)) } }
-    /// Folded sections, shared by every form that uses the picker and kept between launches. A long
-    /// skill list folds away in one click and the servers below it come into view — the focus a tab
-    /// per kind would give, without a second tab holding unsaved changes out of sight.
-    /// `more` starts folded: the document and `.gitignore` are rarely touched, and its label says
-    /// what they are set to.
+    /// Folded sections, shared by every form that uses the picker and kept between launches.
     @AppStorage("AgentboxFoldedPickerSections") private var foldedStorage = "more"
     /// Narrows the skill and server lists, which run to dozens of entries. It only hides rows:
-    /// a ticked skill that does not match stays ticked, and the counts in the headers still say so.
+    /// a ticked item that does not match stays ticked, and the counts in the headers still say so.
     @State private var query = ""
     private var shownSkills: [Skill] { skills.filter { libraryMatches(name: $0.name, id: $0.id, tags: $0.tags, search: query, selectedTag: "") } }
     private var shownServers: [MCPServer] { servers.filter { libraryMatches(name: $0.name, id: $0.name, tags: $0.tags ?? [], search: query, selectedTag: "") } }
-    private var chosenSkills: Int { skills.count { SkillPick.isIncluded($0, in: selection) } }
-    private var chosenServers: Int { servers.count { selection.serverIDs.contains($0.id) || covered($0.tags ?? [], by: Set(selection.serverTags)) } }
+    private var chosenSkills: Int { selection.skillIDs.count }
+    private var chosenServers: Int { selection.serverIDs.count }
     private var chosenPlugins: Int { claudePlugins.count { selection.claudePluginIDs?.contains($0.id) == true } }
     private var noMatch: String { "Nic nie pasuje do „\(query)”." }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            GroupBox("Narzędzia") { CheckGrid(minimum: 110) { ForEach(enabledTools, id: \.self) { tool in Toggle(tool.rawValue.capitalized, isOn: setBinding(tool, in: toolsBinding)).toggleStyle(.checkbox).fixedSize() } }.padding(6) }
             TextField(includesServers ? "Szukaj skilli i serwerów MCP" : "Szukaj skilli", text: $query)
                 .textFieldStyle(.roundedBorder)
-            section("skills", title: "Skille", summary: summary(chosenSkills, of: skills.count, tags: selection.skillTags)) {
-                // Tags first: they decide which skills below arrive on their own.
-                if !availableTags.isEmpty { TagCheckGrid(title: "Tagi", tags: availableTags, selection: skillTagsBinding) }
+            section("skills", title: "Skille", summary: "wybrane \(chosenSkills) z \(skills.count)") {
+                HStack {
+                    if !availableTags.isEmpty { selectAllMenu(title: "Zaznacz wszystkie z tagiem", tags: availableTags, skillIDs: skills) }
+                    Spacer()
+                }
                 SkillCheckGrid(title: "Lista", skills: shownSkills, selection: $selection, emptyText: query.isEmpty ? "Biblioteka jest pusta." : noMatch)
             }
             if includesServers {
-                section("mcp", title: "Serwery MCP", summary: summary(chosenServers, of: servers.count, tags: selection.serverTags)) {
-                    if !mcpTags.isEmpty { TagCheckGrid(title: "Tagi", tags: mcpTags, selection: serverTagsBinding) }
+                section("mcp", title: "Serwery MCP", summary: "wybrane \(chosenServers) z \(servers.count)") {
+                    HStack {
+                        if !mcpTags.isEmpty { selectAllServerMenu(tags: mcpTags) }
+                        Spacer()
+                    }
                     GroupBox("Lista") {
                         if shownServers.isEmpty { Text(query.isEmpty ? "Brak serwerów w bibliotece." : noMatch).foregroundStyle(.secondary).padding(6).frame(maxWidth: .infinity, alignment: .leading) }
                         else { CheckGrid(minimum: 190) { ForEach(shownServers.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) { server in serverToggle(server) } }.padding(6) }
@@ -61,9 +60,8 @@ struct AttachmentPicker: View {
                 }
             }
             if !claudePlugins.isEmpty {
-                section("plugins", title: "Pluginy Claude", summary: summary(chosenPlugins, of: claudePlugins.count, tags: [])) { pluginSection }
+                section("plugins", title: "Pluginy Claude", summary: "wybrane \(chosenPlugins) z \(claudePlugins.count)") { pluginSection }
             }
-            if matchedDocs.count > 1 { docConflict }
             section("more", title: forMac ? "Dokument" : "Więcej opcji", summary: moreSummary) {
                 docSection
                 if let manageGitignore {
@@ -81,7 +79,6 @@ struct AttachmentPicker: View {
         }
     }
     private func expansion(_ key: String) -> Binding<Bool> {
-        // A search opens the lists it filters: a match inside a folded section would look like no match.
         Binding(get: { (!query.isEmpty && key != "more") || !folded.contains(key) }, set: { open in
             var keys = folded
             if open { keys.remove(key) } else { keys.insert(key) }
@@ -89,38 +86,43 @@ struct AttachmentPicker: View {
         })
     }
     private var folded: Set<String> { Set(foldedStorage.split(separator: ",").map(String.init)) }
-    private func summary(_ chosen: Int, of total: Int, tags: [String]) -> String {
-        "wybrane \(chosen) z \(total)" + (tags.isEmpty ? "" : " · " + tags.map { "#\($0)" }.joined(separator: " "))
+
+    /// Ticking every skill carrying a tag is a one-off action. The tag itself is not stored, so
+    /// removing it later never removes a skill behind the user's back.
+    private func selectAllMenu(title: String, tags: [String], skillIDs: [Skill]) -> some View {
+        Menu(title) {
+            ForEach(tags.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }, id: \.self) { tag in
+                Button("#\(tag)") {
+                    selection.skillIDs = Array(Set(selection.skillIDs).union(skillIDs.filter { $0.tags.contains(tag) }.map(\.id))).sorted()
+                }
+            }
+        }.fixedSize()
+    }
+    private func selectAllServerMenu(tags: [String]) -> some View {
+        Menu("Zaznacz wszystkie z tagiem") {
+            ForEach(tags.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }, id: \.self) { tag in
+                Button("#\(tag)") {
+                    selection.serverIDs = Array(Set(selection.serverIDs).union(servers.filter { ($0.tags ?? []).contains(tag) }.map(\.id))).sorted { $0.uuidString < $1.uuidString }
+                }
+            }
+        }.fixedSize()
     }
 
     private var moreSummary: String {
         var parts: [String] = []
         let named = selection.docIDs.first.flatMap { id in docs.first { $0.id == id }?.name }
-        parts.append("dokument: " + (named ?? (selection.docTags.isEmpty ? "brak" : selection.docTags.map { "#\($0)" }.joined(separator: " "))))
+        parts.append("dokument: " + (named ?? "brak"))
         if let manageGitignore { parts.append(".gitignore: " + (manageGitignore.wrappedValue ? "tak" : "nie")) }
         return parts.joined(separator: " · ")
     }
 
     // MARK: Bindings into the selection
     //
-    // The grids below speak `Set`, the stored selection speaks sorted `Array` — sorted so that
-    // ticking two boxes in a different order does not produce a different `selections.json`, and
-    // with it a snapshot that differs for no reason.
+    // The grids speak `Set`, the stored selection speaks sorted `Array` — sorted so that ticking two
+    // boxes in a different order does not produce a different `selections.json`.
 
-    private var toolsBinding: Binding<Set<Tool>> {
-        Binding(get: { Set(selection.tools) }, set: { selection.tools = $0.sorted { $0.rawValue < $1.rawValue } })
-    }
-    private var skillTagsBinding: Binding<Set<String>> {
-        Binding(get: { Set(selection.skillTags) }, set: { selection.skillTags = $0.sorted() })
-    }
     private var serverIDsBinding: Binding<Set<UUID>> {
         Binding(get: { Set(selection.serverIDs) }, set: { selection.serverIDs = $0.sorted { $0.uuidString < $1.uuidString } })
-    }
-    private var serverTagsBinding: Binding<Set<String>> {
-        Binding(get: { Set(selection.serverTags) }, set: { selection.serverTags = $0.sorted() })
-    }
-    private var docTagsBinding: Binding<Set<String>> {
-        Binding(get: { Set(selection.docTags) }, set: { selection.docTags = $0.sorted() })
     }
     private var pluginIDsBinding: Binding<Set<UUID>> { Binding(get: { Set(selection.claudePluginIDs ?? []) }, set: { selection.claudePluginIDs = $0.sorted { $0.uuidString < $1.uuidString } }) }
     private var pluginSection: some View {
@@ -133,9 +135,6 @@ struct AttachmentPicker: View {
         Binding(get: { selection.docIDs.first }, set: { selection.docIDs = $0.map { [$0] } ?? [] })
     }
 
-    /// A project can only ever have one `AGENTS.md`, so this is a single pick — not a checkbox grid
-    /// like skills and MCP servers. Tags can still match more than one document; that is a conflict
-    /// synchronization reports, so it is flagged before it gets that far.
     @ViewBuilder private var docSection: some View {
         GroupBox(forMac ? "Dokument (instrukcje globalne)" : "Dokument (AGENTS.md / CLAUDE.md)") {
             VStack(alignment: .leading, spacing: 8) {
@@ -144,25 +143,11 @@ struct AttachmentPicker: View {
                     ForEach(docs.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) { doc in Text(doc.name).tag(Optional(doc.id)) }
                 }
                 .help(forMac ? "Pełna treść trafia do ~/.claude/CLAUDE.md oraz AGENTS.md w ~/.codex, ~/.config/opencode i ~/.vibe — dla zaznaczonych narzędzi." : "Tekst trafia jako AGENTS.md; CLAUDE.md dostaje import @AGENTS.md.")
-                if !docTags.isEmpty { TagCheckGrid(title: "Tagi dokumentów", tags: docTags, selection: docTagsBinding) }
             }.padding(6)
         }
     }
-    private var docConflict: some View {
-        Label("Kilka dokumentów pasuje przez tagi naraz. Zostaw jeden tag albo wybierz dokument wprost.", systemImage: "exclamationmark.triangle.fill")
-            .font(.caption).foregroundStyle(.orange)
-    }
 
-    /// Tags are compared case-insensitively, the same way the sync resolves them.
-    private func covered(_ tags: [String], by wanted: Set<String>) -> Bool {
-        let lowered = Set(wanted.map { $0.lowercased() })
-        return !lowered.isDisjoint(with: tags.map { $0.lowercased() })
-    }
-    // A selected tag pulls the server in on its own; showing it checked-but-locked makes that visible.
-    // Servers have no exclusions in the model, so unlike a skill a tag-covered one cannot be dropped.
     private func serverToggle(_ server: MCPServer) -> some View {
-        let tagCovered = covered(server.tags ?? [], by: Set(selection.serverTags))
-        return Toggle(server.name, isOn: tagCovered ? .constant(true) : setBinding(server.id, in: serverIDsBinding)).toggleStyle(.checkbox)
-            .disabled(tagCovered).help(tagCovered ? "Wybrany przez tag MCP — odznacz tag, by go pominąć" : "")
+        Toggle(server.name, isOn: setBinding(server.id, in: serverIDsBinding)).toggleStyle(.checkbox)
     }
 }

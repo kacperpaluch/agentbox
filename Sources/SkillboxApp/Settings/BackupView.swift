@@ -1,8 +1,9 @@
 import SwiftUI
 import SkillboxCore
 
-/// Local backup and recovery live together: full backups protect the whole library, while
-/// snapshots provide short-term recovery of its metadata.
+/// Local backup and recovery live together: full backups protect the whole library, while snapshots
+/// provide short-term recovery of its metadata. One list answers "przywróć stan z…" — the user does
+/// not have to know which mechanism made a given point in time.
 struct BackupView: View {
     let model: AppModel
     var embedded = false
@@ -10,6 +11,21 @@ struct BackupView: View {
     @State private var fullBackupToDelete: FullBackupInfo?
     @State private var snapshotToRestore: LibrarySnapshot?
     @AppStorage("AgentboxAutoBackup") private var autoBackup = true
+
+    fileprivate struct Entry: Identifiable {
+        fileprivate enum Kind { case snapshot(LibrarySnapshot), full(FullBackupInfo) }
+        let kind: Kind
+        var id: String { kind.id }
+        var date: Date { kind.date }
+        var title: String { kind.title }
+        var detail: String { kind.detail }
+        var problem: String? { kind.problem }
+    }
+
+    private var entries: [Entry] {
+        (model.librarySnapshots.map { Entry(kind: .snapshot($0)) } + model.fullBackups.map { Entry(kind: .full($0)) })
+            .sorted { $0.date > $1.date }
+    }
 
     var body: some View {
         ScrollView {
@@ -27,44 +43,25 @@ struct BackupView: View {
                             Text("Ostatni pełny backup: \(latest.createdAt, format: .relative(presentation: .named)) (\(latest.createdAt, format: .dateTime))").rowMetadata()
                         } else { Text("Ostatni pełny backup: jeszcze żaden.").rowMetadata() }
                         if let error = model.automaticBackupError { Label(error, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange).textSelection(.enabled) }
-                        Text("Pełny workflow: Narzędzia → Odśwież bibliotekę i zsynchronizuj projekty.").rowMetadata()
                     }.padding(Space.row).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                snapshotsSection
-
-                Divider()
 
                 VStack(alignment: .leading, spacing: Space.section - 2) {
-                    Label("Pełny backup lokalny", systemImage: "externaldrive.fill.badge.plus").font(.title2.bold())
-                    Text("Cała biblioteka, projekty i wartości MCP. Powstaje raz dziennie; zostaje 14 ostatnich kopii.").foregroundStyle(.secondary)
-                    Label("Pliki są czytelne i niezaszyfrowane — nie udostępniaj folderu backups.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     HStack {
-                        Button("Utwórz teraz") { Task { await model.createFullBackup() } }.buttonStyle(.borderedProminent)
-                        Button("Odśwież listę") { Task { await model.loadFullBackups() } }.buttonStyle(.bordered)
+                        Label("Przywróć stan z…", systemImage: "clock.arrow.circlepath").font(.title2.bold())
                         Spacer()
-                        Text("\(model.rootPath)/backups/full").rowMetadata().textSelection(.enabled)
+                        Button("Utwórz pełny backup teraz") { Task { await model.createFullBackup() } }.buttonStyle(.borderedProminent)
+                        Button("Odśwież") { Task { await model.loadFullBackups(); await model.loadRecovery() } }.buttonStyle(.bordered)
                     }
-                    GroupBox("Dostępne pełne backupy") {
+                    Text("Pełny backup zastępuje całą bibliotekę, projekty i wartości MCP. Snapshot przywraca metadane: katalog, wybory, MCP i dokumenty; katalog skills zostaje bez zmian. Pliki projektów odtwarza synchronizacja. Zostaje 14 ostatnich pełnych kopii i 10 snapshotów.").foregroundStyle(.secondary)
+                    Label("Pliki są czytelne i niezaszyfrowane — nie udostępniaj folderu backups.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+
+                    if entries.isEmpty {
+                        Text("Brak kopii do przywrócenia.").rowMetadata()
+                    } else {
                         VStack(spacing: Space.row) {
-                            if model.fullBackups.isEmpty { Text("Brak pełnych backupów.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
-                            ForEach(model.fullBackups) { backup in
-                                HStack {
-                                    Image(systemName: backup.problem == nil ? "archivebox.fill" : "exclamationmark.triangle.fill").foregroundStyle(backup.problem == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.orange))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(backup.createdAt, format: .dateTime).rowTitle()
-                                        if let problem = backup.problem {
-                                            Text("Uszkodzony — nie da się go przywrócić: \(problem)").font(.caption).foregroundStyle(.orange).textSelection(.enabled)
-                                            Text(backup.name).rowMetadata()
-                                        } else {
-                                            Text("Agentbox \(backup.applicationVersion) · \(backup.name)").rowMetadata()
-                                        }
-                                    }
-                                    Spacer()
-                                    if backup.problem == nil { Button("Przywróć") { fullBackupToRestore = backup }.buttonStyle(.bordered) }
-                                    Button("Usuń", role: .destructive) { fullBackupToDelete = backup }.buttonStyle(.bordered)
-                                }
-                            }
-                        }.padding(Space.row)
+                            ForEach(entries) { entry in row(entry) }
+                        }
                     }
                 }
             }
@@ -87,35 +84,65 @@ struct BackupView: View {
         } message: { _ in Text("Obecny stan zostanie zachowany jako nowy snapshot. Wrócą metadane biblioteki, w tym mcp.json z wartościami MCP (np. tokenami) z tamtej chwili. Katalog skills zostaje bez zmian.") }
     }
 
-    private var snapshotsSection: some View {
-        VStack(alignment: .leading, spacing: Space.section - 2) {
-            HStack {
-                Label("Snapshoty biblioteki", systemImage: "clock.arrow.circlepath").font(.title2.bold())
-                Spacer()
-                Button("Odśwież") { Task { await model.loadRecovery() } }.buttonStyle(.bordered)
-            }
-            Text("10 ostatnich stanów katalogu, tagów i MCP, zapisywanych przed każdą ryzykowną operacją. Pliki projektów odtwarza synchronizacja.").foregroundStyle(.secondary)
-            if model.librarySnapshots.isEmpty {
-                Text("Brak snapshotów biblioteki.").rowMetadata()
-            } else {
-                VStack(spacing: Space.row) {
-                    ForEach(model.librarySnapshots) { snapshot in
-                        HStack {
-                            Image(systemName: "externaldrive").foregroundStyle(.tint)
-                            VStack(alignment: .leading, spacing: 2) {
-                                // When first: ten snapshots minutes apart are told apart by "5 minut temu", not by a timestamp.
-                                HStack(alignment: .firstTextBaseline, spacing: Space.row) {
-                                    Text(snapshot.date, format: .relative(presentation: .named)).rowTitle()
-                                    Text(snapshot.date, format: .dateTime).rowMetadata()
-                                }
-                                Text(snapshot.files.joined(separator: " · ")).rowMetadata()
-                            }
-                            Spacer()
-                            Button("Przywróć") { snapshotToRestore = snapshot }.buttonStyle(.bordered)
-                        }
-                    }
+    @ViewBuilder private func row(_ entry: Entry) -> some View {
+        HStack {
+            Image(systemName: entry.problem == nil ? "archivebox.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(entry.problem == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.orange))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.row) {
+                    Text(entry.date, format: .relative(presentation: .named)).rowTitle()
+                    Text(entry.date, format: .dateTime).rowMetadata()
+                }
+                Text(entry.detail).rowMetadata()
+                if let problem = entry.problem {
+                    Text("Uszkodzona — nie da się przywrócić: \(problem)").font(.caption).foregroundStyle(.orange).textSelection(.enabled)
                 }
             }
+            Spacer()
+            if entry.problem == nil {
+                Button("Przywróć") {
+                    switch entry.kind {
+                    case .snapshot(let snapshot): snapshotToRestore = snapshot
+                    case .full(let backup): fullBackupToRestore = backup
+                    }
+                }.buttonStyle(.bordered)
+            }
+            if case .full(let backup) = entry.kind {
+                Button("Usuń", role: .destructive) { fullBackupToDelete = backup }.buttonStyle(.bordered)
+            }
+        }
+    }
+}
+
+fileprivate extension BackupView.Entry.Kind {
+    var id: String {
+        switch self {
+        case .snapshot(let value): return "snapshot/\(value.name)"
+        case .full(let value): return "full/\(value.name)"
+        }
+    }
+    var date: Date {
+        switch self {
+        case .snapshot(let value): return value.date
+        case .full(let value): return value.createdAt
+        }
+    }
+    var title: String {
+        switch self {
+        case .snapshot: return "Snapshot metadanych"
+        case .full(let value): return "Pełny backup · Agentbox \(value.applicationVersion)"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .snapshot(let value): return value.name
+        case .full(let value): return value.name
+        }
+    }
+    var problem: String? {
+        switch self {
+        case .snapshot: return nil
+        case .full(let value): return value.problem
         }
     }
 }

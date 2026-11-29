@@ -85,11 +85,11 @@ public enum AgentboxCommand {
             return ["Zapisano tagi"]
         case "tags":
             if rest.isEmpty {
-                return try await service.tagSummaries().map { "\($0.name)\tskille: \($0.skills)\tserwery: \($0.servers)\tdokumenty: \($0.docs)\tmiejsca: \($0.places)" }
+                return try await service.tagSummaries().map { "\($0.name)\tskille: \($0.skills)\tserwery: \($0.servers)\tdokumenty: \($0.docs)" }
             }
             guard rest.count == 3, rest[0] == "rename" else { throw UsageError(usage("tags")) }
             let changed = try await service.renameTag(rest[1], to: rest[2])
-            return ["Zmieniono \(rest[1]) na \(changed.name): skille \(changed.skills), serwery \(changed.servers), dokumenty \(changed.docs), miejsca \(changed.places)"]
+            return ["Zmieniono \(rest[1]) na \(changed.name): skille \(changed.skills), serwery \(changed.servers), dokumenty \(changed.docs)"]
         case "update":
             guard let target = rest.first else { throw UsageError(usage("update")) }
             let plan = try await service.previewSkillUpdates(ids: target == "--all" ? nil : [target])
@@ -154,18 +154,6 @@ public enum AgentboxCommand {
         case "completion" where rest == ["zsh"]: return [zshCompletion()]
         default: throw UsageError("Nieznana komenda: \(command)\n\n" + help)
         }
-    }
-
-    /// `--tools`, defaulting to the clients this Mac uses. A misspelt name used to be dropped
-    /// silently, and naming a switched-off client would save a choice no sync acts on.
-    static func tools(in args: [String], service: SkillboxService, default fallback: [Tool]? = nil) async throws -> [Tool] {
-        let enabled = try await service.enabledTools()
-        guard let raw = option("--tools", in: args) else { return fallback ?? enabled }
-        let parsed = try raw.split(separator: ",").map { try tool(String($0)) }
-        if let off = parsed.first(where: { !enabled.contains($0) }) {
-            throw SkillboxError.commandFailed("\(off.rawValue) jest wyłączone w ustawieniach — włącz je: agentbox tools set \((enabled + [off]).map(\.rawValue).joined(separator: ","))")
-        }
-        return parsed
     }
 
     static func tool(_ raw: String) throws -> Tool {

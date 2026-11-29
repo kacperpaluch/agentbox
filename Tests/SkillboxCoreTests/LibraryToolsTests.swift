@@ -21,9 +21,9 @@ final class LibraryToolsTests: AgentboxTestCase {
 
     // MARK: Tags
 
-    /// The rename reaches the entries *and* the places attaching by the tag, so a project that picks
-    /// skills by it keeps them — nothing is about to be removed from it at the next sync.
-    func testRenamingATagKeepsProjectsAttachedThroughIt() async throws {
+    /// The rename reaches the entries carrying the tag. A project names items directly, so it keeps
+    /// them — nothing is about to be removed from it at the next sync.
+    func testRenamingATagKeepsDirectlyAssignedItemsInProjects() async throws {
         let root = try temp()
         let service = try SkillboxService(root: root.appending(path: "data"))
         _ = try await service.addLocal(path: try skill("demo", in: root).path)
@@ -33,14 +33,13 @@ final class LibraryToolsTests: AgentboxTestCase {
         let doc = try await service.createDoc(id: "zasady", name: "Zasady", tags: ["web"], content: "tekst")
         let folder = root.appending(path: "project")
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let project = try await service.addProject(Project(name: "p", path: folder.path), selection: AttachmentSelection(tools: [.claude], skillTags: ["web"], serverTags: ["web"], docTags: ["web"]))
+        let project = try await service.addProject(Project(name: "p", path: folder.path), selection: AttachmentSelection(tools: [.claude], skillIDs: ["demo"], serverIDs: [server.id], docIDs: [doc.id]))
         _ = try await service.syncProjectTransaction(projectID: project.id)
 
         let changed = try await service.renameTag("web", to: "Frontend")
 
         XCTAssertEqual(changed.name, "frontend")
         XCTAssertEqual([changed.skills, changed.servers, changed.docs], [1, 1, 1])
-        XCTAssertGreaterThanOrEqual(changed.places, 1)
         let preview = try await service.previewProjectSync(projectID: project.id)
         XCTAssertTrue(preview.skills.allSatisfy { $0.removed.isEmpty }, "skill zostaje w projekcie: \(preview.skills.map(\.removed))")
         XCTAssertTrue(preview.mcp.allSatisfy { $0.removed.isEmpty }, "serwer zostaje w projekcie")

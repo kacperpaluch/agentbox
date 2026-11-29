@@ -74,7 +74,7 @@ final class BackupTests: AgentboxTestCase {
 
         let restored = try await service.selection(for: .project(project.id))
         XCTAssertEqual(restored.skillIDs, ["demo"])
-        XCTAssertEqual(restored.tools, [.claude])
+        XCTAssertEqual(restored.tools, Tool.allCases)
     }
     /// A restore that fails partway must leave the library exactly as it found it. Files it had
     /// already overwritten are put back — and a file the library did not have at all is removed

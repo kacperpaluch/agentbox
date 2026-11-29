@@ -25,72 +25,42 @@ extension AgentboxCommand {
                 }
             }
         case "add" where rest.count >= 3:
-            let tools = try await Self.tools(in: args, service: service)
-            // `--defaults` starts from the template the window offers first; without it the project
-            // starts empty, as it always has from the terminal.
-            guard args.contains("--defaults") else {
-                return ["Dodano projekt \(try await service.addProject(name: rest[1], path: rest[2], tools: tools).name)"]
-            }
-            var selection = try await service.projectDefaults()
-            if option("--tools", in: args) != nil || selection.tools.isEmpty { selection.tools = tools }
-            let added = try await service.addProject(Project(name: rest[1], path: rest[2]), selection: selection)
-            return ["Dodano projekt \(added.name) z domyślnymi ustawieniami"]
+            return ["Dodano projekt \(try await service.addProject(name: rest[1], path: rest[2]).name)"]
         // The project editor: only what the command names changes. A project following its folder
         // can still be renamed or moved, but its attachments belong to the folder.
+        // The project editor: only what the command names changes. Several project names apply the
+        // same choice to each of them in one save — the bulk edit the window offers.
         case "set" where rest.count >= 2:
-            guard var project = try await service.storedProjects().first(where: { $0.name == rest[1] }) else { throw SkillboxError.projectNotFound(rest[1]) }
-            var selection = try await service.storedSelection(for: .project(project.id))
-            let namesSelection = try await applySelectionOptions(args, to: &selection, service: service)
+            var names: [String] = []
+            for value in rest.dropFirst(1) {
+                if value.hasPrefix("--") { break }
+                names.append(value)
+            }
+            guard !names.isEmpty else { throw UsageError(projectUsage) }
+            let projects = try await service.storedProjects().filter { names.contains($0.name) }
+            if let missing = names.first(where: { name in !projects.contains { $0.name == name } }) { throw SkillboxError.projectNotFound(missing) }
+            if names.count > 1, option("--name", in: args) != nil || option("--path", in: args) != nil {
+                throw SkillboxError.invalidInput("--name i --path zmieniają jeden projekt — podaj jedną nazwę")
+            }
+            var selection = try await service.selection(for: .project(projects[0].id))
+            _ = try await applySelectionOptions(args, to: &selection, service: service)
             let gitignore = try onOff("--gitignore", in: args)
-            if project.overridesRoot != true, let root = try await service.projectRoots().first(where: { $0.id == project.rootID }), namesSelection || gitignore != nil {
-                throw SkillboxError.invalidInput("projekt \(project.name) korzysta z ustawień folderu \(root.name) — zmień je dla całego folderu: agentbox project root-set \(root.name) …, albo nadaj projektowi własne: agentbox project own \(project.name)")
+            if names.count == 1, var project = projects.first {
+                if let name = option("--name", in: args) { project.name = name }
+                if let path = option("--path", in: args) { project.path = URL(fileURLWithPath: path).standardizedFileURL.path }
+                if let gitignore { project.manageGitignore = gitignore }
+                try await service.updateProject(project, selection: selection)
+                return ["Zapisano projekt \(project.name) — sprawdź podgląd: agentbox sync project \(project.name) --dry-run"]
             }
-            if let name = option("--name", in: args) { project.name = name }
-            if let path = option("--path", in: args) { project.path = URL(fileURLWithPath: path).standardizedFileURL.path }
-            if let gitignore { project.manageGitignore = gitignore }
-            try await service.updateProject(project, selection: selection)
-            return ["Zapisano projekt \(project.name) — sprawdź podgląd: agentbox sync project \(project.name) --dry-run"]
-        // „Ustawienia: Własne” in the inspector.
-        case "own" where rest.count >= 2:
-            let project = try await resolve(rest[1], service: service)
-            try await service.useOwnSettings(projectID: project.id)
-            return ["\(project.name) ma teraz własne ustawienia — zaczyna od tego, co dziedziczył z folderu. Zmieniaj je: agentbox project set \(project.name) …"]
-        // „Ustawienia: Z folderu”. The project's own choice is dropped, so it asks first, like the window.
-        case "follow" where rest.count >= 2:
-            var projects: [Project] = []
-            for name in rest.dropFirst() where !name.hasPrefix("--") { projects.append(try await resolve(name, service: service)) }
-            guard args.contains("--yes") else {
-                return ["Przełączenie na ustawienia folderu usunie własne ustawienia: \(projects.map(\.name).joined(separator: ", "))", "Dodaj --yes, aby przełączyć."]
-            }
-            try await service.followRoot(projectIDs: projects.map(\.id))
-            return ["Przełączono na ustawienia folderu: \(projects.map(\.name).joined(separator: ", ")) — uruchom agentbox sync all, żeby zapisać zmiany w plikach"]
-        case "defaults":
-            var selection = try await service.projectDefaults()
-            guard try await applySelectionOptions(args, to: &selection, service: service) else { return try await describe(selection, service: service) }
-            try await service.setProjectDefaults(selection)
-            return ["Zapisano domyślne ustawienia nowych projektów; istniejące zostają bez zmian"] + (try await describe(selection, service: service))
+            let ids = projects.map { $0.id }
+            try await service.setSelection(selection, forProjects: ids, manageGitignore: gitignore)
+            return ["Zapisano \(PolishNoun.project(projects.count)): \(projects.map(\.name).joined(separator: ", ")) — sprawdź podgląd: agentbox sync all --dry-run"]
         case "root-set" where rest.count >= 2:
             guard var root = try await service.projectRoots().first(where: { $0.name == rest[1] }) else { throw SkillboxError.projectNotFound("folder \(rest[1])") }
-            var selection = try await service.storedSelection(for: .root(root.id))
-            _ = try await applySelectionOptions(args, to: &selection, service: service)
             if let name = option("--name", in: args) { root.name = name }
-            if let gitignore = try onOff("--gitignore", in: args) { root.manageGitignore = gitignore }
             if let watch = try onOff("--watch", in: args) { root.watchesNewFolders = watch }
-            try await service.updateProjectRoot(root, selection: selection)
-            let followers = try await service.storedProjects().filter { $0.rootID == root.id && $0.overridesRoot != true }.count
-            return ["Zapisano ustawienia folderu \(root.name) (\(PolishNoun.project(followers)) na wspólnych ustawieniach) — sprawdź podgląd: agentbox sync all --dry-run"]
-        case "root-remove" where rest.count >= 2:
-            guard let root = try await service.projectRoots().first(where: { $0.name == rest[1] }) else { throw SkillboxError.projectNotFound("folder \(rest[1])") }
-            try await service.deleteProjectRoot(id: root.id)
-            return ["Usunięto wspólne ustawienia folderu \(root.name); projekty zachowały to, co dziedziczyły"]
-        case "add-tool" where rest.count >= 2:
-            let added = try await Self.tools(in: ["--tools", rest[1]], service: service)
-            var lines: [String] = []
-            for tool in added {
-                let changed = try await service.addToolEverywhere(tool)
-                lines.append("Dodano \(tool.rawValue): \(changed.folders) folderów, \(changed.projects) projektów z własnymi ustawieniami")
-            }
-            return lines + ["Pliki powstaną przy synchronizacji — sprawdź podgląd: agentbox sync all --dry-run"]
+            try await service.updateProjectRoot(root)
+            return ["Zapisano folder \(root.name); jego projekty zachowują własne ustawienia"]
         case "adopt" where rest.count >= 2:
             let project = try await resolve(rest[1], service: service)
             let candidates = try await service.adoptableSkills(projectID: project.id)
@@ -137,38 +107,14 @@ extension AgentboxCommand {
             let removed = try await service.deleteMissingProjects()
             return removed.isEmpty ? ["Wszystkie foldery projektów istnieją; nic nie usunięto."] : ["Usunięto z Agentbox projekty bez folderu: \(removed.map(\.name).joined(separator: ", "))"]
         case "root-add" where rest.count >= 3:
-            let tools = try await Self.tools(in: args, service: service)
             let folderURL = URL(fileURLWithPath: rest[2]).standardizedFileURL
             // `--folders` picks subfolders by name; without it nothing is added yet and the folder's
             // own scan proposes everything it holds.
             let picked = csv("--folders", in: args).map { folderURL.appending(path: $0).path }
-            let root = ProjectRoot(name: rest[1], path: folderURL.path, manageGitignore: args.contains("--gitignore"), watchesNewFolders: !args.contains("--no-watch"))
-            let selection = AttachmentSelection(tools: tools, skillIDs: csv("--skills", in: args), skillTags: csv("--tags", in: args))
+            let root = ProjectRoot(name: rest[1], path: folderURL.path, watchesNewFolders: !args.contains("--no-watch"))
+            let selection = AttachmentSelection(skillIDs: csv("--skills", in: args))
             let stored = try await service.addProjectRoot(root, folders: picked, selection: selection)
             return ["Dodano folder nadrzędny \(stored.name) (\(PolishNoun.project(picked.count)))"]
-        case "root-adopt" where rest.count >= 3:
-            // Existing projects in the folder join it; --keep-own names the ones that stay on their
-            // own settings instead of the folder's.
-            let folderURL = URL(fileURLWithPath: rest[2]).standardizedFileURL
-            // Compared after symlinks are resolved: a project added through a link is still inside.
-            let resolvedFolder = folderURL.resolvingSymlinksInPath().path
-            let inside = try await service.storedProjects().filter { URL(fileURLWithPath: $0.path).standardizedFileURL.resolvingSymlinksInPath().deletingLastPathComponent().path == resolvedFolder }
-            guard !inside.isEmpty else { throw SkillboxError.projectNotFound("brak projektów w \(folderURL.path)") }
-            let keepOwn = Set(csv("--keep-own", in: args))
-            let owners = inside.filter { keepOwn.contains($0.name) }.map(\.id)
-            let followers = inside.filter { !keepOwn.contains($0.name) }.map(\.id)
-            let tools = try await Self.tools(in: args, service: service, default: [])
-            let root = ProjectRoot(name: rest[1], path: folderURL.path, manageGitignore: args.contains("--gitignore"), watchesNewFolders: !args.contains("--no-watch"))
-            // Without --tools the folder starts from the union of what its projects use today, so
-            // adopting them never silently drops a client one of them was configured for.
-            // The selection itself, not `listProjects()`: that one hides clients switched off in the
-            // settings, and the folder would lose them for good.
-            var existing: [Tool] = []
-            for project in inside { existing += try await service.selection(for: .project(project.id)).tools }
-            let selection = AttachmentSelection(tools: tools.isEmpty ? Array(Set(existing)).sorted { $0.rawValue < $1.rawValue } : tools,
-                                                skillIDs: csv("--skills", in: args), skillTags: csv("--tags", in: args))
-            let stored = try await service.adoptProjectsIntoRoot(root, following: followers, keepingOwnSettings: owners, selection: selection)
-            return ["Utworzono folder nadrzędny \(stored.name): \(PolishNoun.project(followers.count)) na wspólnych ustawieniach, \(owners.count) z własnymi"]
         case "roots":
             let roots = try await service.projectRoots()
             guard !roots.isEmpty else { return ["Brak folderów nadrzędnych."] }
@@ -176,7 +122,7 @@ extension AgentboxCommand {
             return roots.map { root in
                 let count = projects.filter { $0.rootID == root.id }.count
                 let watching = root.watchesNewFolders ? "wykrywa nowe" : "bez wykrywania"
-                return "\(root.name)\t\(root.path)\t\(PolishNoun.project(count))\t\(watching)\t\(root.tools.map(\.rawValue).joined(separator: ","))"
+                return "\(root.name)\t\(root.path)\t\(PolishNoun.project(count))\t\(watching)"
             }
         case "scan":
             let found = try await detected(rest, service: service, args: args)
@@ -218,24 +164,12 @@ extension AgentboxCommand {
     /// changes nothing. Returns whether any option was named.
     static func applySelectionOptions(_ args: [String], to selection: inout AttachmentSelection, service: SkillboxService) async throws -> Bool {
         var named = false
-        if option("--tools", in: args) != nil {
-            let tools = try await Self.tools(in: args, service: service)
-            guard !tools.isEmpty else { throw SkillboxError.invalidInput("--tools musi wskazać co najmniej jedno narzędzie") }
-            selection.tools = tools; named = true
-        }
         let skills = try await service.listSkills().map(\.id)
         if option("--skills", in: args) != nil {
             let ids = csv("--skills", in: args)
             try SkillboxService.requireKnown(ids, among: skills, kind: "skille")
             selection.skillIDs = ids
-            selection.excludedSkillIDs.removeAll { ids.contains($0) }
             named = true
-        }
-        if option("--tags", in: args) != nil { selection.skillTags = csv("--tags", in: args); named = true }
-        if option("--exclude", in: args) != nil {
-            let ids = csv("--exclude", in: args)
-            try SkillboxService.requireKnown(ids, among: skills, kind: "skille")
-            selection.excludedSkillIDs = ids; named = true
         }
         if option("--servers", in: args) != nil {
             let servers = try await service.mcpConfiguration().servers
@@ -244,13 +178,12 @@ extension AgentboxCommand {
             guard unknown.isEmpty else { throw SkillboxError.mcpConflict("nieznane serwery MCP: \(unknown.sorted().joined(separator: ", ")) — nic nie zmieniono") }
             selection.serverIDs = servers.filter { names.contains($0.name) }.map(\.id); named = true
         }
-        if option("--server-tags", in: args) != nil { selection.serverTags = csv("--server-tags", in: args); named = true }
         if option("--docs", in: args) != nil {
             let ids = csv("--docs", in: args)
             try SkillboxService.requireKnown(ids, among: try await service.docsConfiguration().docs.map(\.id), kind: "dokumenty")
+            guard ids.count <= 1 else { throw SkillboxError.docConflict("projekt może mieć jeden dokument: \(ids.sorted().joined(separator: ", "))") }
             selection.docIDs = ids; named = true
         }
-        if option("--doc-tags", in: args) != nil { selection.docTags = csv("--doc-tags", in: args); named = true }
         if option("--plugins", in: args) != nil {
             var ids: [UUID] = []
             for name in csv("--plugins", in: args) { ids.append(try await resolvePlugin(name, service: service).id) }
@@ -267,12 +200,8 @@ extension AgentboxCommand {
         return [
             "narzędzia\t\(list(selection.tools.map(\.rawValue)))",
             "skille\t\(list(selection.skillIDs))",
-            "tagi skilli\t\(list(selection.skillTags))",
-            "wykluczone\t\(list(selection.excludedSkillIDs))",
             "serwery MCP\t\(list(selection.serverIDs.map { servers[$0] ?? $0.uuidString }))",
-            "tagi serwerów\t\(list(selection.serverTags))",
             "dokumenty\t\(list(selection.docIDs))",
-            "tagi dokumentów\t\(list(selection.docTags))",
             "pluginy\t\(list((selection.claudePluginIDs ?? []).map { plugins[$0] ?? $0.uuidString }))"
         ]
     }

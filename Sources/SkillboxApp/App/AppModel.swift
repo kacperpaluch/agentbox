@@ -41,8 +41,6 @@ import SkillboxCore
     /// Every place's attachments, exactly as `selections.json` holds them. One map for projects,
     /// parent folders and this Mac alike — the Mac under the key `"global"`.
     var selections: [String: AttachmentSelection] = [:]
-    /// A local template used only to prefill the editor for a newly added project.
-    var projectDefaults = AttachmentSelection(tools: Tool.allCases)
     /// Clients this Mac uses. Pickers offer only these; the others are skipped by every sync.
     var enabledTools = Tool.allCases
     var claudePluginLibrary: [ClaudePluginDefinition] = []
@@ -158,7 +156,6 @@ import SkillboxCore
             docs = try await service?.docsConfiguration() ?? DocsConfiguration()
             claudePluginLibrary = try await service?.libraryClaudePlugins() ?? []
             selections = try await service?.allSelections() ?? [:]
-            projectDefaults = try await service?.projectDefaults() ?? AttachmentSelection(tools: Tool.allCases)
             enabledTools = try await service?.enabledTools() ?? Tool.allCases
             if !skills.contains(where: { $0.id == selection }) { selection = skills.first?.id }
             await loadMarkdown()
@@ -217,7 +214,6 @@ import SkillboxCore
         }
     }
     func root(for project: Project) -> ProjectRoot? { project.rootID.flatMap { id in projectRoots.first { $0.id == id } } }
-    func inheritsRoot(_ project: Project) -> Bool { project.overridesRoot != true && root(for: project) != nil }
     func storedProject(id: UUID) -> Project? { storedProjects.first { $0.id == id } }
     @discardableResult
     func addBatch(_ request: BatchProjectRequest) async -> Bool {
@@ -232,13 +228,8 @@ import SkillboxCore
         }
     }
     @discardableResult
-    func adoptGroupIntoRoot(_ root: ProjectRoot, following: [UUID], keepingOwnSettings: [UUID], selection: AttachmentSelection, treatingExistingAsKnown: Bool) async -> Bool {
-        await performing { _ = try await self.requireService().adoptProjectsIntoRoot(root, following: following, keepingOwnSettings: keepingOwnSettings, selection: selection, treatingExistingAsKnown: treatingExistingAsKnown); self.message = "Utworzono folder \(root.name); na wspólnych ustawieniach: \(PolishNoun.project(following.count))" }
-    }
-
-    @discardableResult
-    func saveRoot(_ root: ProjectRoot, selection: AttachmentSelection) async -> Bool { await performing { try await self.requireService().updateProjectRoot(root, selection: selection); self.message = "Zapisano ustawienia folderu \(root.name)" } }
-    func deleteRoot(_ root: ProjectRoot) async { await perform { try await self.requireService().deleteProjectRoot(id: root.id); self.message = "Usunięto ustawienia folderu \(root.name); projekty zachowały to, co dziedziczyły" } }
+    func saveRoot(_ root: ProjectRoot) async -> Bool { await performing { try await self.requireService().updateProjectRoot(root); self.message = "Zapisano folder \(root.name)" } }
+    func deleteRoot(_ root: ProjectRoot) async { await perform { try await self.requireService().deleteProjectRoot(id: root.id); self.message = "Folder \(root.name) przestał być grupą; projekty zachowały własne ustawienia" } }
     func clearIgnoredFolders(_ root: ProjectRoot) async { await perform { try await self.requireService().clearIgnoredFolders(rootID: root.id); self.message = "Wyczyszczono pominięte podfoldery w \(root.name)" } }
     @discardableResult
     func ignoreDetected(_ folders: [DetectedProjectFolder]) async -> Bool { await performing { try await self.requireService().ignoreDetectedFolders(folders); self.message = "Pominięto \(PolishNoun.subfolder(folders.count))" } }
@@ -387,43 +378,25 @@ import SkillboxCore
     func selectedClaudePluginIDs(for project: Project) async throws -> [UUID] { try await requireService().selectedClaudePluginIDs(projectID: project.id) }
     func saveClaudePluginSelection(project: Project, ids: [UUID]) async { await perform { try await self.requireService().setClaudePluginSelection(projectID: project.id, ids: ids); self.message = "Zapisano pluginy Claude dla \(project.name)" } }
     @discardableResult
-    func installClaudePlugin(project: Project, marketplace: String?, plugin: String, scope: ClaudePluginScope) async -> Bool {
-        await performing {
-            try await self.requireService().installClaudePlugin(projectPath: project.path, marketplace: marketplace, plugin: plugin, scope: scope)
-            self.message = "Zainstalowano plugin Claude w projekcie \(project.name)"
-        }
-    }
-    func uninstallClaudePlugin(project: Project, plugin: ClaudePlugin) async {
-        await perform {
-            let deselected = try await self.requireService().uninstallClaudePlugin(projectPath: project.path, plugin: plugin)
-            self.message = deselected
-                ? "Usunięto plugin \(plugin.id) i wybór z biblioteki, więc synchronizacja go nie przywróci"
-                : "Usunięto plugin \(plugin.id)"
-        }
-    }
-    @discardableResult
     func addProject(_ project: Project, selection: AttachmentSelection) async -> Bool { await performing { _ = try await self.requireService().addProject(project, selection: selection); self.message = "Dodano projekt" } }
     @discardableResult
     func updateProject(_ project: Project, selection: AttachmentSelection) async -> Bool { await performing { try await self.requireService().updateProject(project, selection: selection); self.message = "Zapisano projekt" } }
-    /// The inspector's save. A project that follows its folder has no choice of its own, so the
-    /// change lands on the folder — and on every project following it, which the inspector says
-    /// before the click. Otherwise it is the project's own record, written the way its editor did.
+    /// The inspector's save. Every project owns its choice, so this writes that project's record.
     @discardableResult
     func saveAttachments(_ selection: AttachmentSelection, manageGitignore: Bool, for project: Project) async -> Bool {
-        if inheritsRoot(project), var folder = root(for: project) {
-            folder.tools = selection.tools; folder.skillIDs = selection.skillIDs; folder.tags = selection.skillTags
-            folder.excludedSkillIDs = selection.excludedSkillIDs.isEmpty ? nil : selection.excludedSkillIDs
-            folder.manageGitignore = manageGitignore
-            return await saveRoot(folder, selection: selection)
-        }
         guard var stored = storedProject(id: project.id) else { reportError(SkillboxError.projectNotFound(project.name)); return false }
-        stored.tools = selection.tools; stored.skillIDs = selection.skillIDs; stored.tags = selection.skillTags
-        stored.excludedSkillIDs = selection.excludedSkillIDs.isEmpty ? nil : selection.excludedSkillIDs
+        stored.tools = selection.tools; stored.skillIDs = selection.skillIDs
         stored.manageGitignore = manageGitignore
         return await updateProject(stored, selection: selection)
     }
-    /// How many projects a change to this folder's settings reaches.
-    func followers(of root: ProjectRoot) -> Int { storedProjects.count { $0.rootID == root.id && $0.overridesRoot != true } }
+    /// The bulk edit: one form, one save, every selected project gets the same choice.
+    @discardableResult
+    func saveAttachments(_ selection: AttachmentSelection, manageGitignore: Bool, for projects: [Project]) async -> Bool {
+        await performing {
+            try await self.requireService().setSelection(selection, forProjects: projects.map(\.id), manageGitignore: manageGitignore)
+            self.message = "Zapisano wybór dla \(PolishNoun.project(projects.count))"
+        }
+    }
     /// The state already loaded here, in the shape the core expects. Rebuilding it costs nothing and
     /// lets the whole app answer "what is attached to this place" through the very same code a sync
     /// runs, instead of six accessors that each reimplemented the inheritance rule.
@@ -435,21 +408,14 @@ import SkillboxCore
         return config
     }
 
-    /// What is attached to a place. `resolvingInheritance` picks between the two questions the UI
-    /// actually asks: what a project *uses* (the folder's settings, when it follows one) and what is
-    /// *written down* for it (its own record, which an editor must show so saving cannot silently
-    /// freeze a copy of the folder onto the project).
-    func selection(for target: SelectionTarget, resolvingInheritance: Bool = false) -> AttachmentSelection {
-        SkillboxService.selection(for: target, config: localConfiguration, resolvingInheritance: resolvingInheritance)
+    /// What is attached to a place. A project's own record, or this Mac's.
+    func selection(for target: SelectionTarget) -> AttachmentSelection {
+        SkillboxService.selection(for: target, config: localConfiguration)
     }
 
     @discardableResult
     func saveSelection(_ selection: AttachmentSelection, for target: SelectionTarget, named name: String) async -> Bool {
         await performing { try await self.requireService().setSelection(selection, for: target); self.message = "Zapisano ustawienia: \(name)" }
-    }
-    @discardableResult
-    func saveProjectDefaults(_ selection: AttachmentSelection) async -> Bool {
-        await performing { try await self.requireService().setProjectDefaults(selection); self.message = "Zapisano domyślne ustawienia nowych projektów" }
     }
     @discardableResult
     func setEnabledTools(_ tools: [Tool]) async -> Bool {
@@ -483,16 +449,6 @@ import SkillboxCore
             self.message = removingFiles ? "Usunięto \(PolishNoun.project(projects.count)) i \(PolishNoun.item(removed)) z ich folderów" : "Usunięto z Agentbox: \(PolishNoun.project(projects.count)); pliki w ich folderach zostały bez zmian"
         }
     }
-    /// Projects with their own settings go back to their folder's. Files change at the next sync.
-    func followRoot(_ projects: [Project]) async {
-        await perform {
-            try await self.requireService().followRoot(projectIDs: projects.map(\.id))
-            self.message = "Przełączono na ustawienia folderu: \(PolishNoun.project(projects.count)); zsynchronizuj, by zmiany trafiły do plików"
-        }
-    }
-    /// A project in its folder with settings of its own — the ones `followRoot` can switch back.
-    func hasOwnSettingsInRoot(_ project: Project) -> Bool { root(for: project) != nil && !inheritsRoot(project) }
-
     /// Read from disk, not from the last status check: what a synchronization is about to leave out.
     func projectsWithoutFolder(in ids: Set<UUID>?) async -> [Project] {
         do { return try await requireService().projectsWithoutFolder().filter { ids?.contains($0.id) ?? true } }
@@ -629,7 +585,6 @@ import SkillboxCore
     func mcpServerDraftJSON(_ server: MCPServer, fields: [MCPManagedField]) async throws -> String { try await requireService().mcpServerDraftJSON(server, fields: fields) }
     func mcpServerDraft(fromJSON json: String, name: String) async throws -> (server: MCPServer, fields: [MCPManagedField]) { try await requireService().mcpServerDraft(fromJSON: json, name: name) }
     /// Throws instead of answering "": an empty editor would look like a library without servers.
-    func exportMCPConfigurationJSON() async throws -> String { try await requireService().exportMCPConfigurationJSON(mcp.servers) }
     func updateMCPServerJSON(_ id: UUID, name: String, json: String, enabled: Bool, tags: [String]) async -> Bool {
         isWorking = true; defer { isWorking = false }
         do {
@@ -657,134 +612,6 @@ import SkillboxCore
     func addDocTags(_ ids: Set<String>, text: String) async -> Bool { await performing { try await self.requireService().addDocTags(docIDs: Array(ids), tags: Self.csv(text)); self.message = "Dodano tagi do \(PolishNoun.documentGenitive(ids.count))" } }
     func deleteDoc(_ id: String) async { await perform { try await self.requireService().deleteDoc(id: id); self.message = "Usunięto dokument \(id)" } }
     func previewMCP(_ project: Project) async throws -> [MCPPreview] { try await requireService().previewMCP(projectID: project.id) }
-    /// Server names Codex/Claude Code declare globally, straight from disk — the same source
-    /// `GlobalMCPServersView` reads, but unfiltered by any one project's assignments, for the
-    /// "MCP globalne" tab's server-by-server overview.
-    /// A file that cannot be read comes back as `error`, so the tab does not claim there are none.
-    func globalMCPServerNames(tool: Tool) -> (names: [String], error: String?) {
-        do {
-            switch tool {
-            case .codex: return (try GlobalMCPDiscovery.codexGlobalServerNames(), nil)
-            case .claude: return (try GlobalMCPDiscovery.claudeGlobalServerNames(), nil)
-            case .opencode, .vibe: return ([], nil)
-            }
-        } catch { return ([], error.localizedDescription) }
-    }
-    /// One row in the "MCP globalne" tab: a single real project that can see the tool's global
-    /// servers, together with the selection whose opt-out actually governs it — its own id, or its
-    /// parent folder's while it still follows the folder. Rows are built from projects rather than
-    /// from selections so no project can be missing from the list, and none can show up under a tool
-    /// it does not use.
-    struct GlobalMCPRow: Identifiable, Hashable {
-        let project: Project
-        /// Where the opt-out is stored: `project.id`, or the folder's id while `inherits` is true.
-        let selectionID: UUID
-        /// Still sharing the folder's settings, so its checkbox reflects a decision made for the
-        /// whole folder until the project is given settings of its own.
-        let inherits: Bool
-        var id: UUID { project.id }
-    }
-    struct GlobalMCPGroup: Identifiable, Hashable {
-        let key: String
-        let name: String
-        let rows: [GlobalMCPRow]
-        var id: String { key }
-    }
-
-    /// Every project that uses `tool`, grouped the way Projekty groups them: by parent folder, with
-    /// a folder that has shared settings named after the folder. Projects inheriting one folder all
-    /// point at the same `selectionID`, so their checkboxes stay in sync until one is split off.
-    func globalMCPGroups(tool: Tool) -> [GlobalMCPGroup] {
-        var order: [String] = []
-        var buckets: [String: (name: String, rows: [GlobalMCPRow])] = [:]
-        for project in projects.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
-            guard project.tools.contains(tool) else { continue }
-            let folder = root(for: project)
-            let inherits = inheritsRoot(project)
-            let key: String
-            let name: String
-            if let folder {
-                key = URL(fileURLWithPath: folder.path).standardizedFileURL.path
-                name = folder.name
-            } else {
-                let parent = URL(fileURLWithPath: project.path).deletingLastPathComponent().standardizedFileURL
-                key = parent.path
-                name = parent.lastPathComponent
-            }
-            if buckets[key] == nil { order.append(key); buckets[key] = (name, []) }
-            buckets[key]?.rows.append(GlobalMCPRow(project: project, selectionID: inherits ? (folder?.id ?? project.id) : project.id, inherits: inherits))
-        }
-        return order.compactMap { key in buckets[key].map { GlobalMCPGroup(key: key, name: $0.name, rows: $0.rows) } }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
-    /// Splits a shared folder off for one project, the same "Własne ustawienia" switch the project
-    /// editor offers — done here so a single global-MCP checkbox can use it without a trip there. The
-    /// project keeps exactly what it has today; `useOwnSettings` in the core does it in one save, the
-    /// same code `agentbox project own` runs.
-    @discardableResult
-    func promoteToOwnSettings(_ project: Project) async -> Bool {
-        guard let folder = root(for: project) else { return true }
-        return await performing {
-            try await self.requireService().useOwnSettings(projectID: project.id)
-            self.message = "\(project.name) ma teraz własne ustawienia (zaczyna od tego, co miał w folderze \(folder.name))"
-        }
-    }
-    /// The row-aware counterpart of `setGlobalServerDisabled(selectionID:...)`: a project still
-    /// following its folder gets promoted to its own settings first, so the toggle lands on it alone
-    /// instead of on every project in the folder.
-    func setGlobalServerDisabled(row: GlobalMCPRow, tool: Tool, name: String, disabled: Bool) async {
-        if row.inherits { guard await promoteToOwnSettings(row.project) else { return } }
-        await setGlobalServerDisabled(selectionID: row.inherits ? row.project.id : row.selectionID, tool: tool, name: name, disabled: disabled)
-    }
-    /// Whether a global server is on the list every newly added project starts out opted out of.
-    func isGlobalServerDisabledByDefault(tool: Tool, name: String) -> Bool {
-        mcp.defaultDisabledGlobalServers?[tool.rawValue]?.contains(name) == true
-    }
-    /// Changes that list. Existing projects are untouched by design — this only decides where the
-    /// next one starts, which is what makes it safe to flip at any time.
-    func setGlobalServerDisabledByDefault(tool: Tool, name: String, disabled: Bool) async {
-        isWorking = true; defer { isWorking = false }
-        do {
-            var names = Set(mcp.defaultDisabledGlobalServers?[tool.rawValue] ?? [])
-            if disabled { names.insert(name) } else { names.remove(name) }
-            try await requireService().setDefaultDisabledGlobalServers(tool: tool, names: Array(names))
-            mcp = try await requireService().mcpConfiguration()
-        } catch { reportError(error) }
-    }
-    /// Whether one selection currently opts a named global server out, straight from the already
-    /// loaded configuration — so every toggle in the "MCP globalne" table can bind to this directly
-    /// without a per-row network round trip.
-    func isGlobalServerDisabled(selectionID: UUID, tool: Tool, name: String) -> Bool {
-        mcp.projectDisabledGlobalServers?[selectionID.uuidString]?[tool.rawValue]?.contains(name) == true
-    }
-    /// Flips one selection's opt-out for one global server. Lighter than `perform`: it only refreshes
-    /// `mcp` instead of the whole library, since that is all a checkbox in this table can affect, and
-    /// it does not surface a toast for every click — the table itself is the confirmation.
-    func setGlobalServerDisabled(selectionID: UUID, tool: Tool, name: String, disabled: Bool) async {
-        isWorking = true; defer { isWorking = false }
-        do {
-            var names = Set(mcp.projectDisabledGlobalServers?[selectionID.uuidString]?[tool.rawValue] ?? [])
-            if disabled { names.insert(name) } else { names.remove(name) }
-            try await requireService().setDisabledGlobalServers(selectionID: selectionID, tool: tool, names: Array(names))
-            mcp = try await requireService().mcpConfiguration()
-        } catch { reportError(error) }
-    }
-    /// The "Wyłącz wszędzie" / "Włącz wszędzie" action next to each server: applies the same choice
-    /// to every selection at once instead of clicking through each checkbox in turn. One refresh at
-    /// the end, not one per selection.
-    func setGlobalServerDisabledEverywhere(tool: Tool, name: String, disabled: Bool, selectionIDs: [UUID]) async {
-        isWorking = true; defer { isWorking = false }
-        do {
-            for selectionID in Set(selectionIDs) {
-                var names = Set(mcp.projectDisabledGlobalServers?[selectionID.uuidString]?[tool.rawValue] ?? [])
-                if disabled { names.insert(name) } else { names.remove(name) }
-                try await requireService().setDisabledGlobalServers(selectionID: selectionID, tool: tool, names: Array(names))
-            }
-            mcp = try await requireService().mcpConfiguration()
-            message = disabled ? "Wyłączono \(name) wszędzie" : "Włączono z powrotem \(name) wszędzie"
-        } catch { reportError(error) }
-    }
     func previewProjectSync(_ project: Project) async throws -> ProjectSyncPreview { guard let service else { throw SkillboxError.commandFailed("Brak usługi") }; return try await service.previewProjectSync(projectID: project.id) }
     @discardableResult
     func syncEverything(_ project: Project) async -> Bool { await performing { _ = try await self.requireService().syncProjectTransaction(projectID: project.id); self.message = "Zsynchronizowano skille, MCP, dokumenty i pluginy dla \(project.name)" } }
@@ -849,9 +676,6 @@ import SkillboxCore
     }
     /// Applies every server the JSON describes — no selection step, because this text is a re-edit
     /// of the library's own configuration rather than something pasted in from elsewhere.
-    func importMCPJSONAll(_ text: String) async throws -> MCPImportSummary { guard let service else { throw SkillboxError.commandFailed("Brak usługi") }; let result = try await service.importMCPJSON(text); await reload(); message = "Zapisano \(PolishNoun.server(result.servers.count))"; record(.success, message); return result }
-    /// Every step that can fail runs before the window switches to the new folder, so a failure
-    /// leaves the app on the library it had — not on a new service with the old path and watch.
     func moveLibrary(to url: URL) async {
         isWorking = true; defer { isWorking = false }
         do {

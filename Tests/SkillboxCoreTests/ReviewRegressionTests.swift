@@ -49,7 +49,7 @@ final class ReviewRegressionTests: AgentboxTestCase {
         let projects = try await service.listProjects()
         let project = try XCTUnwrap(projects.first)
 
-        XCTAssertEqual(project.tools, [.claude], "biblioteka sprzed 0.17 zachowuje narzędzia projektu")
+        XCTAssertEqual(Set(project.tools), Set(Tool.allCases), "narzędzia są teraz wspólne dla całego Maca")
         XCTAssertEqual(project.skillIDs, ["demo"], "biblioteka sprzed 0.17 zachowuje przypisane skille")
     }
 
@@ -111,27 +111,6 @@ final class ReviewRegressionTests: AgentboxTestCase {
                       "nieudane usunięcie zostawia bibliotekę dokładnie tak, jak ją zastało")
     }
 
-    // 8. Claude's opt-out file is not part of the up-to-date comparison.
-    func testGlobalServerOptOutIsActuallyWritten() async throws {
-        let root = try temp()
-        let projectURL = root.appending(path: "project")
-        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        let project = try await service.addProject(name: "p", path: projectURL.path, tools: [.claude])
-        // No servers assigned, so the main .mcp.json stays absent — only the opt-out has work to do.
-        try await service.setDisabledGlobalServers(projectID: project.id, tool: .claude, names: ["globalny"])
-
-        let preview = try await service.previewProjectSync(projectID: project.id)
-        XCTAssertEqual(preview.mcp.first?.disabledGlobalAdded, ["globalny"], "przygotowanie: podgląd zawiera wyłączenie")
-
-        _ = try await service.syncProjectTransaction(projectID: project.id)
-
-        let settings = projectURL.appending(path: ".claude/settings.local.json")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: settings.path),
-                      "wyłączenie globalnego serwera musi trafić na dysk")
-    }
-
-    // 9 & 10. What the JSON editor exports and what re-importing it does.
     func testJSONRoundTripKeepsSecretsTagsAndEnabled() async throws {
         let root = try temp()
         let service = try SkillboxService(root: root.appending(path: "data"))
@@ -155,7 +134,7 @@ final class ReviewRegressionTests: AgentboxTestCase {
     }
 
     // 11. Global sync and a client the user unticked.
-    func testGlobalSyncCleansUpAnUntickedClient() async throws {
+    func testGlobalSyncLeavesAClientSwitchedOffAlone() async throws {
         let root = try temp()
         let home = root.appending(path: "home")
         let source = root.appending(path: "source/demo")
@@ -167,11 +146,10 @@ final class ReviewRegressionTests: AgentboxTestCase {
         _ = try await service.syncGlobal(tool: .claude, skillIDs: ["demo"], home: home)
         XCTAssertTrue(FileManager.default.fileExists(atPath: home.appending(path: ".claude/skills/demo/SKILL.md").path), "przygotowanie")
 
-        try await service.setSelection(AttachmentSelection(tools: [.codex], skillIDs: ["demo"]), for: .global)
+        // A client switched off globally is skipped, not cleaned: its directory is left alone.
+        try await service.setEnabledTools([.codex])
         _ = try await service.syncGlobalSelection(home: home)
-
-        XCTAssertFalse(FileManager.default.fileExists(atPath: home.appending(path: ".claude/skills/demo").path),
-                       "odznaczony klient traci zarządzane skille")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appending(path: ".claude/skills/demo").path))
     }
 
     // Minor: TOML string escaping.
@@ -349,11 +327,11 @@ final class ReviewRegressionTests: AgentboxTestCase {
         }
         let projects = try await service.storedProjects()
         var stale = try await service.store.configuration()
-        try await service.setSelection(AttachmentSelection(tools: [.codex]), for: .project(projects[0].id))
-        stale.selections[projects[1].id.uuidString] = AttachmentSelection(tools: [.opencode])
+        try await service.setSelection(AttachmentSelection(tools: [.codex], skillIDs: ["demo"]), for: .project(projects[0].id))
+        stale.selections[projects[1].id.uuidString] = AttachmentSelection(tools: [.opencode], skillIDs: ["demo"])
         await XCTAssertThrowsErrorAsync(try await service.store.save(stale))
-        let kept = try await service.storedSelection(for: .project(projects[0].id))
-        XCTAssertEqual(kept.tools, [.codex], "pierwszy zapis przetrwał")
+        let kept = try await service.selection(for: .project(projects[0].id))
+        XCTAssertEqual(kept.skillIDs, ["demo"], "pierwszy zapis przetrwał")
 
         var mcp = try await service.store.mcpConfiguration()
         try #"{"version":1,"servers":[]}"#.write(to: root.appending(path: "data/mcp.json"), atomically: true, encoding: .utf8)
@@ -393,29 +371,6 @@ final class ReviewRegressionTests: AgentboxTestCase {
     }
 
     // MARK: Folder nadrzędny
-
-    /// Deleting a folder keeps every project exactly as it is synchronized today. The opt-out from a
-    /// globally declared MCP server is part of that, even though it lives in `mcp.json` rather than
-    /// in the selection.
-    func testDeletingAParentFolderKeepsItsGlobalOptOuts() async throws {
-        let root = try temp()
-        let folder = root.appending(path: "grupa")
-        for name in ["a", "b"] { try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true) }
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        let stored = try await service.addProjectRoot(
-            ProjectRoot(name: "grupa", path: folder.path, tools: [.codex]),
-            folders: [folder.appending(path: "a").path, folder.appending(path: "b").path],
-            selection: AttachmentSelection(tools: [.codex])
-        )
-        try await service.setDisabledGlobalServers(selectionID: stored.id, tool: .codex, names: ["apple-mail"])
-
-        try await service.deleteProjectRoot(id: stored.id)
-
-        for project in try await service.listProjects() {
-            let optOut = try await service.disabledGlobalServers(projectID: project.id)
-            XCTAssertEqual(optOut, [Tool.codex: ["apple-mail"]], "projekt \(project.name) stracił wyłączenie globalnego serwera")
-        }
-    }
 
     // MARK: Druga runda przeglądu
 
@@ -461,7 +416,7 @@ final class ReviewRegressionTests: AgentboxTestCase {
 
         let projects = try await service.listProjects()
         XCTAssertEqual(projects.first?.skillIDs, ["demo"], "backup zachowuje przypisania odzyskane przez migrację")
-        XCTAssertEqual(projects.first?.tools, [.claude], "backup zachowuje narzędzia odzyskane przez migrację")
+        XCTAssertEqual(Set(try XCTUnwrap(projects.first).tools), Set(Tool.allCases), "narzędzia są teraz wspólne dla całego Maca")
     }
 
     /// The old format held more than skills: servers, documents and this Mac's own choice.
@@ -489,13 +444,13 @@ final class ReviewRegressionTests: AgentboxTestCase {
 
         let projects = try await service.listProjects()
         let project = try XCTUnwrap(projects.first)
-        let selection = try await service.storedSelection(for: .project(project.id))
-        let global = try await service.storedSelection(for: .global)
+        let selection = try await service.selection(for: .project(project.id))
+        let global = try await service.selection(for: .global)
 
         XCTAssertEqual(selection.serverIDs.map(\.uuidString), [serverID], "migracja odzyskuje przypisania MCP")
-        XCTAssertEqual(selection.serverTags, ["praca"], "migracja odzyskuje tagi MCP")
+        XCTAssertEqual(selection.serverTags, [], "tagi nie są już częścią wyboru")
         XCTAssertEqual(selection.docIDs, ["zasady"], "migracja odzyskuje przypisania dokumentów")
-        XCTAssertEqual(global.tools, [.codex], "migracja odzyskuje wybór globalny")
+        XCTAssertEqual(Set(global.tools), Set(Tool.allCases), "narzędzia są wspólne dla całego Maca")
         XCTAssertEqual(global.skillIDs, ["demo"], "migracja odzyskuje globalne skille")
     }
 
@@ -533,8 +488,8 @@ final class ReviewRegressionTests: AgentboxTestCase {
         _ = try await service.syncGlobalSelection(home: home)
         XCTAssertTrue(FileManager.default.fileExists(atPath: dotfiles.appending(path: "demo/SKILL.md").path), "przygotowanie: skill trafił przez dowiązanie")
 
-        // The user unticks Claude for this Mac: the skill goes, the link stays.
-        try await service.setSelection(AttachmentSelection(tools: [.codex], skillIDs: ["demo"]), for: .global)
+        // The user clears the Mac's skill selection: the skill goes, the link stays.
+        try await service.setSelection(AttachmentSelection(), for: .global)
         _ = try await service.syncGlobalSelection(home: home)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: dotfiles.appending(path: "demo").path), "zarządzany skill musi zniknąć")
@@ -601,7 +556,7 @@ final class ReviewRegressionTests: AgentboxTestCase {
         let reopened = try SkillboxService(root: root.appending(path: "data"))
         projects = try await reopened.listProjects()
         XCTAssertEqual(projects.first?.skillIDs, [], "wyczyszczony wybór skilli nie może wrócić po ponownym otwarciu")
-        XCTAssertEqual(projects.first?.tools, [.claude], "narzędzia, których nikt nie ruszał, zostają")
+        XCTAssertEqual(Set(try XCTUnwrap(projects.first).tools), Set(Tool.allCases), "narzędzia są teraz wspólne dla całego Maca")
     }
 
     /// A save that now writes three files instead of one must still cost one recovery snapshot;

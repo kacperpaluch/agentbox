@@ -14,7 +14,6 @@ struct MacInspector: View {
     @State private var drifted: [DriftedSkill] = []
     @State private var confirmingAdopt = false
     @State private var error = ""
-    @State private var showClientServers = false
 
     private var isDirty: Bool { selection != saved }
     private var hasChanges: Bool { previews.contains { !$0.added.isEmpty || !$0.updated.isEmpty || !$0.removed.isEmpty } || docPreviews.contains(where: \.changed) }
@@ -25,7 +24,6 @@ struct MacInspector: View {
                 HStack(alignment: .firstTextBaseline) {
                     Label("Ten Mac", systemImage: "laptopcomputer").font(.title3.bold())
                     Spacer()
-                    Button("Serwery klientów…") { showClientServers = true }
                 }
                 Text("Skille i dokument widoczne we wszystkich sesjach wybranych klientów.").rowMetadata()
                 if model.globalState != nil { ProjectStatusBadge(state: model.globalState) }
@@ -77,7 +75,6 @@ struct MacInspector: View {
                 .disabled(!(isDirty || hasChanges) || model.isWorking)
             }
         }
-        .sheet(isPresented: $showClientServers) { ClientServersView(model: model) }
         .confirmationDialog("Przejąć zmiany z Tego Maca do biblioteki?", isPresented: $confirmingAdopt) {
             Button("Przejmij zmiany", role: .destructive) {
                 Task { if !(await model.adoptGlobalChanges(drifted.filter { !$0.isGitBacked })) { error = model.message }; await refresh() }

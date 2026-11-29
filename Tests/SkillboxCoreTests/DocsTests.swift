@@ -46,17 +46,16 @@ final class DocsTests: AgentboxTestCase {
         _ = try await service.syncDocs(projectID: project.id)
         XCTAssertEqual(try String(contentsOf: projectURL.appending(path: "AGENTS.md"), encoding: .utf8), "two\n")
     }
-    func testMultipleMatchingDocumentsIsAConflict() async throws {
+    func testAssigningMoreThanOneDocumentIsAConflict() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let projectURL = root.appending(path: "project")
         try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
         let service = try SkillboxService(root: root.appending(path: "data"))
         let project = try await service.addProject(name: "p", path: projectURL.path, tools: [.claude])
-        _ = try await service.createDoc(id: "a", name: "A", tags: ["shared"], content: "a")
-        _ = try await service.createDoc(id: "b", name: "B", tags: ["shared"], content: "b")
-        try await service.setDocs(projectID: project.id, docIDs: [], tags: ["shared"])
+        _ = try await service.createDoc(id: "a", name: "A", content: "a")
+        _ = try await service.createDoc(id: "b", name: "B", content: "b")
 
-        do { _ = try await service.previewDocs(projectID: project.id); XCTFail("Oczekiwano konfliktu") }
+        do { try await service.setDocs(projectID: project.id, docIDs: ["a", "b"]); XCTFail("Oczekiwano konfliktu") }
         catch let error as SkillboxError { XCTAssertTrue(error.localizedDescription.contains("Konflikt dokumentu")) }
     }
     func testUnmanagedAgentsFileWithDifferentContentBlocksDocSync() async throws {

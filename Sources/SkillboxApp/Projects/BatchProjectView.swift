@@ -3,8 +3,6 @@ import SkillboxCore
 
 struct BatchProjectView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.enabledTools) private var enabledTools
-    @State private var start = ProjectStart.defaults
     let skills: [Skill]; let servers: [MCPServer]; let docs: [AgentDoc]; let existingProjects: [Project]; let existingRoots: [ProjectRoot]
     let claudePlugins: [ClaudePluginDefinition]
     let initialSelection: AttachmentSelection
@@ -13,7 +11,7 @@ struct BatchProjectView: View {
     @State private var saving = false
     @State private var root = ""; @State private var folders: [URL] = []; @State private var selectedFolders = Set<String>()
     @State private var selection = AttachmentSelection(tools: Tool.allCases); @State private var manageGitignore = true; @State private var scanError = ""
-    @State private var sharedSettings = true; @State private var watchesNewFolders = true; @State private var onlyFutureFolders = true; @State private var rootName = ""
+    @State private var watchesNewFolders = true; @State private var onlyFutureFolders = true; @State private var rootName = ""
     private var existingPaths: Set<String> { Set(existingProjects.map { URL(fileURLWithPath: $0.path).standardizedFileURL.path }) }
     private var availableFolders: [URL] { folders.filter { !existingPaths.contains($0.standardizedFileURL.path) } }
     private var rootAlreadyAdded: Bool { !root.isEmpty && existingRoots.contains { URL(fileURLWithPath: $0.path).standardizedFileURL.path == URL(fileURLWithPath: root).standardizedFileURL.path } }
@@ -21,21 +19,16 @@ struct BatchProjectView: View {
 
     var body: some View { VStack(spacing: 0) { ScrollView { VStack(alignment: .leading, spacing: 14) {
         Text("Dodaj wiele projektów").font(.title2.bold())
-        Text("Ustawienia zapisują się na folderze nadrzędnym i obowiązują jego podfoldery.").foregroundStyle(.secondary)
+        Text("Wybór poniżej kopiuje się do każdego zaznaczonego projektu. Folder jest tylko grupą na liście — późniejsze zmiany robi się zbiorczo na zaznaczonych projektach.").foregroundStyle(.secondary)
         HStack { TextField("Folder nadrzędny", text: $root); Button("Wybierz…") { chooseRoot() } }
         if !scanError.isEmpty { Label(scanError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-        if rootAlreadyAdded { Label("Ten folder jest już dodany jako nadrzędny. Otwórz jego ustawienia na liście projektów.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-        GroupBox("Ustawienia wspólne") { VStack(alignment: .leading, spacing: 6) {
-            Toggle("Zapisz ustawienia na folderze nadrzędnym i dziedzicz je w podfolderach", isOn: $sharedSettings).toggleStyle(.checkbox)
-            Toggle("Pytaj, gdy w folderze pojawi się nowy podfolder", isOn: $watchesNewFolders).toggleStyle(.checkbox).disabled(!sharedSettings)
-            Toggle("Pytaj tylko o podfoldery, które pojawią się od teraz", isOn: $onlyFutureFolders).toggleStyle(.checkbox).disabled(!sharedSettings || !watchesNewFolders)
+        if rootAlreadyAdded { Label("Ten folder jest już dodany jako nadrzędny. Otwórz go na liście projektów.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+        GroupBox("Folder") { VStack(alignment: .leading, spacing: 6) {
+            TextField("Nazwa folderu", text: $rootName)
+            if rootNameTaken { Text("Folder o tej nazwie już istnieje.").font(.caption).foregroundStyle(.orange) }
+            Toggle("Pytaj, gdy w folderze pojawi się nowy podfolder", isOn: $watchesNewFolders).toggleStyle(.checkbox)
+            Toggle("Pytaj tylko o podfoldery, które pojawią się od teraz", isOn: $onlyFutureFolders).toggleStyle(.checkbox).disabled(!watchesNewFolders)
                 .help("Odznaczone podfoldery z listy poniżej zostaną uznane za znane, więc Agentbox nie zapyta o nie ponownie")
-            if sharedSettings {
-                TextField("Nazwa folderu nadrzędnego", text: $rootName)
-                if rootNameTaken { Text("Folder nadrzędny o tej nazwie już istnieje.").font(.caption).foregroundStyle(.orange) }
-            } else {
-                Text("Każdy projekt dostanie własną kopię wyboru poniżej.").font(.caption).foregroundStyle(.secondary)
-            }
         }.padding(6) }
         GroupBox("Podfoldery") { VStack(alignment: .leading, spacing: 7) {
             if folders.isEmpty { Text("Wybierz folder, aby znaleźć projekty.").foregroundStyle(.secondary) }
@@ -58,20 +51,17 @@ struct BatchProjectView: View {
                 }
             }
         }.padding(6) }.frame(maxHeight: 230)
-        ProjectStartPicker(start: $start)
         AttachmentPicker(skills: skills, servers: servers, docs: docs, claudePlugins: claudePlugins, selection: $selection, manageGitignore: $manageGitignore)
     }.padding(24) }
     // Pinned below the scrolling form, so the action stays reachable on any display.
     SheetFooter {
         Button("Anuluj") { dismiss() }
-        Button(sharedSettings ? "Dodaj folder i \(PolishNoun.project(selectedFolders.count))" : "Dodaj \(PolishNoun.project(selectedFolders.count))") { Task { if await save() { dismiss() } } }.buttonStyle(.borderedProminent).disabled(saving || saveDisabled)
-    } }.sheetFrame(width: 760, height: 640).onAppear { selection = initialSelection }
-        .onChange(of: start) { selection = start == .defaults ? initialSelection : AttachmentSelection(tools: enabledTools) } }
+        Button("Dodaj folder i \(PolishNoun.project(selectedFolders.count))") { Task { if await save() { dismiss() } } }.buttonStyle(.borderedProminent).disabled(saving || saveDisabled)
+    } }.sheetFrame(width: 760, height: 640).onAppear { selection = initialSelection } }
 
     private var saveDisabled: Bool {
         if selection.tools.isEmpty || rootAlreadyAdded { return true }
-        if sharedSettings { return root.isEmpty || rootName.isEmpty || rootNameTaken }
-        return selectedFolders.isEmpty
+        return root.isEmpty || rootName.isEmpty || rootNameTaken
     }
 
     private func chooseRoot() {
@@ -90,12 +80,7 @@ struct BatchProjectView: View {
     private func save() async -> Bool {
         saving = true; defer { saving = false }
         let chosen = availableFolders.filter { selectedFolders.contains($0.path) }
-        let exclusions = selection.excludedSkillIDs.isEmpty ? nil : selection.excludedSkillIDs
-        guard sharedSettings else {
-            let projects = chosen.map { Project(name: $0.lastPathComponent, path: $0.path, tools: selection.tools, skillIDs: selection.skillIDs, tags: selection.skillTags, excludedSkillIDs: exclusions, manageGitignore: manageGitignore) }
-            return await onSave(BatchProjectRequest(root: nil, projects: projects, selection: selection))
-        }
-        let folder = ProjectRoot(name: rootName, path: root, tools: selection.tools, skillIDs: selection.skillIDs, tags: selection.skillTags, excludedSkillIDs: exclusions, manageGitignore: manageGitignore, watchesNewFolders: watchesNewFolders)
+        let folder = ProjectRoot(name: rootName, path: root, watchesNewFolders: watchesNewFolders)
         return await onSave(BatchProjectRequest(root: folder, folders: chosen.map(\.path), selection: selection, treatingExistingAsKnown: onlyFutureFolders))
     }
 }

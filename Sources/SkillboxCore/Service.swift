@@ -35,10 +35,8 @@ public actor SkillboxService {
         return config.projects.map { project in
             var stored = project
             let selection = config.storedSelection(for: .project(project.id))
-            stored.tools = selection.tools
+            stored.tools = config.activeTools
             stored.skillIDs = selection.skillIDs
-            stored.tags = selection.skillTags
-            stored.excludedSkillIDs = selection.excludedSkillIDs.isEmpty ? nil : selection.excludedSkillIDs
             return stored
         }.sorted { $0.name < $1.name }
     }
@@ -425,7 +423,6 @@ public actor SkillboxService {
         var projects = try await store.configuration()
         for key in projects.selections.keys {
             projects.selections[key]?.skillIDs.removeAll { ids.contains($0) }
-            projects.selections[key]?.excludedSkillIDs.removeAll { ids.contains($0) }
         }
         // The directories move aside first and are dropped only once the metadata write succeeded,
         // so a failed save puts the library back exactly as it was.
@@ -446,7 +443,7 @@ public actor SkillboxService {
     }
 
     @discardableResult
-    public func addProject(name: String, path: String, tools: [Tool]) async throws -> Project {
+    public func addProject(name: String, path: String, tools: [Tool] = []) async throws -> Project {
         let url = URL(fileURLWithPath: path).standardizedFileURL
         var isDirectory: ObjCBool = false
         guard fm.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else { throw SkillboxError.projectNotFound(path) }
@@ -455,16 +452,10 @@ public actor SkillboxService {
         try Self.assertFolderFree(url.path, in: config)
         let project = Project(name: name, path: url.path)
         config.projects.append(project)
-        config.selections[project.id.uuidString] = AttachmentSelection(tools: tools)
-        // The same starting point the full `addProject` gives, so a project added from the CLI is
-        // not quietly the one that keeps letting a globally-disabled server back in.
-        var mcp = try await store.mcpConfiguration()
-        Self.applyDefaultDisabledGlobalServers(&mcp, selectionID: project.id)
-        try await store.save(config, mcp)
-        // Returned with its tools filled in, like `storedProjects()` does: the caller holds a usable
-        // record rather than one whose attachments look empty because they live elsewhere now.
+        config.selections[project.id.uuidString] = AttachmentSelection(tools: config.activeTools)
+        try await store.save(config)
         var returned = project
-        returned.tools = tools
+        returned.tools = config.activeTools
         return returned
     }
 
@@ -480,11 +471,8 @@ public actor SkillboxService {
         try Self.assertFolderFree(url.path, in: config)
         var stored = project; stored.path = url.path
         config.projects.append(stored)
-        var mcp = try await store.mcpConfiguration()
-        // A standalone project owns its selection, so it is where the global-server defaults land.
-        Self.applyDefaultDisabledGlobalServers(&mcp, selectionID: stored.id)
-        config.selections[stored.id.uuidString] = Self.pruned(selection, catalog: try await store.catalog(), mcp: mcp, docs: try await store.docsConfiguration())
-        try await store.save(config, mcp)
+        config.selections[stored.id.uuidString] = Self.pruned(selection)
+        try await store.save(config)
         return stored
     }
 
@@ -505,13 +493,7 @@ public actor SkillboxService {
             try Self.assertFolderFree(project.path, in: config, besides: project.id)
         }
         config.projects[index] = project
-        // A project following its parent folder reads the folder's selection, so writing one under
-        // its own id would only leave a record nothing ever uses.
-        if config.inheritsRoot(config.projects[index]) {
-            config.selections.removeValue(forKey: project.id.uuidString)
-        } else {
-            config.selections[project.id.uuidString] = Self.pruned(selection, catalog: try await store.catalog(), mcp: try await store.mcpConfiguration(), docs: try await store.docsConfiguration())
-        }
+        config.selections[project.id.uuidString] = Self.pruned(selection)
         // Everything the save needs is read above. The old folder is cleaned and the new record
         // saved as one transaction: a failed save puts the old folder's files back, so the record
         // and the disk never disagree about where the project's files are.
@@ -532,47 +514,8 @@ public actor SkillboxService {
         throw SkillboxError.invalidInput("folder \(folder) jest już dodany jako projekt \(taken.name)")
     }
 
-    static func prunedServerIDs(_ serverIDs: [UUID], tags: [String], servers: [MCPServer]) -> [UUID] {
-        let tagsByID = Dictionary(servers.map { ($0.id, $0.tags ?? []) }, uniquingKeysWith: { first, _ in first })
-        return pruneRedundant(serverIDs, coveredBy: tags) { tagsByID[$0] ?? [] }
-    }
-
-    public func configureProject(name: String, skillIDs: [String], tags: [String]) async throws {
-        var config = try await store.configuration()
-        guard let index = config.projects.firstIndex(where: { $0.name == name }) else { throw SkillboxError.projectNotFound(name) }
-        try Self.assertOwnSettings(config.projects[index], in: config)
-        try await setSkillSelection(&config, id: config.projects[index].id, skillIDs: skillIDs, tags: tags)
-        try await store.save(config)
-    }
-
-    /// Replaces only the skill half of a place's selection, leaving its servers, document and tools
-    /// alone — what `agentbox project set --skills/--tags` means.
-    private func setSkillSelection(_ config: inout LocalConfiguration, id: UUID, skillIDs: [String], tags: [String]) async throws {
-        let catalog = try await store.catalog()
-        try Self.requireKnown(skillIDs, among: catalog.skills.map(\.id), kind: "skille")
-        var selection = config.storedSelection(for: .project(id))
-        selection.skillIDs = skillIDs
-        selection.skillTags = tags
-        config.selections[id.uuidString] = Self.pruned(selection, catalog: catalog, mcp: try await store.mcpConfiguration(), docs: try await store.docsConfiguration())
-    }
-
-    /// Configuring a project that follows its parent folder would write a selection synchronization
-    /// never reads. Saying so is more useful than a silent no-op.
-    static func assertOwnSettings(_ project: Project, in config: LocalConfiguration) throws {
-        guard config.inheritsRoot(project) else { return }
-        throw SkillboxError.invalidInput("projekt \(project.name) korzysta z ustawień folderu nadrzędnego — zmień ustawienia folderu albo nadaj projektowi własne")
-    }
-
-    /// A tag owns everything it pulls in, so keeping an individual id for a tagged skill or server
-    /// is a second source of truth: the editor already shows such an item as selected-by-tag, and
-    /// the leftover id would silently keep it in the project after the tag is removed.
-    static func pruneRedundant<ID: Hashable>(_ ids: [ID], coveredBy tags: [String], tagsOf: (ID) -> [String]) -> [ID] {
-        let wanted = Set(normalizedTags(tags))
-        return ids.filter { wanted.isDisjoint(with: tagsOf($0).map { $0.lowercased() }) }
-    }
-
-    /// Normalizes a project before it is stored: lowercased tags, no skill id that a selected tag
-    /// already covers, and no skill id that the project excludes anyway.
+    /// Lowercases and deduplicates tags on library items — never on a selection, which no longer
+    /// has any.
     static func normalizedTags(_ tags: [String]) -> [String] {
         Array(Set(tags.map { $0.lowercased() }.filter { !$0.isEmpty })).sorted()
     }
@@ -597,48 +540,6 @@ public actor SkillboxService {
         if roots != config.roots { config.projectRoots = roots }
         for id in removing { config.selections.removeValue(forKey: id.uuidString) }
         try await store.save(config)
-    }
-
-    /// Switches projects with their own settings back to their parent folder's, in one save. Their
-    /// own selection is dropped, as the project editor does: a follower reads the folder's, and a
-    /// leftover record would be a second source of truth nothing uses. A project without a parent
-    /// folder refuses the whole operation.
-    public func followRoot(projectIDs: [UUID]) async throws {
-        var config = try await store.configuration()
-        for id in projectIDs {
-            guard let project = config.projects.first(where: { $0.id == id }) else { throw SkillboxError.projectNotFound(id.uuidString) }
-            guard let rootID = project.rootID, config.roots.contains(where: { $0.id == rootID }) else {
-                throw SkillboxError.invalidInput("projekt \(project.name) nie należy do folderu nadrzędnego")
-            }
-        }
-        let ids = Set(projectIDs)
-        for index in config.projects.indices where ids.contains(config.projects[index].id) {
-            config.projects[index].overridesRoot = nil
-            config.projects[index].manageGitignore = nil
-            config.selections.removeValue(forKey: config.projects[index].id.uuidString)
-        }
-        try await store.save(config)
-    }
-
-    /// The opposite of `followRoot`: a project in a parent folder gets settings of its own, starting
-    /// from exactly what it inherits today — the folder's selection, `.gitignore` choice and global
-    /// MCP opt-outs — so nothing changes in its files until the user edits it. One save, so a failure
-    /// leaves the project following its folder as before. A project already on its own settings is
-    /// left alone; one outside a parent folder refuses.
-    public func useOwnSettings(projectID: UUID) async throws {
-        var config = try await store.configuration()
-        guard let index = config.projects.firstIndex(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
-        let project = config.projects[index]
-        guard let root = config.root(for: project) else { throw SkillboxError.invalidInput("projekt \(project.name) nie należy do folderu nadrzędnego") }
-        guard config.inheritsRoot(project) else { return }
-        var mcp = try await store.mcpConfiguration()
-        config.projects[index].overridesRoot = true
-        config.projects[index].manageGitignore = root.manageGitignore
-        config.selections[project.id.uuidString] = config.storedSelection(for: .root(root.id))
-        var optOuts = mcp.projectDisabledGlobalServers ?? [:]
-        optOuts[project.id.uuidString] = optOuts[root.id.uuidString]
-        mcp.projectDisabledGlobalServers = optOuts.isEmpty ? nil : optOuts
-        try await store.save(config, mcp)
     }
 
     /// Forgets every project whose folder is gone from disk, in one save. Existence is checked here,
@@ -756,8 +657,8 @@ public actor SkillboxService {
         return results
     }
 
-    public func syncGlobal(tool: Tool, skillIDs: [String], tags: [String] = [], excluding excluded: [String] = [], dryRun: Bool = false, home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws -> SyncResult {
-        let selected = try await selectedSkills(ids: skillIDs, tags: tags, excluding: excluded)
+    public func syncGlobal(tool: Tool, skillIDs: [String], dryRun: Bool = false, home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws -> SyncResult {
+        let selected = try await selectedSkills(ids: skillIDs)
         return try await sync(skills: selected, to: tool.globalSkillsURL(home: home), dryRun: dryRun)
     }
 
@@ -927,21 +828,12 @@ public actor SkillboxService {
         )
     }
 
-    func selectedSkills(ids: [String], tags: [String], excluding excluded: [String] = []) async throws -> [Skill] {
-        let excludedIDs = Set(excluded)
-        // Lowercased at comparison too, so selections saved before normalization keep working.
-        let wanted = Set(tags.map { $0.lowercased() })
-        return try await store.catalog().skills
-            .filter { ids.contains($0.id) || !wanted.isDisjoint(with: $0.tags.map { $0.lowercased() }) }
-            .filter { !excludedIDs.contains($0.id) }
+    func selectedSkills(ids: [String]) async throws -> [Skill] {
+        try await store.catalog().skills.filter { ids.contains($0.id) }
     }
 
     static func selectedSkills(in catalog: Catalog, for project: Project) -> [Skill] {
-        let excluded = Set(project.excludedSkillIDs ?? [])
-        let wanted = Set(project.tags.map { $0.lowercased() })
-        return catalog.skills
-            .filter { project.skillIDs.contains($0.id) || !wanted.isDisjoint(with: $0.tags.map { $0.lowercased() }) }
-            .filter { !excluded.contains($0.id) }
+        catalog.skills.filter { project.skillIDs.contains($0.id) }
     }
 
     private func sync(skills: [Skill], to target: URL, dryRun: Bool) async throws -> SyncResult {

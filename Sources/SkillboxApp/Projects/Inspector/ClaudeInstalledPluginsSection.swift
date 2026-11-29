@@ -8,8 +8,6 @@ struct ClaudeInstalledPluginsSection: View {
     let project: Project
     @State private var plugins: [ClaudePlugin] = []
     @State private var error = ""
-    @State private var uninstalling: ClaudePlugin?
-    private var inheritsRoot: Bool { model.inheritsRoot(project) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.row) {
@@ -22,18 +20,11 @@ struct ClaudeInstalledPluginsSection: View {
                     VStack(alignment: .leading, spacing: 2) { Text(item.id).rowTitle(); Text(item.scope.displayName).rowMetadata() }
                     Spacer()
                     if !item.enabled { MetaBadge(text: "wyłączony") }
-                    Button("Usuń", role: .destructive) { uninstalling = item }.controlSize(.small).disabled(model.isWorking)
                 }
                 Divider()
             }
         }
         .task(id: [AnyHashable(project.id), AnyHashable(model.generation)]) { await reload() }
-        .confirmationDialog("Usunąć plugin \(uninstalling?.id ?? "")?", presenting: $uninstalling) { uninstalling in
-            Button("Usuń plugin", role: .destructive) { Task { await model.uninstallClaudePlugin(project: project, plugin: uninstalling); self.uninstalling = nil } }
-            Button("Anuluj", role: .cancel) {}
-        } message: { _ in Text(inheritsRoot
-            ? "Wybór należy do folderu nadrzędnego, więc kolejna synchronizacja może go przywrócić."
-            : "Plugin zniknie też z wyboru projektu, więc synchronizacja go nie przywróci.") }
     }
 
     private func reload() async {

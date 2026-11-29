@@ -87,7 +87,7 @@ extension SkillboxService {
                 let preview = try await previewProjectSync(projectID: project.id, libraryTrees: libraryTrees)
                 // A plugin Claude Code has not been asked for yet is as pending as a missing skill:
                 // without it here a project stayed `synchronized` while its selection was not applied.
-                let added = preview.skills.reduce(0) { $0 + $1.added.count } + preview.mcp.reduce(0) { $0 + $1.added.count + $1.disabledGlobalAdded.count } + (preview.docs.first?.added.count ?? 0) + preview.missingPlugins.count
+                let added = preview.skills.reduce(0) { $0 + $1.added.count } + preview.mcp.reduce(0) { $0 + $1.added.count } + (preview.docs.first?.added.count ?? 0) + preview.missingPlugins.count
                 // Everything above counts *names*: a skill id, a server name, a document id. A
                 // server whose command was corrected or a document rewritten in place keeps its
                 // name, so the project kept reporting itself as synchronized while its files no
@@ -95,7 +95,7 @@ extension SkillboxService {
                 let selected = SkillboxService.selectedSkills(in: catalog, for: project)
                 let drifted = await driftedTargets(preview, skills: selected)
                 let outdated = preview.skills.reduce(0) { $0 + $1.updated.count } + drifted
-                let removed = preview.skills.reduce(0) { $0 + $1.removed.count } + preview.mcp.reduce(0) { $0 + $1.removed.count + $1.disabledGlobalRemoved.count } + (preview.docs.first?.removed.count ?? 0)
+                let removed = preview.skills.reduce(0) { $0 + $1.removed.count } + preview.mcp.reduce(0) { $0 + $1.removed.count } + (preview.docs.first?.removed.count ?? 0)
                 let stale = preview.mcp.contains { $0.staleFile != nil } ? 1 : 0
                 statuses.append(ProjectStatus(
                     projectID: project.id,
@@ -124,9 +124,6 @@ extension SkillboxService {
         var targets = try tools.map { try SkillboxService.managedTarget(project: projectURL, tool: $0) }
         let mcpPreviews = try await previewMCPRemovingEverything(project: project)
         targets += mcpPreviews.map { URL(fileURLWithPath: $0.file) }
-        // `apply` rewrites Claude Code's opt-out file too, so cleaning up must be able to put it
-        // back — same reason as in `syncProjectTransaction`.
-        targets += mcpPreviews.compactMap { $0.disabledGlobalFile.map(URL.init(fileURLWithPath:)) }
         let docPreviews = try DocsRenderer.preview(project: projectURL, doc: nil)
         targets += docPreviews.map { URL(fileURLWithPath: $0.file) }
         // Only the manifests — backing up the whole .skillbox directory would copy the backup
@@ -259,7 +256,7 @@ extension SkillboxService {
         let skills = try perTool.map { tool, current in
             try SkillboxService.skillPreview(tool: tool, target: try SkillboxService.managedTarget(project: URL(fileURLWithPath: project.path), tool: tool), current: current, library: library, libraryTrees: libraryTrees)
         }
-        let ids = config.selections[config.selectionID(for: project).uuidString]?.claudePluginIDs ?? []
+        let ids = config.selections[project.id.uuidString]?.claudePluginIDs ?? []
         let plugins = try await previewClaudePlugins(projectPath: project.path, ids: ids)
         return ProjectSyncPreview(skills: skills, mcp: try await previewMCP(projectID: projectID), docs: try await previewDocs(projectID: projectID), plugins: plugins)
     }
@@ -278,7 +275,7 @@ extension SkillboxService {
         // identical to the assigned document still needs its manifest, or the project stays
         // "pending" forever and the next edit of that document is refused as a conflict.
         guard preview.docs.allSatisfy({ $0.leaveAsIs || ($0.added.isEmpty && $0.removed.isEmpty) }) else { return false }
-        guard preview.mcp.allSatisfy({ $0.added.isEmpty && $0.removed.isEmpty && $0.disabledGlobalAdded.isEmpty && $0.disabledGlobalRemoved.isEmpty }) else { return false }
+        guard preview.mcp.allSatisfy({ $0.added.isEmpty && $0.removed.isEmpty }) else { return false }
         return await driftedTargets(preview, skills: skills, includingRenamed: true) == 0
     }
 
@@ -301,15 +298,6 @@ extension SkillboxService {
             if skills.contains(where: { !Self.directoryMatches(library.appending(path: $0.id), target.appending(path: $0.id)) }) { count += 1 }
         }
         count += preview.mcp.filter { (includingRenamed || ($0.added.isEmpty && $0.removed.isEmpty)) && !Self.fileMatches($0.file, content: $0.content) }.count
-        // Claude Code's opt-out lives in its own file, outside `content`. Leaving it out of the
-        // comparison meant a project whose only pending change was "przestań widzieć ten globalny
-        // serwer" counted as up to date: the synchronization skipped every write and reported
-        // success, and the status agreed with it.
-        count += preview.mcp.filter { item in
-            guard let file = item.disabledGlobalFile, let content = item.disabledGlobalContent else { return false }
-            guard includingRenamed || (item.disabledGlobalAdded.isEmpty && item.disabledGlobalRemoved.isEmpty) else { return false }
-            return !Self.fileMatches(file, content: content)
-        }.count
         count += preview.docs.filter { !$0.leaveAsIs && (includingRenamed || ($0.added.isEmpty && $0.removed.isEmpty)) && !Self.fileMatches($0.file, content: $0.content) }.count
         return count
     }
@@ -341,7 +329,7 @@ extension SkillboxService {
         let config = try await store.configuration()
         guard let project = config.resolvedProjects.first(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
         let projectURL = URL(fileURLWithPath: project.path)
-        let pluginIDs = config.selections[config.selectionID(for: project).uuidString]?.claudePluginIDs ?? []
+        let pluginIDs = config.selections[project.id.uuidString]?.claudePluginIDs ?? []
         // Independent of the sync content and idempotent, so it also runs for an unchanged project
         // whose owner has just switched the option on.
         if project.manageGitignore == true { try Self.updateProjectGitignore(projectURL, files: preview.mcp.map { URL(fileURLWithPath: $0.file) }) }
@@ -378,10 +366,6 @@ extension SkillboxService {
         var targets = preview.skills.map { URL(fileURLWithPath: $0.target) }
         targets += preview.mcp.map { URL(fileURLWithPath: $0.file) }
         targets += preview.mcp.compactMap { $0.staleFile.map(URL.init(fileURLWithPath:)) }
-        // Claude Code's opt-out is a second managed file, not part of `content`. Without it here a
-        // failure in docs or plugins rolled `mcp-manifest.json` back but left the opt-out written in
-        // the project, so the next sync no longer recognised that name as ours and never cleaned it.
-        targets += preview.mcp.compactMap { $0.disabledGlobalFile.map(URL.init(fileURLWithPath:)) }
         targets.append(projectURL.appending(path: ".skillbox/mcp-manifest.json"))
         targets += preview.docs.map { URL(fileURLWithPath: $0.file) }
         targets.append(projectURL.appending(path: ".skillbox/docs-manifest.json"))

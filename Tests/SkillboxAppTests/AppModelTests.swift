@@ -221,8 +221,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual([blocked, missing, pending, synced].filter { ProjectFilter.pending.includes(statuses[$0.id]?.state) }.map(\.name), ["alpha"])
         XCTAssertTrue(ProjectFilter.matches(synced, search: "work"), "szukanie obejmuje ścieżkę")
         XCTAssertFalse(ProjectFilter.matches(synced, search: "zeta"))
-        let both = Project(name: "a", path: "/a", tools: [.claude, .codex]), narrow = Project(name: "b", path: "/b", tools: [.claude])
-        XCTAssertEqual(ProjectFilter.usualTools([both, both, narrow], enabled: Tool.allCases), [.claude, .codex], "punkt odniesienia to zestaw większości grupy")
     }
 
     func testDeletingCheckedProjectsRemovesThemInOneAction() async throws {
@@ -247,11 +245,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(SkillMarkdown.parse("# Bez nagłówka YAML").blocks, [.heading(level: 1, text: "Bez nagłówka YAML")])
     }
 
-    func testFolderTagsAreNotAnExceptionButADifferentSetIs() {
-        let a = Project(name: "a", path: "/a", tags: ["seo"]), b = Project(name: "b", path: "/b", tags: ["seo"]), c = Project(name: "c", path: "/c", tags: ["seo", "web"])
-        XCTAssertEqual(ProjectFilter.usualTags([a, b, c]), ["seo"])
-    }
-
     func testServerSummaryNeverShowsArgumentValuesOrURLPaths() {
         let local = MCPServer(name: "x", transport: .stdio, command: "/usr/local/bin/npx", arguments: ["-y", "--api-key=dummy-secret", "@scope/server", "dummy-secret-token"])
         XCTAssertEqual(local.launchSummary, "npx @scope/server")
@@ -265,6 +258,7 @@ final class AppModelTests: XCTestCase {
     /// one it did — are one user decision, so they are one action with one message.
     func testAdoptingNewSkillsAndChangesIsOneAction() async throws {
         let model = try await makeModel()
+        await model.setEnabledTools([.claude])
         await model.addLocal(try makeSkill("znany"))
         let folder = try makeProjectFolder("app")
         await model.addProject(Project(name: "app", path: folder.path), selection: AttachmentSelection(tools: [.claude], skillIDs: ["znany"]))
@@ -324,8 +318,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(outcomes, "przebieg, który się nie zaczął, nie jest pustym sukcesem")
         let savedSelection = await model.saveSelection(AttachmentSelection(tools: [.claude]), for: .global, named: "test")
         XCTAssertFalse(savedSelection)
-        let savedDefaults = await model.saveProjectDefaults(AttachmentSelection(tools: [.claude]))
-        XCTAssertFalse(savedDefaults)
         let usage = await model.usage(ofSkill: "demo")
         XCTAssertFalse(usage.isUnused)
         XCTAssertNotNil(usage.failure)
@@ -383,74 +375,34 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(replaced)
         XCTAssertEqual(model.skillFiles.map(\.path), ["run.sh"])
     }
+    // MARK: Inspector
+
+    /// The bulk edit writes the same choice to every selected project and nothing to the others.
+    func testBulkEditReachesEverySelectedProjectOnly() async throws {
+        let model = try await makeModel()
+        await model.setEnabledTools([.claude])
+        await model.addLocal(try makeSkill("alfa"))
+        await model.addLocal(try makeSkill("beta"))
+        for name in ["a", "b", "c"] {
+            await model.addProject(Project(name: name, path: try makeProjectFolder(name).path), selection: AttachmentSelection(tools: [.claude]))
+        }
+        let chosen = model.projects.filter { $0.name != "c" }
+        var selection = model.selection(for: .project(try XCTUnwrap(chosen.first).id))
+        selection.skillIDs = ["alfa"]
+        let saved = await model.saveAttachments(selection, manageGitignore: true, for: chosen)
+        XCTAssertTrue(saved)
+
+        for project in chosen {
+            let preview = try await model.previewProjectSync(project)
+            XCTAssertEqual(preview.skills.flatMap(\.added), ["alfa"])
+        }
+        let untouched = try await model.previewProjectSync(try XCTUnwrap(model.projects.first { $0.name == "c" }))
+        XCTAssertTrue(untouched.skills.flatMap(\.added).isEmpty, "niezaznaczony projekt zostaje bez zmian")
+    }
+
 
     // MARK: Inspector
 
-    /// A project following its folder has no choice of its own, so the inspector's save must land on
-    /// the folder — and reach the folder's other projects — while a project with its own settings
-    /// changes only itself. Asked through the sync preview, not the selection the save just wrote.
-    func testInspectorSaveWritesTheFolderForAFollowingProjectAndOnlyTheProjectOtherwise() async throws {
-        let model = try await makeModel()
-        await model.addLocal(try makeSkill("alfa"))
-        await model.addLocal(try makeSkill("beta"))
-        let parent = try makeProjectFolder("grupa")
-        for name in ["a", "b"] { try FileManager.default.createDirectory(at: parent.appending(path: name), withIntermediateDirectories: true) }
-        let added = await model.addBatch(BatchProjectRequest(root: ProjectRoot(name: "grupa", path: parent.path, tools: [.claude]), folders: ["a", "b"].map { parent.appending(path: $0).path }, selection: AttachmentSelection(tools: [.claude])))
-        XCTAssertTrue(added)
-        let folder = try XCTUnwrap(model.projectRoots.first)
-        let first = try XCTUnwrap(model.projects.first { $0.name == "a" })
-        let second = try XCTUnwrap(model.projects.first { $0.name == "b" })
-        XCTAssertTrue(model.inheritsRoot(first))
-        XCTAssertEqual(model.followers(of: folder), 2)
-
-        var shared = model.selection(for: .project(first.id), resolvingInheritance: true)
-        shared.skillIDs = ["alfa"]
-        let savedShared = await model.saveAttachments(shared, manageGitignore: true, for: first)
-        XCTAssertTrue(savedShared)
-        let secondPreview = try await model.previewProjectSync(second)
-        XCTAssertEqual(secondPreview.skills.flatMap(\.added), ["alfa"], "zmiana z projektu dziedziczącego obejmuje cały folder")
-        XCTAssertEqual(model.projectRoots.first?.manageGitignore, true)
-
-        let promoted = await model.promoteToOwnSettings(try XCTUnwrap(model.storedProject(id: first.id)))
-        XCTAssertTrue(promoted)
-        var own = model.selection(for: .project(first.id), resolvingInheritance: true)
-        own.skillIDs = ["beta"]
-        let savedOwn = await model.saveAttachments(own, manageGitignore: false, for: try XCTUnwrap(model.projects.first { $0.id == first.id }))
-        XCTAssertTrue(savedOwn)
-        let firstPreview = try await model.previewProjectSync(try XCTUnwrap(model.projects.first { $0.id == first.id }))
-        XCTAssertEqual(firstPreview.skills.flatMap(\.added), ["beta"])
-        let untouched = try await model.previewProjectSync(second)
-        XCTAssertEqual(untouched.skills.flatMap(\.added), ["alfa"], "własne ustawienia jednego projektu nie ruszają folderu")
-        XCTAssertEqual(model.storedProject(id: first.id)?.manageGitignore, false)
-    }
-
-    /// Unticking a skill a tag pulls in is how it is excluded now; ticking it again takes the
-    /// exclusion back instead of adding a direct pick the exclusion would still override.
-    func testUntickingATagCoveredSkillExcludesItAndTickingItTakesTheExclusionBack() {
-        let seo = Skill(id: "seo", name: "seo", tags: ["Web"], source: SkillSource(kind: .local, location: "/x"))
-        let plain = Skill(id: "plain", name: "plain", source: SkillSource(kind: .local, location: "/y"))
-        var selection = AttachmentSelection(tools: [.claude], skillTags: ["web"])
-        XCTAssertEqual(SkillPick.coveringTag(seo, in: selection), "Web", "tagi porównywane bez wielkości liter, jak w synchronizacji")
-        XCTAssertTrue(SkillPick.isIncluded(seo, in: selection))
-
-        selection = SkillPick.setting(seo, included: false, in: selection)
-        XCTAssertEqual(selection.excludedSkillIDs, ["seo"])
-        XCTAssertFalse(SkillPick.isIncluded(seo, in: selection))
-        selection = SkillPick.setting(seo, included: true, in: selection)
-        XCTAssertEqual(selection.excludedSkillIDs, [])
-        XCTAssertEqual(selection.skillIDs, [], "skill z tagu nie potrzebuje osobnego wyboru")
-
-        // A stale exclusion of a skill no tag covers must not keep a fresh tick from working.
-        selection.excludedSkillIDs = ["plain"]
-        selection = SkillPick.setting(plain, included: true, in: selection)
-        XCTAssertTrue(SkillPick.isIncluded(plain, in: selection))
-        XCTAssertEqual(selection.skillIDs, ["plain"])
-        selection = SkillPick.setting(plain, included: false, in: selection)
-        XCTAssertEqual(selection.skillIDs, [])
-        XCTAssertEqual(selection.excludedSkillIDs, [], "odznaczenie skilla spoza tagu to brak wyboru, nie wykluczenie")
-    }
-
-    /// The Mac's row says what synchronizing the global choice would change, in a project's terms.
     func testTheMacRowReadsLikeAProjectStatus() {
         XCTAssertNil(AppModel.globalState([]), "bez narzędzi i bez śladów Agentbox nie ma czego pokazać")
         let quiet = SkillSyncPreview(tool: .claude, target: "/h/.claude/skills", added: [], updated: [], removed: [])
@@ -469,26 +421,24 @@ final class AppModelTests: XCTestCase {
         let gone = GlobalDocPreview(tool: .opencode, file: "/h/.config/opencode/AGENTS.md", docID: nil, added: [], removed: ["z"], changed: true)
         XCTAssertEqual(AppModel.globalState([], docs: [same, fresh, edited, gone]), .pending(added: 1, outdated: 1, removed: 1))
     }
-
-    // MARK: Library watcher
-
-    func testCreatingAGroupRootReportsFailureAndThenSuccess() async throws {
+    func testAddingABatchWithAMissingFolderReportsFailureThenSuccess() async throws {
         let model = try await makeModel()
         let selection = AttachmentSelection(tools: [.claude])
         let missing = ProjectRoot(name: "grupa", path: root.appending(path: "missing").path)
-        let failed = await model.adoptGroupIntoRoot(missing, following: [], keepingOwnSettings: [], selection: selection, treatingExistingAsKnown: true)
+        let failed = await model.addBatch(BatchProjectRequest(root: missing, folders: [], selection: selection))
         XCTAssertFalse(failed)
         XCTAssertEqual(model.operationLog.first?.kind, .error)
         XCTAssertTrue(model.projectRoots.isEmpty)
         let folder = try makeProjectFolder("grupa")
-        let saved = await model.adoptGroupIntoRoot(ProjectRoot(name: "grupa", path: folder.path), following: [], keepingOwnSettings: [], selection: selection, treatingExistingAsKnown: true)
+        try FileManager.default.createDirectory(at: folder.appending(path: "a"), withIntermediateDirectories: true)
+        let saved = await model.addBatch(BatchProjectRequest(root: ProjectRoot(name: "grupa", path: folder.path), folders: [folder.appending(path: "a").path], selection: selection))
         XCTAssertTrue(saved)
         XCTAssertEqual(model.projectRoots.count, 1)
     }
 
-    /// The app writes a recovery snapshot before every metadata change and a full backup once a
-    /// day, both inside the library. Waking up for those would mean answering our own writes with a
-    /// reload, forever.
+
+    // MARK: Library watcher
+
     func testWatcherIgnoresAgentboxOwnBackupDirectories() {
         let library = URL(fileURLWithPath: "/tmp/library")
         XCTAssertFalse(LibraryWatcher.shouldReload(paths: ["/tmp/library/.agentbox-snapshots/2026-01-01"], root: library))

@@ -157,16 +157,12 @@ extension SkillboxService {
         }
     }
 
-    /// A project following its parent folder shares that folder's selection, so writing here would
-    /// change every sibling project at once. Refusing is the same answer the skill and MCP editors
-    /// give: change the folder, or give the project its own settings first.
     public func setClaudePluginSelection(projectID: UUID, ids: [UUID]) async throws {
         var config = try await store.configuration()
-        guard let project = config.projects.first(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
-        try Self.assertOwnSettings(project, in: config)
+        guard config.projects.contains(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
         let known = Set((try await store.catalog().claudePlugins ?? []).map(\.id))
         let selected = Array(Set(ids).intersection(known)).sorted { $0.uuidString < $1.uuidString }
-        let target = config.selectionID(for: project).uuidString
+        let target = projectID.uuidString
         var selection = config.selections[target] ?? AttachmentSelection()
         selection.claudePluginIDs = selected
         config.selections[target] = selection
@@ -175,8 +171,8 @@ extension SkillboxService {
 
     public func selectedClaudePluginIDs(projectID: UUID) async throws -> [UUID] {
         let config = try await store.configuration()
-        guard let project = config.projects.first(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
-        return config.selections[config.selectionID(for: project).uuidString]?.claudePluginIDs ?? []
+        guard config.projects.contains(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
+        return config.selections[projectID.uuidString]?.claudePluginIDs ?? []
     }
     /// Claude Code owns these settings. Agentbox reads them directly for the project view but asks
     /// Claude's CLI to install, enable or remove plugins so its cache and dependency graph remain
@@ -243,13 +239,12 @@ extension SkillboxService {
     func deselectClaudePlugin(projectPath: String, plugin: ClaudePlugin) async throws -> Bool {
         let project = URL(fileURLWithPath: projectPath).standardizedFileURL
         var config = try await store.configuration()
-        guard let stored = config.projects.first(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path == project.path }),
-              !config.inheritsRoot(stored) else { return false }
+        guard let stored = config.projects.first(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path == project.path }) else { return false }
         let definitions = (try await store.catalog().claudePlugins ?? []).filter { definition in
             Self.isDeclared(definition, among: [plugin])
         }
         let removed = Set(definitions.map(\.id))
-        let key = config.selectionID(for: stored).uuidString
+        let key = stored.id.uuidString
         guard var ids = config.selections[key]?.claudePluginIDs, ids.contains(where: { removed.contains($0) }) else { return false }
         ids.removeAll { removed.contains($0) }
         config.selections[key]?.claudePluginIDs = ids

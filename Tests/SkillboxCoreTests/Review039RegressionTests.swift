@@ -142,18 +142,4 @@ final class Review039RegressionTests: AgentboxTestCase {
     }
 
     // 13. `root-adopt` matched projects by the spelling of their path.
-    func testRootAdoptFindsProjectsThroughASymbolicLink() async throws {
-        let root = try temp()
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        let real = try folder(root.appending(path: "workspace"))
-        let app = try folder(real.appending(path: "app"))
-        let link = root.appending(path: "skrot")
-        try fm.createSymbolicLink(at: link, withDestinationURL: real)
-        _ = try await service.addProject(Project(name: "app", path: app.path), selection: AttachmentSelection(tools: [.claude]))
-
-        _ = try await AgentboxCommand.run(["project", "root-adopt", "grupa", link.path], service: service)
-
-        let adopted = try await service.storedProjects()
-        XCTAssertNotNil(adopted.first?.rootID, "projekt dołącza do folderu wskazanego przez dowiązanie")
-    }
 }

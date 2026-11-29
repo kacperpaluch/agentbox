@@ -17,7 +17,6 @@ public struct ProjectConfigurationItem: Identifiable, Sendable {
 
 public struct ProjectConfigurationReport: Sendable {
     public let project: Project
-    public let inheritedRoot: ProjectRoot?
     public let items: [ProjectConfigurationItem]
     public let globalSkills: [String]
     public let problems: [String]
@@ -28,19 +27,14 @@ extension SkillboxService {
     public func projectConfiguration(projectID: UUID) async throws -> ProjectConfigurationReport {
         let config = try await store.configuration()
         guard let project = config.resolvedProjects.first(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
-        let selection = Self.selection(for: .project(projectID), config: config, resolvingInheritance: true)
-        let inheritedRoot = config.inheritsRoot(project) ? config.roots.first { $0.id == project.rootID } : nil
-        let source = inheritedRoot.map { "Folder „\($0.name)”" } ?? "Projekt „\(project.name)”"
+        let selection = config.storedSelection(for: .project(projectID))
+        let source = "Projekt „\(project.name)”"
         let catalog = try await store.catalog(), mcp = try await store.mcpConfiguration(), docs = try await store.docsConfiguration()
         var problems: [String] = [], items: [ProjectConfigurationItem] = []
         var preview: ProjectSyncPreview?
         do { preview = try await previewProjectSync(projectID: projectID) }
         catch { problems.append(error.localizedDescription) }
-        func reason(direct: Bool, tags: [String], chosen: [String]) -> String? {
-            let matches = tags.filter { tag in chosen.contains { $0.caseInsensitiveCompare(tag) == .orderedSame } }.sorted()
-            let causes = (direct ? ["wybór bezpośredni"] : []) + matches.map { "tag #\($0)" }
-            return causes.isEmpty ? nil : source + " → " + causes.joined(separator: ", ")
-        }
+        func reason(_ chosen: Bool) -> String? { chosen ? source + " → wybór bezpośredni" : nil }
         let selected = Set(Self.selectedSkills(in: catalog, for: project).map(\.id))
         var drifted = Set<String>()
         if preview != nil {
@@ -48,10 +42,9 @@ extension SkillboxService {
             catch { problems.append(error.localizedDescription) }
         }
         for skill in catalog.skills.sorted(by: { $0.name < $1.name }) {
-            let excluded = selection.excludedSkillIDs.contains(skill.id)
-            guard let why = reason(direct: selection.skillIDs.contains(skill.id), tags: skill.tags, chosen: selection.skillTags) ?? (excluded ? source + " → wykluczenie" : nil) else { continue }
-            if excluded || project.tools.isEmpty {
-                items.append(ProjectConfigurationItem(id: "skill/\(skill.id)", name: skill.name, kind: "Skill", reason: why, state: excluded ? "Wykluczony" : "Brak wybranego klienta", paths: [], reference: .skill(skill.id), changes: []))
+            guard let why = reason(selection.skillIDs.contains(skill.id)) else { continue }
+            if project.tools.isEmpty {
+                items.append(ProjectConfigurationItem(id: "skill/\(skill.id)", name: skill.name, kind: "Skill", reason: why, state: "Brak wybranego klienta", paths: [], reference: .skill(skill.id), changes: []))
                 continue
             }
             guard selected.contains(skill.id) else { continue }
@@ -75,7 +68,7 @@ extension SkillboxService {
         }
         // MCP state describes its shared file, not a claim that a particular server changed.
         for server in mcp.servers.sorted(by: { $0.name < $1.name }) {
-            guard let why = reason(direct: selection.serverIDs.contains(server.id), tags: server.tags ?? [], chosen: selection.serverTags) else { continue }
+            guard let why = reason(selection.serverIDs.contains(server.id)) else { continue }
             let plans = preview?.mcp.filter { project.tools.contains($0.tool) } ?? []
             let state: String
             if !server.enabled { state = "Wyłączony w bibliotece" }
@@ -85,21 +78,8 @@ extension SkillboxService {
             else { state = plans.allSatisfy { Self.fileMatches($0.file, content: $0.content) } ? "Aktualny" : "Plik MCP wymaga synchronizacji" }
             items.append(ProjectConfigurationItem(id: "mcp/\(server.id)", name: server.name, kind: "MCP", reason: why, state: state, paths: plans.map(\.file), reference: .server(server.id), changes: []))
         }
-        let globalDisabled = mcp.projectDisabledGlobalServers?[config.selectionID(for: project).uuidString] ?? [:]
-        for tool in project.tools {
-            for name in (globalDisabled[tool.rawValue] ?? []).sorted() {
-                let plan = preview?.mcp.first { $0.tool == tool }
-                let state: String
-                if let plan {
-                    let file = plan.disabledGlobalFile ?? plan.file
-                    let content = plan.disabledGlobalContent ?? plan.content
-                    state = Self.fileMatches(file, content: content) ? "Wyłączenie zapisane" : "Wyłączenie do synchronizacji"
-                } else { state = "Nie można sprawdzić" }
-                items.append(ProjectConfigurationItem(id: "global-mcp/\(tool)/\(name)", name: name, kind: "Globalny MCP · \(tool.rawValue)", reason: source + " → wyłączenie serwera globalnego w tym projekcie", state: state, paths: plan.map { [$0.disabledGlobalFile ?? $0.file] } ?? [], reference: nil, changes: []))
-            }
-        }
         for doc in docs.docs.sorted(by: { $0.name < $1.name }) {
-            guard let why = reason(direct: selection.docIDs.contains(doc.id), tags: doc.tags, chosen: selection.docTags) else { continue }
+            guard let why = reason(selection.docIDs.contains(doc.id)) else { continue }
             let plans = preview?.docs ?? []
             let state = preview == nil ? "Zablokowany — zobacz problem powyżej" : plans.allSatisfy { Self.fileMatches($0.file, content: $0.content) } ? "Aktualny" : "Do synchronizacji"
             items.append(ProjectConfigurationItem(id: "doc/\(doc.id)", name: doc.name, kind: "Dokument", reason: why, state: state, paths: plans.map(\.file), reference: .document(doc.id), changes: []))
@@ -126,7 +106,7 @@ extension SkillboxService {
             }
         }
         let global = config.storedSelection(for: .global)
-        let globalSkills = try await selectedSkills(ids: global.skillIDs, tags: global.skillTags, excluding: global.excludedSkillIDs)
-        return ProjectConfigurationReport(project: project, inheritedRoot: inheritedRoot, items: items, globalSkills: global.tools.isEmpty ? [] : globalSkills.map { "\($0.name) · \(global.tools.map(\.rawValue).joined(separator: ", "))" }, problems: Array(Set(problems)).sorted())
+        let globalSkills = try await selectedSkills(ids: global.skillIDs)
+        return ProjectConfigurationReport(project: project, items: items, globalSkills: global.tools.isEmpty ? [] : globalSkills.map { "\($0.name) · \(global.tools.map(\.rawValue).joined(separator: ", "))" }, problems: Array(Set(problems)).sorted())
     }
 }

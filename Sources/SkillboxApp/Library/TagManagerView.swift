@@ -21,7 +21,7 @@ struct TagManagerView: View {
                 Spacer()
                 Button("Zamknij") { dismiss() }
             }
-            Text("Zmiana nazwy obejmuje skille, serwery MCP, dokumenty i wszystkie miejsca, które przypisują przez ten tag — projekty, foldery, Ten Mac i domyślne dla nowych projektów. Nazwa, która już istnieje, łączy oba tagi. Przed zapisem powstaje snapshot biblioteki.")
+            Text("Zmiana nazwy obejmuje skille, serwery MCP i dokumenty w bibliotece. Nazwa, która już istnieje, łączy oba tagi. Projekty wskazują elementy po identyfikatorze, więc zmiana tagu niczego w nich nie przestawia. Przed zapisem powstaje snapshot biblioteki.")
                 .font(.caption).foregroundStyle(.secondary)
             if !error.isEmpty { Text(error).foregroundStyle(.red).textSelection(.enabled) }
             if let tags {
@@ -67,7 +67,6 @@ struct TagManagerView: View {
         if tag.skills > 0 { parts.append("skille: \(tag.skills)") }
         if tag.servers > 0 { parts.append("serwery: \(tag.servers)") }
         if tag.docs > 0 { parts.append("dokumenty: \(tag.docs)") }
-        if tag.places > 0 { parts.append("miejsca: \(tag.places)") }
         return parts.joined(separator: " · ")
     }
 

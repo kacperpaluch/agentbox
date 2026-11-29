@@ -126,16 +126,4 @@ final class Review042RegressionTests: AgentboxTestCase {
         XCTAssertTrue(kept.contains(old.name), "wczorajszy backup zostaje")
         XCTAssertEqual(kept.count, 15, "14 najnowszych i najnowszy z wczoraj")
     }
-
-    // 9. `--tools` alone was accepted and ignored.
-    func testSyncGlobalWithOnlyToolsNarrowsTheStoredChoice() async throws {
-        let root = try temp()
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await service.addLocal(path: try skill(at: root.appending(path: "source/demo")).path)
-        try await service.setSelection(AttachmentSelection(tools: [.claude, .codex], skillIDs: ["demo"]), for: .global)
-
-        let lines = try await AgentboxCommand.run(["sync", "global", "--tools", "claude", "--dry-run"], service: service)
-        XCTAssertTrue(lines.contains { $0.hasPrefix("claude: ") })
-        XCTAssertFalse(lines.contains { $0.hasPrefix("codex: +1") }, "codex nie dostaje skilla, gdy --tools go nie wymienia")
-    }
 }

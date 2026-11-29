@@ -93,6 +93,7 @@ final class MCPTests: AgentboxTestCase {
         let imported = try await service.importMCPJSON(#"{"mixed":{"command":"npx","args":["-y","mixed"],"env":{"COUNT":3,"ENABLED":true}}}"#)
         XCTAssertEqual(imported.servers[0].literalEnvironment?["COUNT"], "3")
         XCTAssertEqual(imported.servers[0].literalEnvironment?["ENABLED"], "true")
+        try await service.setEnabledTools([.opencode])
         let project = try await service.addProject(name: "open", path: projectURL.path, tools: [.opencode])
         try await service.setMCPServers(projectID: project.id, serverIDs: imported.servers.map(\.id), tags: [])
         let preview = try await service.previewMCP(projectID: project.id)[0]
@@ -165,6 +166,7 @@ final class MCPTests: AgentboxTestCase {
         let json = #"{"local":{"command":"npx","args":["-y","pkg"],"env":{"TOKEN":"${TOKEN}"}},"remote":{"type":"http","url":"https://example.com/mcp","headers":{"Authorization":"Bearer dummy-secret"}}}"#
         let imported = try await service.importMCPJSON(json)
         // Vibe cannot forward `${TOKEN}` to a stdio server; it has its own golden test below.
+        try await service.setEnabledTools([.claude, .codex, .opencode])
         let project = try await service.addProject(name: "golden", path: projectURL.path, tools: [.claude, .codex, .opencode])
         try await service.setMCPServers(projectID: project.id, serverIDs: imported.servers.map(\.id), tags: [])
         let previews = try await service.previewMCP(projectID: project.id)
@@ -183,6 +185,7 @@ final class MCPTests: AgentboxTestCase {
         let own = "active_model = \"devstral\"\n\n[[mcp_servers]]\nname = \"mine\"\ntransport = \"stdio\"\ncommand = \"mine\""
         try own.write(to: config, atomically: true, encoding: .utf8)
         let service = try SkillboxService(root: root.appending(path: "data"))
+        try await service.setEnabledTools([.vibe])
         let json = #"{"local":{"command":"npx","args":["-y","pkg"],"env":{"TOKEN":"dummy-secret"}},"remote":{"type":"http","url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${API_TOKEN}","X-Team":"dummy-team"}}}"#
         let imported = try await service.importMCPJSON(json)
         let project = try await service.addProject(name: "vibe", path: projectURL.path, tools: [.vibe])
@@ -198,16 +201,26 @@ final class MCPTests: AgentboxTestCase {
         _ = try await service.syncMCP(projectID: project.id)
         XCTAssertEqual(try String(contentsOf: config, encoding: .utf8), own + "\n")
 
-        for server in [MCPServer(name: "mine", transport: .stdio, command: "npx"),
-                       MCPServer(name: "events", transport: .sse, url: "https://example.com/sse"),
+        // A server name the user already wrote is still a conflict: Agentbox does not overwrite it.
+        try await service.saveMCPServer(MCPServer(name: "mine", transport: .stdio, command: "npx"))
+        let storedServers = try await service.mcpConfiguration().servers
+        let mineID = try XCTUnwrap(storedServers.first { $0.name == "mine" }?.id)
+        try await service.setMCPServers(projectID: project.id, serverIDs: [mineID], tags: [])
+        await XCTAssertThrowsErrorAsync(try await service.previewMCP(projectID: project.id))
+
+        // A server Vibe cannot express is left out of Vibe, not written as something that would
+        // silently start without its token — and it does not block the other clients either.
+        for server in [MCPServer(name: "events", transport: .sse, url: "https://example.com/sse"),
                        MCPServer(name: "github", transport: .stdio, command: "npx", environment: ["GITHUB_TOKEN": "GITHUB_TOKEN"])] {
             try await service.saveMCPServer(server)
             let library = try await service.mcpConfiguration().servers
             let id = try XCTUnwrap(library.first { $0.name == server.name }?.id)
             try await service.setMCPServers(projectID: project.id, serverIDs: [id], tags: [])
-            await XCTAssertThrowsErrorAsync(try await service.previewMCP(projectID: project.id))
+            let preview = try await service.previewMCP(projectID: project.id).first { $0.tool == .vibe }
+            XCTAssertEqual(preview?.content.trimmingCharacters(in: .whitespacesAndNewlines), own.trimmingCharacters(in: .whitespacesAndNewlines))
+            XCTAssertFalse(preview?.content.contains(server.name) ?? true)
         }
-        XCTAssertEqual(try String(contentsOf: config, encoding: .utf8), own + "\n", "odmowa niczego nie zapisuje")
+        XCTAssertEqual(try String(contentsOf: config, encoding: .utf8), own + "\n", "nic nie zapisano")
     }
 
     func testVibeConflictDetectionSeesCommentedHeaderAndRefusesInlineArray() async throws {
@@ -216,6 +229,7 @@ final class MCPTests: AgentboxTestCase {
         try FileManager.default.createDirectory(at: projectURL.appending(path: ".vibe"), withIntermediateDirectories: true)
         let config = projectURL.appending(path: ".vibe/config.toml")
         let service = try SkillboxService(root: root.appending(path: "data"))
+        try await service.setEnabledTools([.vibe])
         try await service.saveMCPServer(MCPServer(name: "api", transport: .stdio, command: "npx"))
         let project = try await service.addProject(name: "vibe", path: projectURL.path, tools: [.vibe])
         try await service.setMCPServers(projectID: project.id, serverIDs: try await service.mcpConfiguration().servers.map(\.id), tags: [])
@@ -306,6 +320,7 @@ final class MCPTests: AgentboxTestCase {
         try "{\n// existing user setting\n\"theme\": \"dark\",\n}".write(to: projectURL.appending(path: "opencode.jsonc"), atomically: true, encoding: .utf8)
         try "model = \"test\"\n".write(to: projectURL.appending(path: ".codex/config.toml"), atomically: true, encoding: .utf8)
         let service = try SkillboxService(root: root.appending(path: "data"))
+        try await service.setEnabledTools([.claude, .codex, .opencode])
         let project = try await service.addProject(name: "mcp", path: projectURL.path, tools: [.claude, .codex, .opencode])
         let server = MCPServer(name: "context7", transport: .stdio, command: "npx", arguments: ["-y", "context7"], environment: ["CONTEXT7_TOKEN": "CONTEXT7_TOKEN"])
         try await service.saveMCPServer(server)
@@ -484,11 +499,12 @@ final class MCPTests: AgentboxTestCase {
         let projectURL = root.appending(path: "project")
         try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
         let service = try SkillboxService(root: root.appending(path: "data"))
+        try await service.setEnabledTools([.codex])
         let project = try await service.addProject(name: "app", path: projectURL.path, tools: [.codex])
         try await service.saveMCPServer(MCPServer(name: "api", transport: .stdio, command: "npx", environment: ["SERVER_TOKEN": "HOST_TOKEN", "SAME": "SAME"]))
         let servers = try await service.mcpConfiguration().servers.map(\.id)
         try await service.setMCPServers(projectID: project.id, serverIDs: servers, tags: [])
-        let content = try await service.previewMCP(projectID: project.id)[0].content
+        let content = try await service.previewMCP(projectID: project.id).first { $0.tool == .codex }!.content
         XCTAssertTrue(content.contains(#"{ name = "SERVER_TOKEN", source = "HOST_TOKEN" }"#), content)
         XCTAssertTrue(content.contains(#""SAME""#), content)
     }

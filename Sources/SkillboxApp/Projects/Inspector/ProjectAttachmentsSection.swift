@@ -14,16 +14,11 @@ struct ProjectAttachmentsSection: View {
     @State private var saving = false
 
     private var isDirty: Bool { draft != saved || gitignore != savedGitignore }
-    private var folder: ProjectRoot? { model.inheritsRoot(project) ? model.root(for: project) : nil }
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.section) {
-                    if let folder {
-                        Label("Wybór należy do folderu „\(folder.name)” i obejmuje \(PolishNoun.project(model.followers(of: folder))).", systemImage: "folder.badge.gearshape")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
                     AttachmentPicker(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, claudePlugins: model.claudePluginLibrary, selection: $draft, manageGitignore: $gitignore)
                 }
                 .padding(Space.page)
@@ -49,8 +44,8 @@ struct ProjectAttachmentsSection: View {
     }
 
     private func load() {
-        saved = model.selection(for: .project(project.id), resolvingInheritance: true)
-        savedGitignore = (folder?.manageGitignore ?? model.storedProject(id: project.id)?.manageGitignore) ?? false
+        saved = model.selection(for: .project(project.id))
+        savedGitignore = model.storedProject(id: project.id)?.manageGitignore ?? false
         draft = saved; gitignore = savedGitignore
     }
 }

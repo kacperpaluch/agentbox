@@ -10,32 +10,20 @@ extension AgentboxCommand {
             let preview = dry ? try await service.previewProjectSync(projectID: project.id) : try await service.syncProjectTransaction(projectID: project.id)
             return Self.lines(for: preview)
         case "global":
-            let ids = csv("--skills", in: args), tags = csv("--tags", in: args)
-            let docIDs = csv("--docs", in: args), docTags = csv("--doc-tags", in: args), noDoc = args.contains("--no-doc")
-            let excluded = option("--exclude", in: args).map { _ in csv("--exclude", in: args) }
-            let namesSkills = !ids.isEmpty || !tags.isEmpty
-            let namesDoc = !docIDs.isEmpty || !docTags.isEmpty || noDoc
+            let ids = csv("--skills", in: args)
+            let docIDs = csv("--docs", in: args), noDoc = args.contains("--no-doc")
+            let namesSkills = option("--skills", in: args) != nil
+            let namesDoc = option("--docs", in: args) != nil || noDoc
             // The selection is replaced, so a mistyped id must stop it — like `mcp assign`.
-            try SkillboxService.requireKnown(ids + (excluded ?? []), among: try await service.listSkills().map(\.id), kind: "skille")
+            try SkillboxService.requireKnown(ids, among: try await service.listSkills().map(\.id), kind: "skille")
             try SkillboxService.requireKnown(docIDs, among: try await service.docsConfiguration().docs.map(\.id), kind: "dokumenty")
+            guard docIDs.count <= 1 else { throw SkillboxError.docConflict("Ten Mac może mieć jeden dokument: \(docIDs.sorted().joined(separator: ", "))") }
             var draft: AttachmentSelection?
-            if namesSkills || namesDoc || excluded != nil || option("--tools", in: args) != nil {
-                // Only what the command names changes. A fresh selection dropped the exclusions
-                // made in the app; a skill named here explicitly is no longer excluded.
-                var selection = try await service.storedSelection(for: .global)
-                if namesSkills || option("--tools", in: args) != nil || selection.tools.isEmpty {
-                    selection.tools = try await Self.tools(in: args, service: service)
-                }
-                if namesSkills {
-                    selection.skillIDs = ids
-                    selection.skillTags = tags
-                    selection.excludedSkillIDs.removeAll { ids.contains($0) }
-                }
-                if let excluded { selection.excludedSkillIDs = excluded }
-                if namesDoc {
-                    selection.docIDs = noDoc ? [] : docIDs
-                    selection.docTags = noDoc ? [] : docTags
-                }
+            if namesSkills || namesDoc {
+                // Only what the command names changes.
+                var selection = try await service.selection(for: .global)
+                if namesSkills { selection.skillIDs = ids }
+                if namesDoc { selection.docIDs = noDoc ? [] : docIDs }
                 draft = selection
             }
             // The document plan comes first: once the sync has run, it would only say "bez zmian".

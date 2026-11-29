@@ -36,7 +36,7 @@ final class EnabledToolsTests: AgentboxTestCase {
         XCTAssertEqual(status?.state, .synced, "wyłączony klient nie może wisieć jako zaległa zmiana")
         // The project's own record still names the client, so an editor saving it cannot drop it.
         let stored = try await service.storedProjects().first { $0.id == project.id }
-        XCTAssertEqual(stored?.tools, [.claude, .codex])
+        XCTAssertEqual(stored?.tools, [.claude])
 
         try await service.setEnabledTools([.claude, .codex])
         _ = try await service.syncProjectTransaction(projectID: project.id)
@@ -75,7 +75,7 @@ final class EnabledToolsTests: AgentboxTestCase {
         try await service.setEnabledTools([.claude, .codex])
         try await service.setSelection(AttachmentSelection(tools: [.claude, .opencode]), for: .global)
         let previews = try await service.previewGlobalSync(home: home)
-        XCTAssertEqual(previews.map(\.tool), [.claude])
+        XCTAssertEqual(previews.map(\.tool), [.claude, .codex])
         _ = try await service.syncGlobalSelection(home: home)
         XCTAssertFalse(FileManager.default.fileExists(atPath: home.appending(path: ".claude/skills/notes").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: home.appending(path: ".config/opencode/skills/notes/SKILL.md").path))
@@ -107,40 +107,5 @@ final class EnabledToolsTests: AgentboxTestCase {
         await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["project", "add", "other", projectURL.path, "--tools", "opencode"], service: service))
         await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["project", "add", "other", projectURL.path, "--tools", "claud"], service: service))
         await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["tools", "set", "claude,nope"], service: service))
-    }
-
-    func testAddToolReachesEveryFolderAndOwnProjectButNotFollowers() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let workspace = root.appending(path: "workspace")
-        for name in ["follower", "own"] { try FileManager.default.createDirectory(at: workspace.appending(path: name), withIntermediateDirectories: true) }
-        try FileManager.default.createDirectory(at: root.appending(path: "solo"), withIntermediateDirectories: true)
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await service.addProject(name: "follower", path: workspace.appending(path: "follower").path, tools: [.claude])
-        _ = try await service.addProject(name: "own", path: workspace.appending(path: "own").path, tools: [.claude])
-        _ = try await service.addProject(name: "solo", path: root.appending(path: "solo").path, tools: [.vibe])
-        _ = try await AgentboxCommand.run(["project", "root-adopt", "ws", workspace.path, "--keep-own", "own"], service: service)
-
-        let lines = try await AgentboxCommand.run(["project", "add-tool", "vibe"], service: service)
-        XCTAssertEqual(lines.first, "Dodano vibe: 1 folderów, 1 projektów z własnymi ustawieniami")
-        let resolved = Dictionary(uniqueKeysWithValues: try await service.listProjects().map { ($0.name, $0.tools) })
-        XCTAssertEqual(resolved, ["follower": [.claude, .vibe], "own": [.claude, .vibe], "solo": [.vibe]])
-        // The follower gets it through the folder; nothing was written under its own key.
-        let stored = try await service.storedProjects()
-        let follower = try XCTUnwrap(stored.first { $0.name == "follower" })
-        XCTAssertEqual(follower.tools, [])
-        let again = try await AgentboxCommand.run(["project", "add-tool", "vibe"], service: service)
-        XCTAssertEqual(again.first, "Dodano vibe: 0 folderów, 0 projektów z własnymi ustawieniami")
-    }
-
-    func testFolderAdoptedFromCommandLineKeepsSwitchedOffClientOfItsProjects() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        let workspace = root.appending(path: "workspace")
-        try FileManager.default.createDirectory(at: workspace.appending(path: "app"), withIntermediateDirectories: true)
-        let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await service.addProject(name: "app", path: workspace.appending(path: "app").path, tools: [.claude, .vibe])
-        try await service.setEnabledTools([.claude])
-        _ = try await AgentboxCommand.run(["project", "root-adopt", "ws", workspace.path], service: service)
-        let folder = try await service.projectRoots().first
-        XCTAssertEqual(folder?.tools, [.claude, .vibe])
     }
 }

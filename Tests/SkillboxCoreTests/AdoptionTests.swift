@@ -17,9 +17,10 @@ final class AdoptionTests: AgentboxTestCase {
     }
 
     private func addProject(_ service: SkillboxService, root: URL, name: String, skills: [String]) async throws -> Project {
+        try await service.setEnabledTools([.claude])
         let folder = root.appending(path: name)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return try await service.addProject(Project(name: name, path: folder.path), selection: AttachmentSelection(tools: [.claude], skillIDs: skills))
+        return try await service.addProject(Project(name: name, path: folder.path), selection: AttachmentSelection(skillIDs: skills))
     }
 
     private func projectCopy(_ root: URL, project: String, skill: String) -> URL {

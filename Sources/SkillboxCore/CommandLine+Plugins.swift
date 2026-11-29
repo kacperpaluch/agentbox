@@ -30,24 +30,6 @@ extension AgentboxCommand {
             if let scope = option("--scope", in: args) { definition.scope = try pluginScope(scope) }
             try await service.updateLibraryClaudePlugin(definition)
             return ["Zapisano plugin \(definition.name) (\(definition.plugin), \(definition.scope.rawValue))"]
-        // What Claude Code has installed in the project, whether Agentbox asked for it or not.
-        case "installed" where rest.count >= 2:
-            let project = try await resolve(rest[1], service: service)
-            let installed = try await service.claudePlugins(projectPath: project.path)
-            guard !installed.isEmpty else { return ["Brak pluginów Claude w \(project.name)"] }
-            return installed.map { "\($0.id)\t\($0.scope.rawValue)\t\($0.enabled ? "włączony" : "wyłączony")" }
-        case "install" where rest.count >= 3:
-            let project = try await resolve(rest[1], service: service)
-            let scope = try pluginScope(option("--scope", in: args))
-            try await service.installClaudePlugin(projectPath: project.path, marketplace: option("--marketplace", in: args), plugin: rest[2], scope: scope)
-            return ["Zainstalowano \(rest[2]) w \(project.name) (\(scope.rawValue))"]
-        case "uninstall" where rest.count >= 3:
-            let project = try await resolve(rest[1], service: service)
-            guard let installed = try await service.claudePlugins(projectPath: project.path).first(where: { $0.id == rest[2] }) else {
-                throw SkillboxError.skillNotFound("plugin \(rest[2]) w \(project.name) — sprawdź: agentbox plugin installed \(project.name)")
-            }
-            let deselected = try await service.uninstallClaudePlugin(projectPath: project.path, plugin: installed)
-            return ["Usunięto plugin \(installed.id) z \(project.name)" + (deselected ? " i wybór z biblioteki, więc synchronizacja go nie przywróci" : "")]
         case "remove" where rest.count >= 2:
             let definition = try await resolvePlugin(rest[1], service: service)
             let usage = try await service.usage(ofPlugin: definition.id)

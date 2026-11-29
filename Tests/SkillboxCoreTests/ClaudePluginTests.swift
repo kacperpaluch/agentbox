@@ -13,7 +13,7 @@ final class ClaudePluginTests: AgentboxTestCase {
 
     // MARK: Inheritance
 
-    func testPluginSelectionForAnInheritingProjectIsRefusedInsteadOfChangingItsSiblings() async throws {
+    func testPluginSelectionAppliesToTheProjectThatWasEditedOnly() async throws {
         let (service, root) = try makeService()
         let folder = root.appending(path: "group")
         for name in ["a", "b"] { try makeFolder(folder.appending(path: name)) }
@@ -28,11 +28,10 @@ final class ClaudePluginTests: AgentboxTestCase {
         let a = try XCTUnwrap(projects.first { $0.name == "a" })
         let b = try XCTUnwrap(projects.first { $0.name == "b" })
 
-        do {
-            try await service.setClaudePluginSelection(projectID: a.id, ids: [definition.id])
-            XCTFail("a project following its folder must not rewrite the folder's shared selection")
-        } catch {}
+        try await service.setClaudePluginSelection(projectID: a.id, ids: [definition.id])
 
+        let selectedForA = try await service.selectedClaudePluginIDs(projectID: a.id)
+        XCTAssertEqual(selectedForA, [definition.id])
         let selectedForB = try await service.selectedClaudePluginIDs(projectID: b.id)
         XCTAssertTrue(selectedForB.isEmpty)
     }
@@ -97,31 +96,33 @@ final class ClaudePluginTests: AgentboxTestCase {
         XCTAssertTrue(remaining.isEmpty)
     }
 
-    func testRemovingAPluginLeavesTheSharedSelectionOfAParentFolderAlone() async throws {
+    func testRemovingAPluginLeavesOtherProjectsAlone() async throws {
         let (service, root) = try makeService()
         let folder = root.appending(path: "group")
         try makeFolder(folder.appending(path: "a"))
-        let created = try await service.addProjectRoot(
+        try makeFolder(folder.appending(path: "b"))
+        _ = try await service.addProjectRoot(
             ProjectRoot(name: "group", path: folder.path, tools: [.claude]),
-            folders: [folder.appending(path: "a").path],
+            folders: [folder.appending(path: "a").path, folder.appending(path: "b").path],
             selection: AttachmentSelection(tools: [.claude])
         )
         let definition = ClaudePluginDefinition(name: "seo", marketplace: "vendor/seo", plugin: "seo@vendor-seo")
         try await service.addLibraryClaudePlugin(definition)
-        var selection = try await service.allSelections()[created.id.uuidString] ?? AttachmentSelection()
-        selection.claudePluginIDs = [definition.id]
-        try await service.setSelection(selection, for: .root(created.id))
+        let listed = try await service.listProjects()
+        let project = try XCTUnwrap(listed.first { $0.name == "a" })
+        try await service.setClaudePluginSelection(projectID: project.id, ids: [definition.id])
 
         let deselected = try await service.deselectClaudePlugin(
             projectPath: folder.appending(path: "a").path,
             plugin: ClaudePlugin(id: "seo@vendor-seo", scope: .project, enabled: true)
         )
 
-        XCTAssertFalse(deselected)
-        let projects = try await service.listProjects()
-        let project = try XCTUnwrap(projects.first)
-        let stillSelected = try await service.selectedClaudePluginIDs(projectID: project.id)
-        XCTAssertEqual(stillSelected, [definition.id])
+        XCTAssertTrue(deselected)
+        let remaining = try await service.selectedClaudePluginIDs(projectID: project.id)
+        XCTAssertTrue(remaining.isEmpty)
+        let other = try XCTUnwrap(listed.first { $0.name == "b" })
+        let otherPlugins = try await service.selectedClaudePluginIDs(projectID: other.id)
+        XCTAssertTrue(otherPlugins.isEmpty)
     }
 
     func testDeletingALibraryDefinitionClearsEverySelectionPointingAtIt() async throws {
@@ -276,19 +277,16 @@ final class ClaudePluginTests: AgentboxTestCase {
         let defaults = try await service.projectDefaults()
         XCTAssertEqual(defaults.claudePluginIDs, [id], "szablon nowych projektów gubi wybór pluginów")
 
-        // A folder added with those defaults keeps them, so its projects inherit the plugin.
-        let created = try await service.addProjectRoot(
+        // A folder added with those defaults copies them to its projects.
+        _ = try await service.addProjectRoot(
             ProjectRoot(name: "grupa", path: folder.path),
             folders: [folder.appending(path: "alpha").path],
             selection: defaults
         )
-        let folderSelection = try await service.storedSelection(for: .root(created.id))
-        XCTAssertEqual(folderSelection.claudePluginIDs, [id], "folder nadrzędny gubi wybór pluginów")
-
         let projects = try await service.listProjects()
         let project = try XCTUnwrap(projects.first)
-        let inherited = try await service.selectedClaudePluginIDs(projectID: project.id)
-        XCTAssertEqual(inherited, [id])
+        let copied = try await service.selectedClaudePluginIDs(projectID: project.id)
+        XCTAssertEqual(copied, [id])
     }
     func testAFailedPluginInstallRestoresClaudesSettingsFiles() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
