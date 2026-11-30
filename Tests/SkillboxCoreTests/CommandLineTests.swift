@@ -126,7 +126,7 @@ final class CommandLineTests: AgentboxTestCase {
         XCTAssertTrue(listed[0].contains("nieprzypisany"), "dopóki nikt go nie wybrał: \(listed[0])")
 
         // Chosen by the library name, because a UUID is not something anyone types.
-        _ = try await AgentboxCommand.run(["plugin", "assign", "sklep", "--plugins", "SEO"], service: service)
+        _ = try await AgentboxCommand.run(["project", "set", "sklep", "--plugins", "SEO"], service: service)
         let assigned = try await AgentboxCommand.run(["plugin", "list"], service: service)
         XCTAssertTrue(assigned[0].contains("1 projekt"), assigned[0])
         let projects = try await service.listProjects()
@@ -197,14 +197,14 @@ final class CommandLineTests: AgentboxTestCase {
         XCTAssertEqual(kept.skillIDs, ["inny"])
     }
 
-    func testMCPAssignWithAnUnknownNameChangesNothing() async throws {
+    func testProjectSetWithAnUnknownServerChangesNothing() async throws {
         let (service, root) = try cliLibrary()
         let folder = root.appending(path: "app")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         _ = try await AgentboxCommand.run(["project", "add", "app", folder.path], service: service)
         _ = try await AgentboxCommand.run(["mcp", "server", "add", "context7", "--url", "https://example.test/mcp"], service: service)
-        _ = try await AgentboxCommand.run(["mcp", "assign", "app", "--servers", "context7"], service: service)
-        await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["mcp", "assign", "app", "--servers", "contex7"], service: service))
+        _ = try await AgentboxCommand.run(["project", "set", "app", "--servers", "context7"], service: service)
+        await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["project", "set", "app", "--servers", "contex7"], service: service))
         let project = try await service.storedProjects().first { $0.name == "app" }
         let selection = try await service.selection(for: .project(try XCTUnwrap(project).id))
         XCTAssertEqual(selection.serverIDs.count, 1, "literówka nie czyści przypisania")

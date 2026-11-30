@@ -10,6 +10,7 @@ struct BackupView: View {
     @State private var fullBackupToRestore: FullBackupInfo?
     @State private var fullBackupToDelete: FullBackupInfo?
     @State private var snapshotToRestore: LibrarySnapshot?
+    @State private var backupName = ""
     @AppStorage("AgentboxAutoBackup") private var autoBackup = true
 
     fileprivate struct Entry: Identifiable {
@@ -17,7 +18,7 @@ struct BackupView: View {
         let kind: Kind
         var id: String { kind.id }
         var date: Date { kind.date }
-        var title: String { kind.title }
+        var label: String? { if case .full(let backup) = kind { backup.label } else { nil } }
         var detail: String { kind.detail }
         var problem: String? { kind.problem }
     }
@@ -50,10 +51,11 @@ struct BackupView: View {
                     HStack {
                         Label("Przywróć stan z…", systemImage: "clock.arrow.circlepath").font(.title2.bold())
                         Spacer()
-                        Button("Utwórz pełny backup teraz") { Task { await model.createFullBackup() } }.buttonStyle(.borderedProminent)
+                        TextField("Nazwa (opcjonalnie)", text: $backupName).textFieldStyle(.roundedBorder).frame(width: 160)
+                        Button("Utwórz pełny backup") { Task { if await model.createFullBackup(named: backupName.trimmingCharacters(in: .whitespaces)) { backupName = "" } } }.buttonStyle(.borderedProminent)
                         Button("Odśwież") { Task { await model.loadFullBackups(); await model.loadRecovery() } }.buttonStyle(.bordered)
                     }
-                    Text("Pełny backup zastępuje całą bibliotekę, projekty i wartości MCP. Snapshot przywraca metadane: katalog, wybory, MCP i dokumenty; katalog skills zostaje bez zmian. Pliki projektów odtwarza synchronizacja. Zostaje 14 ostatnich pełnych kopii i 10 snapshotów.").foregroundStyle(.secondary)
+                    Text("Pełny backup zastępuje całą bibliotekę, projekty i wartości MCP. Snapshot przywraca metadane: katalog, wybory, MCP i dokumenty; katalog skills zostaje bez zmian. Pliki projektów odtwarza synchronizacja. Zostaje 14 ostatnich kopii automatycznych, 14 nazwanych i 10 snapshotów.").foregroundStyle(.secondary)
                     Label("Pliki są czytelne i niezaszyfrowane — nie udostępniaj folderu backups.", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
 
                     if entries.isEmpty {
@@ -90,7 +92,8 @@ struct BackupView: View {
                 .foregroundStyle(entry.problem == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.orange))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.row) {
-                    Text(entry.date, format: .relative(presentation: .named)).rowTitle()
+                    if let label = entry.label { Text(label).rowTitle(); Text(entry.date, format: .relative(presentation: .named)).rowMetadata() }
+                    else { Text(entry.date, format: .relative(presentation: .named)).rowTitle() }
                     Text(entry.date, format: .dateTime).rowMetadata()
                 }
                 Text(entry.detail).rowMetadata()
@@ -125,12 +128,6 @@ fileprivate extension BackupView.Entry.Kind {
         switch self {
         case .snapshot(let value): return value.date
         case .full(let value): return value.createdAt
-        }
-    }
-    var title: String {
-        switch self {
-        case .snapshot: return "Snapshot metadanych"
-        case .full(let value): return "Pełny backup · Agentbox \(value.applicationVersion)"
         }
     }
     var detail: String {

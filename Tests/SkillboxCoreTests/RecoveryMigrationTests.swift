@@ -144,8 +144,8 @@ final class RecoveryMigrationTests: AgentboxTestCase {
 
         var config = try await service.store.configuration()
         config.selections[project.id.uuidString] = AttachmentSelection(
-            tools: [.claude], skillTags: ["web"], excludedSkillIDs: ["beta"], serverTags: ["web"], docTags: ["web"]
-        )
+            tools: [.claude]
+        ).taggedLegacy(skills: ["web"], excluded: ["beta"], servers: ["web"], docs: ["web"])
         try await service.store.save(config)
 
         let reopened = try SkillboxService(root: root.appending(path: "data"))
@@ -153,10 +153,12 @@ final class RecoveryMigrationTests: AgentboxTestCase {
         XCTAssertEqual(selection.skillIDs, ["alpha"], "tag wciąga, wykluczenie odejmuje")
         XCTAssertEqual(selection.serverIDs, [server.id])
         XCTAssertEqual(selection.docIDs, ["rules"])
-        XCTAssertEqual(selection.skillTags, [])
-        XCTAssertEqual(selection.excludedSkillIDs, [])
-        XCTAssertEqual(selection.serverTags, [])
-        XCTAssertEqual(selection.docTags, [])
+        XCTAssertTrue(selection.legacyTags.isEmpty)
+        // A version up to 0.50.0 needs the old keys to decode a selection at all.
+        try await reopened.setSelection(selection, for: .project(project.id))
+        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appending(path: "data/selections.json"))) as? [String: Any]
+        let saved = try XCTUnwrap((raw?["selections"] as? [String: [String: Any]])?[project.id.uuidString])
+        for key in ["skillTags", "excludedSkillIDs", "serverTags", "docTags"] { XCTAssertEqual(saved[key] as? [String], [], key) }
     }
 
     /// Two documents matching the old tag cannot become one document, so the migration refuses
@@ -171,7 +173,7 @@ final class RecoveryMigrationTests: AgentboxTestCase {
         let project = try await service.addProject(name: "p", path: projectURL.path, tools: [.claude])
 
         var config = try await service.store.configuration()
-        config.selections[project.id.uuidString] = AttachmentSelection(tools: [.claude], docTags: ["mac"])
+        config.selections[project.id.uuidString] = AttachmentSelection(tools: [.claude]).taggedLegacy(docs: ["mac"])
         try await service.store.save(config)
 
         let reopened = try SkillboxService(root: root.appending(path: "data"))

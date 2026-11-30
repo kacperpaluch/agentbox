@@ -136,13 +136,13 @@ struct AttachmentPicker: View {
     }
 
     @ViewBuilder private var docSection: some View {
-        GroupBox(forMac ? "Dokument (instrukcje globalne)" : "Dokument (AGENTS.md / CLAUDE.md)") {
+        GroupBox(forMac ? "Dokument (instrukcje globalne)" : "Dokument (AGENTS.md)") {
             VStack(alignment: .leading, spacing: 8) {
                 Picker("Dokument", selection: docBinding) {
                     Text("Brak").tag(String?.none)
                     ForEach(docs.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) { doc in Text(doc.name).tag(Optional(doc.id)) }
                 }
-                .help(forMac ? "Pełna treść trafia do ~/.claude/CLAUDE.md oraz AGENTS.md w ~/.codex, ~/.config/opencode i ~/.vibe — dla zaznaczonych narzędzi." : "Tekst trafia jako AGENTS.md; CLAUDE.md dostaje import @AGENTS.md.")
+                .help(forMac ? "Pełna treść trafia do ~/.claude/CLAUDE.md oraz AGENTS.md w ~/.codex, ~/.config/opencode i ~/.vibe — dla używanych narzędzi." : "Tekst trafia jako AGENTS.md, który czytają wszyscy klienci, także Claude Code.")
             }.padding(6)
         }
     }

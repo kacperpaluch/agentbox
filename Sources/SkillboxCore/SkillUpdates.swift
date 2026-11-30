@@ -64,8 +64,10 @@ struct SkillTree: Equatable, Sendable {
         var entries: [String: Entry] = [:]
         func visit(_ directory: URL, prefix: String) throws {
             for file in try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
-                // Git's checkout metadata and Finder's metadata are not skill resources.
-                guard file.lastPathComponent != ".git", file.lastPathComponent != ".DS_Store" else { continue }
+                // Git's checkout metadata, Finder's metadata and the bytecode Python leaves behind
+                // when a skill's script runs are not skill resources. Counting `__pycache__` would
+                // make every project whose agent ran a script look edited by the user.
+                guard ![".git", ".DS_Store", "__pycache__"].contains(file.lastPathComponent) else { continue }
                 let path = prefix + file.lastPathComponent
                 let attrs = try fm.attributesOfItem(atPath: file.path)
                 let resolved = file.resolvingSymlinksInPath().standardizedFileURL.path

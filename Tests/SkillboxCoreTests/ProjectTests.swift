@@ -140,8 +140,8 @@ final class ProjectTests: AgentboxTestCase {
         // The stored record, not the stale local copy: updateProject would otherwise wipe the
         // skill selection and the codex target would have nothing to fail on.
         try await service.setEnabledTools([.claude, .codex])
-        try? FileManager.default.removeItem(at: projectURL.appending(path: ".codex"))
-        try "blocks directory creation".write(to: projectURL.appending(path: ".codex"), atomically: true, encoding: .utf8)
+        try? FileManager.default.removeItem(at: projectURL.appending(path: ".agents"))
+        try "blocks directory creation".write(to: projectURL.appending(path: ".agents"), atomically: true, encoding: .utf8)
         do { _ = try await service.syncProjectTransaction(projectID: project.id); XCTFail("Oczekiwano błędu zapisu") } catch {}
         let restored = try String(contentsOf: projectURL.appending(path: ".claude/skills/demo/SKILL.md"), encoding: .utf8)
         XCTAssertEqual(restored, "version one")
@@ -201,7 +201,7 @@ final class ProjectTests: AgentboxTestCase {
         let workspace = root.appending(path: "workspace"), solo = root.appending(path: "solo")
         for folder in [workspace.appending(path: "alpha"), workspace.appending(path: "beta"), solo] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         let service = try SkillboxService(root: root.appending(path: "data"))
-        _ = try await service.addProjectRoot(ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude]), folders: [workspace.appending(path: "alpha").path, workspace.appending(path: "beta").path], selection: AttachmentSelection(tools: [.claude]))
+        _ = try await service.addProjectRoot(ProjectRoot(name: "workspace", path: workspace.path), folders: [workspace.appending(path: "alpha").path, workspace.appending(path: "beta").path], selection: AttachmentSelection(tools: [.claude]))
         _ = try await service.addProject(name: "solo", path: solo.path, tools: [.claude])
         let byName = Dictionary(uniqueKeysWithValues: try await service.listProjects().map { ($0.name, $0.id) })
 
@@ -247,7 +247,7 @@ final class ProjectTests: AgentboxTestCase {
         XCTAssertEqual(PolishNoun.skillGenitive(1), "1 skilla")
     }
 
-    func testSyncAllProjectsDoesNotWriteWhenAnyPreviewFails() async throws {
+    func testSyncAllSkipsABlockedProjectAndSynchronizesTheRest() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let source = root.appending(path: "source/demo")
         let validFolder = root.appending(path: "valid")
@@ -268,8 +268,19 @@ final class ProjectTests: AgentboxTestCase {
         try FileManager.default.createDirectory(at: manual, withIntermediateDirectories: true)
         try "ręczny".write(to: manual.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
 
-        do { _ = try await service.syncAllProjectsTransactions(); XCTFail("Oczekiwano błędu podglądu") } catch {}
-        XCTAssertFalse(FileManager.default.fileExists(atPath: validFolder.appending(path: ".claude/skills/demo/SKILL.md").path))
+        let outcomes = try await service.syncAllProjectsTransactions()
+        XCTAssertEqual(outcomes.map(\.plan.project.name), ["conflict", "valid"])
+        guard case .blocked(let reason) = outcomes[0].state else { return XCTFail("oczekiwano blokady: \(outcomes[0].state)") }
+        XCTAssertTrue(reason.contains("demo"), reason)
+        XCTAssertEqual(outcomes[1].state, .synced)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: validFolder.appending(path: ".claude/skills/demo/SKILL.md").path))
+        XCTAssertEqual(try String(contentsOf: manual.appending(path: "SKILL.md"), encoding: .utf8), "ręczny")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: conflictFolder.appending(path: ".agents").path), "w zablokowanym projekcie nie powstaje nic")
+        // The blocked project still makes the command fail, after the others were written.
+        for args in [["sync", "all"], ["sync", "all", "--dry-run"], ["refresh"]] {
+            do { _ = try await AgentboxCommand.run(args, service: service); XCTFail("\(args) musi zakończyć się błędem") }
+            catch let partial as AgentboxCommand.PartialFailure { XCTAssertTrue(partial.lines.contains { $0.contains("zablokowan") }, "\(partial.lines)") }
+        }
     }
     func testSyncRefusesToReplaceSkillDirectoryThatAgentboxDoesNotManage() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -388,7 +399,7 @@ final class ProjectTests: AgentboxTestCase {
         let statuses = Dictionary(uniqueKeysWithValues: try await service.projectStatuses().map { ($0.projectID, $0.state) })
         XCTAssertEqual(statuses[ids["aktualny"]!], .synced)
         guard case .pending(_, let outdated, _) = statuses[ids["nieaktualny"]!] else { return XCTFail("oczekiwano zmian do synchronizacji") }
-        XCTAssertEqual(outdated, Tool.allCases.count)
+        XCTAssertEqual(outdated, 2, "jedna kopia dla Claude Code i jedna wspólna")
         guard case .blocked = statuses[ids["zablokowany"]!] else { return XCTFail("oczekiwano statusu zablokowanego") }
         XCTAssertEqual(statuses[ids["znikniety"]!], .missing)
     }
@@ -532,14 +543,14 @@ final class ProjectTests: AgentboxTestCase {
         let servers = try await service.mcpConfiguration().servers.map(\.id)
         try await service.setMCPServers(projectID: project.id, serverIDs: servers, tags: [])
         _ = try await service.syncProjectTransaction(projectID: project.id)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/skills/demo").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".agents/skills/demo").path))
         XCTAssertTrue(try String(contentsOf: projectURL.appending(path: ".codex/config.toml"), encoding: .utf8).contains("api"))
 
         // A client switched off in the settings is skipped, not cleaned: its files stay exactly as
         // they were, and the project is not reported as out of date.
         try await service.setEnabledTools([.claude])
         _ = try await service.syncProjectTransaction(projectID: project.id)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/skills/demo").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".agents/skills/demo").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/config.toml").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".claude/skills/demo").path))
         let status = try await service.projectStatuses().first { $0.projectID == project.id }
@@ -556,7 +567,7 @@ final class ProjectTests: AgentboxTestCase {
         XCTAssertEqual(try String(contentsOf: projectURL.appending(path: ".gitignore"), encoding: .utf8), "node_modules/\n")
 
         project.manageGitignore = true
-        try await service.updateProject(project, serverIDs: [], serverTags: [])
+        try await service.updateProject(project, serverIDs: [])
         _ = try await service.syncProjectTransaction(projectID: project.id)
         let text = try String(contentsOf: projectURL.appending(path: ".gitignore"), encoding: .utf8)
         XCTAssertTrue(text.hasPrefix("node_modules/\n"), text)
@@ -604,7 +615,7 @@ final class ProjectTests: AgentboxTestCase {
         XCTAssertEqual(stored, "wersja 2 z aplikacji")
         // Edycja od razu odznacza projekty jako nieaktualne.
         guard case .pending(_, let outdated, _) = try await service.projectStatuses()[0].state else { return XCTFail("oczekiwano statusu do synchronizacji") }
-        XCTAssertEqual(outdated, Tool.allCases.count)
+        XCTAssertEqual(outdated, 2, "jedna kopia dla Claude Code i jedna wspólna")
         _ = try await service.syncProjectTransaction(projectID: project.id)
         XCTAssertEqual(try String(contentsOf: projectURL.appending(path: ".claude/skills/notes/SKILL.md"), encoding: .utf8), "wersja 2 z aplikacji")
     }
@@ -673,8 +684,8 @@ final class ProjectTests: AgentboxTestCase {
         try await service.saveMCPServer(MCPServer(name: "probe", transport: .stdio, command: "echo"))
         let server = try await service.mcpConfiguration().servers.first { $0.name == "probe" }!
 
-        let folder = ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude], skillIDs: ["demo"])
-        let stored = try await service.addProjectRoot(folder, folders: [workspace.appending(path: "alpha").path, workspace.appending(path: "beta").path], serverIDs: [server.id], serverTags: [])
+        let folder = ProjectRoot(name: "workspace", path: workspace.path)
+        let stored = try await service.addProjectRoot(folder, folders: [workspace.appending(path: "alpha").path, workspace.appending(path: "beta").path], skillIDs: ["demo"], serverIDs: [server.id])
         let projects = try await service.listProjects()
         XCTAssertEqual(projects.count, 2)
         XCTAssertTrue(projects.allSatisfy { $0.skillIDs == ["demo"] && Set($0.tools) == Set(Tool.allCases) }, "każdy projekt dostał kopię wyboru")
@@ -705,8 +716,8 @@ final class ProjectTests: AgentboxTestCase {
         let workspace = root.appending(path: "workspace")
         try FileManager.default.createDirectory(at: workspace.appending(path: "alpha"), withIntermediateDirectories: true)
         let service = try SkillboxService(root: root.appending(path: "data"))
-        let folder = ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude])
-        _ = try await service.addProjectRoot(folder, folders: [workspace.appending(path: "alpha").path], serverIDs: [], serverTags: [])
+        let folder = ProjectRoot(name: "workspace", path: workspace.path)
+        _ = try await service.addProjectRoot(folder, folders: [workspace.appending(path: "alpha").path], serverIDs: [])
 
         // Appears after the folder exists, so it is genuinely new.
         try FileManager.default.createDirectory(at: workspace.appending(path: "beta"), withIntermediateDirectories: true)
@@ -738,8 +749,8 @@ final class ProjectTests: AgentboxTestCase {
         _ = try await service.addLocal(path: source.path)
         try await service.saveMCPServer(MCPServer(name: "probe", transport: .stdio, command: "echo"))
         let server = try await service.mcpConfiguration().servers.first { $0.name == "probe" }!
-        let folder = ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude], skillIDs: ["demo"])
-        let stored = try await service.addProjectRoot(folder, folders: [workspace.appending(path: "alpha").path], serverIDs: [server.id], serverTags: [])
+        let folder = ProjectRoot(name: "workspace", path: workspace.path)
+        let stored = try await service.addProjectRoot(folder, folders: [workspace.appending(path: "alpha").path], skillIDs: ["demo"], serverIDs: [server.id])
 
         try await service.deleteProjectRoot(id: stored.id)
         let alpha = try await service.listProjects().first { $0.name == "alpha" }!
@@ -765,11 +776,9 @@ final class ProjectTests: AgentboxTestCase {
         try "---\nname: demo\ndescription: Demo\n---\n".write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
         _ = try await service.addLocal(path: source.path)
         try FileManager.default.createDirectory(at: folderPath.appending(path: "beta"), withIntermediateDirectories: true)
-        let folder = ProjectRoot(name: "workspace", path: folderPath.path, tools: [.claude], skillIDs: ["demo"])
-        _ = try await service.addProjectRoot(folder, folders: [folderPath.appending(path: "beta").path], serverIDs: [], serverTags: [])
+        let folder = ProjectRoot(name: "workspace", path: folderPath.path)
+        _ = try await service.addProjectRoot(folder, folders: [folderPath.appending(path: "beta").path], skillIDs: ["demo"], serverIDs: [])
         try await service.deleteSkill(skillID: "demo")
-        let rootsAfterSkillDelete = try await service.projectRoots()
-        XCTAssertTrue(rootsAfterSkillDelete[0].skillIDs.isEmpty, "usunięty skill znika też z folderu nadrzędnego")
         let projectsAfterSkillDelete = try await service.listProjects()
         XCTAssertTrue(projectsAfterSkillDelete.allSatisfy { $0.skillIDs.isEmpty })
     }
@@ -934,7 +943,7 @@ final class ProjectTests: AgentboxTestCase {
         let service = try SkillboxService(root: root.appending(path: "data"))
 
         // Only alpha becomes a project; beta and archiwum were seen and left out.
-        let stored = try await service.addProjectRoot(ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude]), folders: [workspace.appending(path: "alpha").path], serverIDs: [], serverTags: [])
+        let stored = try await service.addProjectRoot(ProjectRoot(name: "workspace", path: workspace.path), folders: [workspace.appending(path: "alpha").path], serverIDs: [])
         let rightAfter = try await service.scanProjectRoots()
         XCTAssertTrue(rightAfter.isEmpty, "odznaczone podfoldery nie wracają jako pytanie: \(rightAfter.map(\.name))")
         XCTAssertEqual(stored.ignoredPaths.map { URL(fileURLWithPath: $0).lastPathComponent }.sorted(), ["archiwum", "beta"])

@@ -24,7 +24,7 @@ final class AttachmentSelectionTests: AgentboxTestCase {
 
         let project = try await service.addProject(
             Project(name: "app", path: projectURL.path, tools: [.claude], skillIDs: ["demo"]),
-            serverIDs: [server.id], serverTags: [], docIDs: ["zasady"], docTags: []
+            serverIDs: [server.id], docIDs: ["zasady"]
         )
         return (service, root, project, server)
     }
@@ -50,9 +50,9 @@ final class AttachmentSelectionTests: AgentboxTestCase {
             try FileManager.default.createDirectory(at: workspace.appending(path: name), withIntermediateDirectories: true)
         }
         _ = try await service.addProjectRoot(
-            ProjectRoot(name: "workspace", path: workspace.path, tools: [.claude, .codex], skillIDs: ["demo"]),
+            ProjectRoot(name: "workspace", path: workspace.path),
             folders: [workspace.appending(path: "alpha").path, workspace.appending(path: "beta").path],
-            serverIDs: [server.id], serverTags: [], docIDs: ["zasady"], docTags: []
+            skillIDs: ["demo"], serverIDs: [server.id], docIDs: ["zasady"]
         )
 
         // The folder is a group only: it has no record of its own.
@@ -119,13 +119,13 @@ final class AttachmentSelectionTests: AgentboxTestCase {
         let (service, _, _, _) = try await makeService()
 
         try await service.setSelection(
-            AttachmentSelection(tools: [.claude, .opencode], skillIDs: ["demo"], skillTags: ["Wszedzie"]),
+            AttachmentSelection(tools: [.claude, .opencode], skillIDs: ["demo"]).taggedLegacy(skills: ["Wszedzie"]),
             for: .global
         )
         let stored = try await service.selection(for: .global)
         XCTAssertEqual(Set(stored.tools), Set(Tool.allCases))
         XCTAssertEqual(stored.skillIDs, ["demo"])
-        XCTAssertEqual(stored.skillTags, [], "tag nie jest już częścią wyboru")
+        XCTAssertTrue(stored.legacyTags.isEmpty, "tag nie jest już częścią wyboru")
 
         try await service.setSelection(stored, for: .global)
         let reread = try await service.selection(for: .global)
@@ -137,12 +137,12 @@ final class AttachmentSelectionTests: AgentboxTestCase {
     func testGlobalTargetDropsTagFieldsOnSave() async throws {
         let (service, _, _, _) = try await makeService()
         try await service.setSelection(
-            AttachmentSelection(tools: [.claude], skillIDs: ["demo"], skillTags: ["web"]),
+            AttachmentSelection(tools: [.claude], skillIDs: ["demo"]).taggedLegacy(skills: ["web"]),
             for: .global
         )
         let stored = try await service.selection(for: .global)
         XCTAssertEqual(stored.skillIDs, ["demo"])
-        XCTAssertEqual(stored.skillTags, [])
+        XCTAssertTrue(stored.legacyTags.isEmpty)
     }
 
     /// The façade must not become a second, disagreeing way to write the same thing: what it stores
@@ -170,10 +170,8 @@ final class AttachmentSelectionTests: AgentboxTestCase {
         try await service.setSelection(
             AttachmentSelection(
                 tools: [.claude],
-                skillIDs: ["demo"], skillTags: ["web"],
-                serverIDs: [server.id], serverTags: ["web"],
-                docIDs: ["zasady"], docTags: ["web"]
-            ),
+                skillIDs: ["demo"], serverIDs: [server.id], docIDs: ["zasady"]
+            ).taggedLegacy(skills: ["web"], servers: ["web"], docs: ["web"]),
             for: .project(project.id)
         )
 
@@ -181,8 +179,6 @@ final class AttachmentSelectionTests: AgentboxTestCase {
         XCTAssertEqual(stored.skillIDs, ["demo"])
         XCTAssertEqual(stored.serverIDs, [server.id])
         XCTAssertEqual(stored.docIDs, ["zasady"])
-        XCTAssertEqual(stored.skillTags, [])
-        XCTAssertEqual(stored.serverTags, [])
-        XCTAssertEqual(stored.docTags, [])
+        XCTAssertTrue(stored.legacyTags.isEmpty)
     }
 }

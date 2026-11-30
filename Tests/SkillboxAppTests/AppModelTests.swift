@@ -302,6 +302,111 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(usage.summary, "2 projekty")
     }
 
+    // MARK: Niezapisany wybór w inspektorze
+
+    /// The form is a view on the model: another tab or project shows the same unsaved boxes, and a
+    /// choice changed elsewhere meanwhile keeps what this edit does not name.
+    func testUnsavedChoiceSurvivesAndSavesOnlyTheChange() async throws {
+        let model = try await makeModel()
+        for id in ["pierwszy", "drugi", "trzeci"] { await model.addLocal(try makeSkill(id)) }
+        let folder = try makeProjectFolder("app")
+        await model.addProject(Project(name: "app", path: folder.path), selection: AttachmentSelection(skillIDs: ["pierwszy"]))
+        let project = try XCTUnwrap(model.projects.first)
+        let target = SelectionTarget.project(project.id)
+
+        var edited = model.draftSelection(for: target)
+        edited.skillIDs.append("drugi")
+        model.edit(target, to: edited)
+        model.editGitignore(project.id, to: true)
+        XCTAssertTrue(model.isDirty(target))
+        XCTAssertFalse(model.isDirty(.global))
+
+        // The CLI changes the same project while the form is open.
+        let service = try XCTUnwrap(model.service)
+        _ = try await AgentboxCommand.run(["project", "set", "app", "--add-skills", "trzeci", "--remove-skills", "pierwszy"], service: service)
+        await model.reload()
+        XCTAssertEqual(Set(model.draftSelection(for: target).skillIDs), ["drugi", "trzeci"], "formularz pokazuje obie zmiany")
+
+        let renamed = await model.renameProject({ var value = project; value.name = "nowa"; return value }())
+        XCTAssertTrue(renamed)
+        XCTAssertTrue(model.isDirty(target), "zmiana nazwy nie rusza szkicu")
+
+        let saved = await model.saveDraft(target, named: "app")
+        XCTAssertTrue(saved)
+        XCTAssertFalse(model.isDirty(target))
+        XCTAssertEqual(model.selection(for: target).skillIDs, ["drugi", "trzeci"])
+        let stored = try XCTUnwrap(model.storedProject(id: project.id))
+        XCTAssertEqual(stored.name, "nowa")
+        XCTAssertEqual(stored.manageGitignore, true)
+    }
+
+    func testTickingBackLeavesNothingToSaveAndGoneItemsAreDropped() async throws {
+        let model = try await makeModel()
+        await model.addLocal(try makeSkill("demo"))
+        let folder = try makeProjectFolder("app")
+        await model.addProject(Project(name: "app", path: folder.path), selection: AttachmentSelection())
+        let id = try XCTUnwrap(model.projects.first).id, target = SelectionTarget.project(id)
+        model.edit(target, to: AttachmentSelection(skillIDs: ["demo"]))
+        model.edit(target, to: AttachmentSelection())
+        model.editGitignore(id, to: true); model.editGitignore(id, to: false)
+        XCTAssertFalse(model.isDirty(target))
+
+        model.edit(target, to: AttachmentSelection(skillIDs: ["demo"]))
+        await model.deleteSkill("demo")
+        XCTAssertFalse(model.isDirty(target), "usuniętego skilla nie ma już jak odznaczyć ani zapisać")
+        model.editGitignore(id, to: true)
+        let project = try XCTUnwrap(model.projects.first)
+        await model.deleteProject(project, removingFiles: false)
+        XCTAssertFalse(model.isDirty(target))
+    }
+
+    func testGlobalDraftIsSavedAndDiscarded() async throws {
+        let model = try await makeModel()
+        await model.addLocal(try makeSkill("demo"))
+        model.edit(.global, to: AttachmentSelection(skillIDs: ["demo"]))
+        model.discardDraft(.global)
+        XCTAssertTrue(model.draftSelection(for: .global).skillIDs.isEmpty)
+        model.edit(.global, to: AttachmentSelection(skillIDs: ["demo"]))
+        let saved = await model.saveDraft(.global, named: "Ten Mac")
+        XCTAssertTrue(saved)
+        XCTAssertEqual(model.global.skillIDs, ["demo"])
+    }
+
+    /// A run with a blocked project wrote the others; the reason still has to be an error in history.
+    func testBlockedProjectIsReportedAndCleaningFailureIsAnError() async throws {
+        let model = try await makeModel()
+        await model.addLocal(try makeSkill("demo"))
+        for name in ["a", "b"] {
+            let folder = try makeProjectFolder(name)
+            await model.addProject(Project(name: name, path: folder.path), selection: AttachmentSelection(skillIDs: ["demo"]))
+        }
+        _ = await model.syncAllProjects()
+        let path = try XCTUnwrap(model.projects.first { $0.name == "a" }).path
+        try "moje".write(to: URL(fileURLWithPath: path).appending(path: ".agents/skills/demo/SKILL.md"), atomically: true, encoding: .utf8)
+        let run = await model.syncAllProjects()
+        let outcomes = try XCTUnwrap(run)
+        XCTAssertEqual(outcomes.count, 2)
+        XCTAssertEqual(outcomes.last?.state, .upToDate)
+        XCTAssertTrue(model.operationLog.contains { $0.kind == .error && $0.text.hasPrefix("a: ") })
+        let cleaned = await model.setEnabledTools([.claude], cleaning: true)
+        XCTAssertFalse(cleaned)
+        XCTAssertEqual(model.operationLog.first?.kind, .error)
+        XCTAssertEqual(model.enabledTools, [.claude])
+        let project = try XCTUnwrap(model.projects.first { $0.name == "a" })
+        let overwritten = await model.syncEverything(project, overwritingEdits: true)
+        XCTAssertTrue(overwritten)
+    }
+
+    func testNamedBackupFromTheWindow() async throws {
+        let model = try await makeModel()
+        let created = await model.createFullBackup(named: "przed zmianą")
+        XCTAssertTrue(created)
+        XCTAssertEqual(model.fullBackups.first?.label, "przed zmianą")
+        let refused = await model.createFullBackup(named: "a/b")
+        XCTAssertFalse(refused)
+        XCTAssertEqual(model.operationLog.first?.kind, .error)
+    }
+
     // MARK: Błędy nie mogą wyglądać jak sukces
 
     /// A damaged library makes every one of these fail. None of them may answer the way success
@@ -316,8 +421,10 @@ final class AppModelTests: XCTestCase {
 
         let outcomes = await model.syncAllProjects()
         XCTAssertNil(outcomes, "przebieg, który się nie zaczął, nie jest pustym sukcesem")
-        let savedSelection = await model.saveSelection(AttachmentSelection(tools: [.claude]), for: .global, named: "test")
+        model.edit(.global, to: AttachmentSelection(skillIDs: ["demo"]))
+        let savedSelection = await model.saveDraft(.global, named: "test")
         XCTAssertFalse(savedSelection)
+        XCTAssertTrue(model.isDirty(.global), "nieudany zapis nie gubi zaznaczeń")
         let usage = await model.usage(ofSkill: "demo")
         XCTAssertFalse(usage.isUnused)
         XCTAssertNotNil(usage.failure)
@@ -607,7 +714,7 @@ final class AppModelTests: XCTestCase {
         await model.addLocal(try makeSkill("demo"))
         let parent = try makeProjectFolder("workspace")
         try FileManager.default.createDirectory(at: parent.appending(path: "a"), withIntermediateDirectories: true)
-        _ = await model.addBatch(BatchProjectRequest(root: ProjectRoot(name: "grupa", path: parent.path, tools: [.claude], skillIDs: ["demo"]), folders: [parent.appending(path: "a").path], selection: AttachmentSelection(tools: [.claude], skillIDs: ["demo"])))
+        _ = await model.addBatch(BatchProjectRequest(root: ProjectRoot(name: "grupa", path: parent.path), folders: [parent.appending(path: "a").path], selection: AttachmentSelection(tools: [.claude], skillIDs: ["demo"])))
         let fresh = parent.appending(path: "nowy")
         try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
         await model.scanRoots()

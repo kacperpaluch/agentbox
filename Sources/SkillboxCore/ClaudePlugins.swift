@@ -157,23 +157,6 @@ extension SkillboxService {
         }
     }
 
-    public func setClaudePluginSelection(projectID: UUID, ids: [UUID]) async throws {
-        var config = try await store.configuration()
-        guard config.projects.contains(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
-        let known = Set((try await store.catalog().claudePlugins ?? []).map(\.id))
-        let selected = Array(Set(ids).intersection(known)).sorted { $0.uuidString < $1.uuidString }
-        let target = projectID.uuidString
-        var selection = config.selections[target] ?? AttachmentSelection()
-        selection.claudePluginIDs = selected
-        config.selections[target] = selection
-        try await store.save(config)
-    }
-
-    public func selectedClaudePluginIDs(projectID: UUID) async throws -> [UUID] {
-        let config = try await store.configuration()
-        guard config.projects.contains(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
-        return config.selections[projectID.uuidString]?.claudePluginIDs ?? []
-    }
     /// Claude Code owns these settings. Agentbox reads them directly for the project view but asks
     /// Claude's CLI to install, enable or remove plugins so its cache and dependency graph remain
     /// authoritative.

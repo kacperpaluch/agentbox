@@ -38,15 +38,6 @@ extension AgentboxCommand {
             return ["Usunięto definicję \(definition.name)"
                 + (usage.summary.map { " — była wybrana przez: \($0)" } ?? "")
                 + ". Pluginy zainstalowane wcześniej zostają w projektach."]
-        case "assign" where rest.count >= 2:
-            let project = try await resolve(rest[1], service: service)
-            let names = csv("--plugins", in: args)
-            var ids: [UUID] = []
-            for name in names { ids.append(try await resolvePlugin(name, service: service).id) }
-            try await service.setClaudePluginSelection(projectID: project.id, ids: ids)
-            return ids.isEmpty
-                ? ["Wyczyszczono wybór pluginów dla \(project.name)"]
-                : ["Przypisano pluginy do \(project.name): \(names.joined(separator: ", ")) — uruchom `agentbox sync project \(project.name)`, żeby je zainstalować"]
         default: throw UsageError(pluginUsage)
         }
     }

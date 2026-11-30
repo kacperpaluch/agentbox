@@ -41,7 +41,7 @@ final class CommandLineParityTests: AgentboxTestCase {
         }
 
         // Give blog its own server, then bulk-clear only skills: blog must keep beta, not inherit alpha.
-        _ = try await run(["mcp", "assign", "blog", "--servers", "beta"], service)
+        _ = try await run(["project", "set", "blog", "--servers", "beta"], service)
         _ = try await run(["project", "set", "sklep", "blog", "--skills", ""], service)
         let sklepAfter = try await service.selection(for: .project(sklep.id))
         let blogAfter = try await service.selection(for: .project(blog.id))

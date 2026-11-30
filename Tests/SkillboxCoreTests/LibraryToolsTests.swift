@@ -178,7 +178,7 @@ final class LibraryToolsTests: AgentboxTestCase {
         try "edytowane w projekcie\n".write(to: root.appending(path: "b/.claude/skills/demo/SKILL.md"), atomically: true, encoding: .utf8)
         current = try await states()
         XCTAssertEqual(current[ids[0]], .synced, "zmiana w jednym projekcie nie dotyczy drugiego")
-        guard case .pending = current[ids[1]] else { return XCTFail("edycja kopii w projekcie jest widoczna: \(String(describing: current[ids[1]]))") }
+        guard case .blocked = current[ids[1]] else { return XCTFail("edycja kopii w projekcie jest widoczna: \(String(describing: current[ids[1]]))") }
 
         try "edytowane w bibliotece\n".write(to: root.appending(path: "data/skills/demo/SKILL.md"), atomically: true, encoding: .utf8)
         current = try await states()

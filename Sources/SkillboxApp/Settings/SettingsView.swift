@@ -6,6 +6,8 @@ struct SettingsView: View {
     let model: AppModel
     let updater: SPUUpdater
     @State private var section: SettingsSection = .general
+    @State private var disabling: Tool?
+    @State private var cleaning = false
 
     private enum SettingsSection: String, CaseIterable, Identifiable {
         case general = "Ogólne"
@@ -30,6 +32,20 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Ustawienia")
+        .confirmationDialog("Wyłączyć \(disabling?.rawValue.capitalized ?? "")?", presenting: $disabling) { tool in
+            Button("Wyłącz i usuń jego pliki z projektów", role: .destructive) { disable(tool, cleaning: true) }
+            Button("Tylko wyłącz") { disable(tool, cleaning: false) }
+            Button("Anuluj", role: .cancel) {}
+        } message: { _ in Text(Self.cleaningScope + " Pozostawione pliki nie będą już aktualizowane, także tokeny w konfiguracji MCP.") }
+        .confirmationDialog("Usunąć pliki wyłączonych narzędzi z projektów?", isPresented: $cleaning) {
+            Button("Usuń pliki", role: .destructive) { Task { await model.cleanDisabledTools() } }
+            Button("Anuluj", role: .cancel) {}
+        } message: { Text(Self.cleaningScope) }
+    }
+
+    private static let cleaningScope = "Usuwane są tylko skille i wpisy MCP zapisane przez Agentbox. Folder wspólny z włączonym narzędziem i skille zmienione w projekcie zostają, tak samo katalogi użytkownika."
+    private func disable(_ tool: Tool, cleaning: Bool) {
+        Task { await model.setEnabledTools(model.enabledTools.filter { $0 != tool }, cleaning: cleaning) }
     }
 
     private var generalSettings: some View {
@@ -42,13 +58,16 @@ struct SettingsView: View {
                 HStack(spacing: 16) { ForEach(Tool.allCases, id: \.self) { tool in
                     let isOn = model.enabledTools.contains(tool)
                     Toggle(tool.rawValue.capitalized, isOn: Binding(get: { isOn }, set: { on in
-                        Task { await model.setEnabledTools(on ? model.enabledTools + [tool] : model.enabledTools.filter { $0 != tool }) }
+                        if on { Task { await model.setEnabledTools(model.enabledTools + [tool]) } } else { disabling = tool }
                     }))
                     .toggleStyle(.checkbox)
                     // At least one client has to stay on, or no synchronization would do anything.
                     .disabled(model.isWorking || (isOn && model.enabledTools.count == 1))
                 } }
                 Text("Synchronizacja pomija wyłączone narzędzia i nie rusza ich plików.").font(.caption).foregroundStyle(.secondary)
+                if model.enabledTools.count < Tool.allCases.count {
+                    Button("Usuń pliki wyłączonych narzędzi z projektów…") { cleaning = true }.disabled(model.isWorking)
+                }
             }.padding(8).frame(maxWidth: .infinity, alignment: .leading) }
             GroupBox("Folder biblioteki") { VStack(alignment: .leading, spacing: 12) {
                 Text(model.rootPath).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)

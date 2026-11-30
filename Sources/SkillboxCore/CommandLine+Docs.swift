@@ -7,6 +7,11 @@ extension AgentboxCommand {
         case "list":
             let config = try await service.docsConfiguration()
             return config.docs.sorted { $0.name < $1.name }.map { "\($0.id)\t\($0.tags.joined(separator: ","))\t\($0.content.count) znaków" }
+        // The text alone, ready for `docs edit --file -`. Printing a line ends it with a newline, so
+        // the document's own last one is left out and a round trip changes nothing.
+        case "show" where rest.count >= 2:
+            guard let doc = try await service.docsConfiguration().docs.first(where: { $0.id == rest[1] }) else { throw SkillboxError.docNotFound(rest[1]) }
+            return [doc.content.hasSuffix("\n") ? String(doc.content.dropLast()) : doc.content]
         case "new" where rest.count >= 2:
             let content = try option("--file", in: args).map(readText) ?? ""
             let doc = try await service.createDoc(id: rest[1], name: option("--name", in: args) ?? "", tags: csv("--tags", in: args), content: content)
@@ -27,10 +32,6 @@ extension AgentboxCommand {
         case "delete" where rest.count >= 2:
             try await service.deleteDoc(id: rest[1])
             return ["Usunięto dokument \(rest[1])"]
-        case "assign" where rest.count >= 2:
-            let project = try await resolve(rest[1], service: service)
-            try await service.setDocs(projectID: project.id, docIDs: csv("--docs", in: args))
-            return ["Przypisano dokumenty"]
         case "preview" where rest.count >= 2:
             let project = try await resolve(rest[1], service: service)
             return try await service.previewDocs(projectID: project.id).flatMap { preview -> [String] in

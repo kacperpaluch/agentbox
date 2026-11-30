@@ -32,26 +32,28 @@ extension SkillboxService {
         let catalog = try await store.catalog(), mcp = try await store.mcpConfiguration(), docs = try await store.docsConfiguration()
         var problems: [String] = [], items: [ProjectConfigurationItem] = []
         var preview: ProjectSyncPreview?
-        do { preview = try await previewProjectSync(projectID: projectID) }
+        do {
+            preview = try await previewProjectSync(projectID: projectID)
+            if let problem = preview?.editsProblem { problems.append(problem) }
+        }
         catch { problems.append(error.localizedDescription) }
         func reason(_ chosen: Bool) -> String? { chosen ? source + " → wybór bezpośredni" : nil }
         let selected = Set(Self.selectedSkills(in: catalog, for: project).map(\.id))
         var drifted = Set<String>()
         if preview != nil {
-            do { drifted = Set(try await driftedSkills(projectID: projectID).map { "\($0.tool.rawValue)/\($0.skillID)" }) }
+            do { drifted = Set(try await driftedSkills(projectID: projectID).map(\.path)) }
             catch { problems.append(error.localizedDescription) }
         }
+        var targets: [SkillTarget] = []
+        do { targets = try Self.skillTargets(project: URL(fileURLWithPath: project.path), tools: project.tools).filter { !$0.isLegacy } }
+        catch { problems.append(error.localizedDescription) }
         for skill in catalog.skills.sorted(by: { $0.name < $1.name }) {
             guard let why = reason(selection.skillIDs.contains(skill.id)) else { continue }
-            if project.tools.isEmpty {
-                items.append(ProjectConfigurationItem(id: "skill/\(skill.id)", name: skill.name, kind: "Skill", reason: why, state: "Brak wybranego klienta", paths: [], reference: .skill(skill.id), changes: []))
-                continue
-            }
             guard selected.contains(skill.id) else { continue }
-            for tool in project.tools {
-                let path = URL(fileURLWithPath: project.path).appending(path: tool.projectSkillsPath).appending(path: skill.id)
+            for target in targets {
+                let path = target.url.appending(path: skill.id)
                 var state = "Zablokowany — zobacz problem powyżej", changes: [SkillFileChange] = []
-                if let plan = preview?.skills.first(where: { $0.tool == tool }) {
+                if let plan = preview?.skills.first(where: { $0.target == target.url.path }) {
                     do {
                         guard Self.isSafeSkillID(skill.id) else { throw SkillboxError.unsafePath(skill.id) }
                         let desired = try SkillTree.read(try await skillDirectory(skill.id))
@@ -59,11 +61,11 @@ extension SkillboxService {
                         let current = exists ? try SkillTree.read(path) : SkillTree(entries: [:])
                         changes = current.changes(to: desired)
                         if plan.added.contains(skill.id) { state = "Do dodania" }
-                        else if drifted.contains("\(tool.rawValue)/\(skill.id)") { state = "Zmiana w projekcie" }
+                        else if drifted.contains(path.path) || plan.edited.contains(skill.id) { state = "Zmiana w projekcie" }
                         else { state = changes.isEmpty ? "Aktualny" : "Do aktualizacji" }
                     } catch { state = "Nie można porównać"; problems.append(error.localizedDescription) }
                 }
-                items.append(ProjectConfigurationItem(id: "skill/\(tool.rawValue)/\(skill.id)", name: skill.name, kind: "Skill · \(tool.rawValue)", reason: why, state: state, paths: [path.path], reference: .skill(skill.id), changes: changes))
+                items.append(ProjectConfigurationItem(id: "skill/\(path.path)", name: skill.name, kind: "Skill · \(target.tools.map(\.rawValue).joined(separator: ", "))", reason: why, state: state, paths: [path.path], reference: .skill(skill.id), changes: changes))
             }
         }
         // MCP state describes its shared file, not a claim that a particular server changed.
@@ -72,8 +74,8 @@ extension SkillboxService {
             let plans = preview?.mcp.filter { project.tools.contains($0.tool) } ?? []
             let state: String
             if !server.enabled { state = "Wyłączony w bibliotece" }
-            else if project.tools.isEmpty { state = "Brak wybranego klienta" }
             else if preview == nil { state = "Zablokowany — zobacz problem powyżej" }
+            else if plans.contains(where: { $0.edited.contains(server.name) }) { state = "Zmiana w projekcie" }
             else if plans.contains(where: { $0.added.contains(server.name) }) { state = "Do dodania" }
             else { state = plans.allSatisfy { Self.fileMatches($0.file, content: $0.content) } ? "Aktualny" : "Plik MCP wymaga synchronizacji" }
             items.append(ProjectConfigurationItem(id: "mcp/\(server.id)", name: server.name, kind: "MCP", reason: why, state: state, paths: plans.map(\.file), reference: .server(server.id), changes: []))
@@ -93,7 +95,7 @@ extension SkillboxService {
         if let preview {
             for plan in preview.skills {
                 for id in plan.removed {
-                    items.append(ProjectConfigurationItem(id: "remove/\(plan.tool)/\(id)", name: id, kind: "Skill · \(plan.tool.rawValue)", reason: "Poprzedni manifest Agentbox; brak w obecnym wyborze tego klienta", state: "Do usunięcia", paths: [URL(fileURLWithPath: plan.target).appending(path: id).path], reference: catalog.skills.contains { $0.id == id } ? .skill(id) : nil, changes: []))
+                    items.append(ProjectConfigurationItem(id: "remove/\(plan.target)/\(id)", name: id, kind: "Skill · \(plan.label)", reason: "Poprzedni manifest Agentbox; brak w obecnym wyborze tego klienta", state: "Do usunięcia", paths: [URL(fileURLWithPath: plan.target).appending(path: id).path], reference: catalog.skills.contains { $0.id == id } ? .skill(id) : nil, changes: []))
                 }
             }
             for plan in preview.mcp {
@@ -107,6 +109,6 @@ extension SkillboxService {
         }
         let global = config.storedSelection(for: .global)
         let globalSkills = try await selectedSkills(ids: global.skillIDs)
-        return ProjectConfigurationReport(project: project, items: items, globalSkills: global.tools.isEmpty ? [] : globalSkills.map { "\($0.name) · \(global.tools.map(\.rawValue).joined(separator: ", "))" }, problems: Array(Set(problems)).sorted())
+        return ProjectConfigurationReport(project: project, items: items, globalSkills: globalSkills.map { "\($0.name) · \(global.tools.map(\.rawValue).joined(separator: ", "))" }, problems: Array(Set(problems)).sorted())
     }
 }

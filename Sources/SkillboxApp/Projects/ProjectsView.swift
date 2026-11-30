@@ -102,7 +102,7 @@ struct ProjectsView: View {
                 skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, claudePlugins: model.claudePluginLibrary,
                 project: model.storedProject(id: project.id) ?? project,
                 initialSelection: model.selection(for: .project(project.id))
-            ) { updated, selection in await model.updateProject(updated, selection: selection) }
+            ) { updated, _ in await model.renameProject(updated) }
         }
         .sheet(isPresented: $bulkEditing) { BatchEditView(model: model, projects: checkedProjects) }
         .sheet(item: $previewProject) { project in MCPPreviewView(model: model, project: project) }
@@ -274,7 +274,7 @@ struct ProjectsView: View {
                     .disabled(syncable(checkedProjects).isEmpty || model.isWorking)
                 Button { bulkEditing = true } label: { Label("Zmień wybór…", systemImage: "slider.horizontal.3") }
                     .buttonStyle(.bordered)
-                    .help("Ten sam wybór skilli, serwerów, dokumentów i pluginów dla wszystkich zaznaczonych")
+                    .help("Dodaje i usuwa skille, serwery, dokument i pluginy we wszystkich zaznaczonych; reszta wyboru każdego projektu zostaje")
                 Button(role: .destructive) { deletingChecked = true } label: { Label("Usuń", systemImage: "trash") }
                     .buttonStyle(.bordered)
                     .disabled(model.isWorking)

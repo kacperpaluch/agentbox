@@ -67,15 +67,6 @@ extension AgentboxCommand {
             guard let server = config.servers.first(where: { $0.name == name }) else { throw SkillboxError.mcpConflict("serwer MCP nie istnieje: \(name)") }
             try await service.deleteMCPServer(id: server.id)
             return ["Usunięto serwer \(name)"]
-        case "assign" where rest.count >= 2:
-            let project = try await resolve(rest[1], service: service)
-            let names = Set(csv("--servers", in: args))
-            // `mcp assign` replaces the assignment, so a mistyped name must stop it rather than
-            // quietly become "no servers".
-            let unknown = names.subtracting(config.servers.map(\.name))
-            guard unknown.isEmpty else { throw SkillboxError.mcpConflict("nieznane serwery MCP: \(unknown.sorted().joined(separator: ", ")) — nic nie zmieniono") }
-            try await service.setMCPServers(projectID: project.id, serverIDs: config.servers.filter { names.contains($0.name) }.map(\.id))
-            return ["Przypisano serwery MCP"]
         case "preview" where rest.count >= 2:
             let project = try await resolve(rest[1], service: service)
             return ["Uwaga: podgląd pokazuje wartości wprost, łącznie z tokenami — nie wklejaj go w publicznych miejscach."]

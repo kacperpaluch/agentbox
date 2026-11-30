@@ -1,9 +1,7 @@
 import SwiftUI
 import SkillboxCore
 
-/// The library of shared `AGENTS.md` texts. Each one, once assigned to a project, also produces that
-/// project's `CLAUDE.md` automatically as a generated `@AGENTS.md` import — there is nothing to write
-/// or edit for `CLAUDE.md` separately.
+/// The library of shared `AGENTS.md` texts.
 struct DocsPane: View {
     let model: AppModel
     let search: String

@@ -48,7 +48,7 @@ extension AgentboxCommand {
         CommandSpec("delete", "<skill...>", "Usuwa skille z biblioteki i ich przypisania"),
         CommandSpec("usage", "<skill>", "Gdzie skill faktycznie trafia"),
         CommandSpec("adopt-library", "[--yes]", "Dodaje do katalogu foldery skilli zapisane wprost w bibliotece"),
-        CommandSpec("tools", "[set claude,codex,opencode,vibe]", "Klienci używani na tym Macu"),
+        CommandSpec("tools", "[set claude,codex,opencode,vibe] [--clean]", "Klienci używani na tym Macu; --clean usuwa z projektów pliki wyłączonych"),
         CommandSpec("refresh", "Aktualizacje skilli, pełny backup i synchronizacja wszystkich projektów"),
         CommandSpec("completion", "zsh", "Skrypt podpowiadania komend dla zsh"),
 
@@ -70,7 +70,7 @@ extension AgentboxCommand {
         CommandSpec("project ignore-new", "[--root folder]", "Pomija nowe podfoldery w kolejnych skanach"),
         CommandSpec("project unignore", "<folder>", "Czyści listę pominiętych podfolderów"),
 
-        CommandSpec("sync project", "<projekt> [--dry-run]", "Synchronizuje skille, MCP, dokumenty i pluginy projektu"),
+        CommandSpec("sync project", "<projekt> [--dry-run] [--overwrite]", "Synchronizuje skille, MCP, dokumenty i pluginy projektu; --overwrite nadpisuje skille i wpisy MCP zmienione w projekcie"),
         CommandSpec("sync all", "[--dry-run]", "Synchronizuje wszystkie projekty"),
         CommandSpec("sync global", "[--skills a,b] [--docs id] [--no-doc] [--dry-run]", "Zapisuje wybór Tego Maca i synchronizuje katalogi użytkownika"),
         CommandSpec("global adopt-changes", "[--yes]", "Przejmuje do biblioteki skille zmienione w katalogach użytkownika"),
@@ -86,17 +86,16 @@ extension AgentboxCommand {
         CommandSpec("mcp import", "<plik|-> [--servers a,b] [--yes]", "Importuje serwery z JSON-a mcpServers"),
         CommandSpec("mcp export", "[<nazwa>]", "JSON serwerów, wartości wprost (także tokeny)"),
         CommandSpec("mcp usage", "<nazwa>", "Gdzie serwer faktycznie trafia"),
-        CommandSpec("mcp assign", "<projekt> --servers a,b", "Zastępuje serwery MCP projektu"),
         CommandSpec("mcp preview", "<projekt>", "Pliki MCP projektu tak, jak zostaną zapisane"),
         CommandSpec("mcp sync", "<projekt>", "Zapisuje wyłącznie pliki MCP projektu"),
 
         CommandSpec("docs list", "Dokumenty w bibliotece"),
+        CommandSpec("docs show", "<id>", "Treść dokumentu"),
         CommandSpec("docs new", "<id> [--name x] [--tags a,b] [--file plik|-]", "Tworzy dokument"),
         CommandSpec("docs edit", "<id> [--name x] [--file plik|-]", "Zmienia nazwę lub treść dokumentu"),
         CommandSpec("docs tag", "<id> <tag...>", "Zastępuje tagi dokumentu"),
         CommandSpec("docs delete", "<id>", "Usuwa dokument"),
         CommandSpec("docs usage", "<id>", "Gdzie dokument faktycznie trafia"),
-        CommandSpec("docs assign", "<projekt> --docs a", "Zastępuje dokument projektu"),
         CommandSpec("docs preview", "<projekt>", "AGENTS.md projektu tak, jak zostanie zapisany"),
         CommandSpec("docs sync", "<projekt>", "Zapisuje wyłącznie dokumenty projektu"),
 
@@ -104,10 +103,9 @@ extension AgentboxCommand {
         CommandSpec("plugin add", "<nazwa> <plugin@marketplace> [--marketplace źródło] [--scope project|local]", "Dodaje definicję pluginu do biblioteki"),
         CommandSpec("plugin set", "<nazwa> [--name x] [--plugin p@m] [--marketplace źródło] [--scope project|local]", "Zmienia definicję pluginu"),
         CommandSpec("plugin remove", "<nazwa>", "Usuwa definicję z biblioteki i wyborów"),
-        CommandSpec("plugin assign", "<projekt> --plugins a,b", "Zastępuje wybór pluginów projektu"),
 
         CommandSpec("backup list", "Pełne backupy biblioteki"),
-        CommandSpec("backup create", "Tworzy pełny backup"),
+        CommandSpec("backup create", "[--name nazwa]", "Tworzy pełny backup; nazwany nie wypada przez codzienne automatyczne"),
         CommandSpec("backup restore", "<nazwa> [--yes]", "Zastępuje bibliotekę zawartością backupu"),
         CommandSpec("backup delete", "<nazwa>", "Usuwa pełny backup"),
         CommandSpec("snapshot list", "Snapshoty metadanych biblioteki"),
@@ -154,7 +152,7 @@ extension AgentboxCommand {
         }.first
         guard let spec = matched else { return }
         let allowed = Set(spec.options)
-        let booleanFlags: Set<String> = ["--yes", "--dry-run", "--clean", "--replace", "--no-watch", "--no-doc", "--sync", "--all", "--help"]
+        let booleanFlags: Set<String> = ["--yes", "--dry-run", "--clean", "--replace", "--no-watch", "--no-doc", "--sync", "--all", "--overwrite", "--help"]
         var index = 0
         while index < args.count {
             let arg = args[index]

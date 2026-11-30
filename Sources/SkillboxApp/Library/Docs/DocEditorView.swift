@@ -18,7 +18,7 @@ struct DocEditorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(original.id).font(.title2.bold())
-            Text("Tekst trafia jako AGENTS.md; CLAUDE.md dostaje import @AGENTS.md, bez osobnej edycji.").font(.callout).foregroundStyle(.secondary)
+            Text("Tekst trafia jako AGENTS.md, który czytają wszyscy klienci, także Claude Code.").font(.callout).foregroundStyle(.secondary)
             TextField("Nazwa", text: $name)
             HStack {
                 TextField("tagi, oddzielone przecinkami", text: $tags)

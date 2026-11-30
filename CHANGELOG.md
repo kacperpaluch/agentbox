@@ -6,6 +6,35 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-11-30
+
+### Dodano
+
+- `agentbox sync project <nazwa> --overwrite` i pole `Nadpisz te zmiany wersją z biblioteki` w podglądzie synchronizacji: świadome odrzucenie zmian zrobionych w projekcie.
+- Usuwanie plików wyłączonego narzędzia z projektów: pytanie przy wyłączaniu, przycisk `Usuń pliki wyłączonych narzędzi z projektów…` oraz `agentbox tools … --clean`.
+- `agentbox docs show <id>` wypisuje treść dokumentu.
+- Nazwane pełne backupy: pole nazwy w `Backup i odzyskiwanie` i `agentbox backup create --name`. Nazwane kopie liczą się osobno (14), więc codzienne automatyczne ich nie wypychają.
+
+### Zmieniono
+
+- Skille projektu są w dwóch folderach zamiast czterech: `.claude/skills` i wspólny `.agents/skills`, który czytają Codex, OpenCode i Vibe. Pierwsza synchronizacja usuwa kopie Agentboxa z `.codex/skills`, `.opencode/skills` i `.vibe/skills`; własne skille w tych folderach zostają. Katalogi użytkownika (`Ten Mac`) bez zmian.
+- Repozytorium, które ignoruje dotychczasowe foldery skilli, dostaje `.agents/skills/` w lokalnym `.git/info/exclude`.
+- Agentbox nie zapisuje już `CLAUDE.md` w projektach: Claude Code od 2.1.277 czyta `AGENTS.md` sam. Pierwsza synchronizacja usuwa wygenerowany wcześniej import, a potem nie rusza tego pliku. W projekcie z własnym `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` albo `CLAUDE.md` w folderze wyżej dopisz `@AGENTS.md` samodzielnie — inaczej Claude Code pominie `AGENTS.md`.
+- `sync all`, `refresh` i synchronizacja w oknie pomijają zablokowany projekt z podanym powodem i synchronizują pozostałe, zamiast zatrzymywać wszystko. Polecenia kończą się wtedy kodem 1.
+- `__pycache__` nie jest częścią skilla: nie jest kopiowany do biblioteki przy imporcie i nie liczy się jako zmiana.
+
+### Usunięto
+
+- `agentbox docs assign`, `mcp assign` i `plugin assign` — to samo robi `agentbox project set --docs/--servers/--plugins`. Wywołane bez opcji czyściły wybór projektu i zgłaszały sukces.
+- Martwy kod po 0.49.0: sprzątanie „odznaczonych” narzędzi w synchronizacji, pola tagów w wyborze (czyta je już tylko migracja starych bibliotek) i nieosiągalne gałęzie Vibe.
+
+### Naprawiono
+
+- Synchronizacja po cichu nadpisywała skill i wpis MCP zmieniony w projekcie. Taki projekt jest teraz blokowany przed zapisem, tak jak przy zmienionym `AGENTS.md`. Dotyczy to także zmiany po obu stronach, odznaczonego skilla i zmiany folderu projektu.
+- Zakładka `Wybór` i `Ten Mac` gubiły niezapisane zaznaczenia po przejściu do innej zakładki lub projektu, a `Zapisz` oraz `Nazwa i folder…` nadpisywały wybór zmieniony w międzyczasie w terminalu.
+- Projekt, do którego ścieżka prowadzi przez dowiązanie (np. `/private/tmp`), był blokowany jako „poza projektem”, dopóki folder skilli nie istniał.
+- Powód blokady nie jest już pokazywany w inspektorze dwa razy.
+
 ## [0.50.0] - 2026-11-29
 
 ### Dodano
@@ -1157,7 +1186,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.50.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.51.0...HEAD
+[0.51.0]: https://github.com/kacperpaluch/agentbox/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/kacperpaluch/agentbox/compare/v0.49.1...v0.50.0
 [0.49.1]: https://github.com/kacperpaluch/agentbox/compare/v0.49.0...v0.49.1
 [0.49.0]: https://github.com/kacperpaluch/agentbox/compare/v0.45.1...v0.49.0

@@ -2,7 +2,7 @@ import XCTest
 @testable import SkillboxCore
 
 final class DocsTests: AgentboxTestCase {
-    func testDocCreateAssignPreviewAndSyncGeneratesClaudeImport() async throws {
+    func testDocCreateAssignPreviewAndSyncWritesOnlyAgentsFile() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let projectURL = root.appending(path: "project")
         try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
@@ -12,17 +12,14 @@ final class DocsTests: AgentboxTestCase {
 
         try await service.setDocs(projectID: project.id, docIDs: [doc.id], tags: [])
         let preview = try await service.previewDocs(projectID: project.id)
-        XCTAssertEqual(preview.count, 2)
+        XCTAssertEqual(preview.count, 1)
         let agents = try XCTUnwrap(preview.first { $0.file.hasSuffix("AGENTS.md") })
-        let claude = try XCTUnwrap(preview.first { $0.file.hasSuffix("CLAUDE.md") })
         XCTAssertEqual(agents.content, "# Guidelines\nDo the thing.\n")
-        XCTAssertEqual(claude.content, "@AGENTS.md\n")
         XCTAssertEqual(agents.added, ["standard"])
-        XCTAssertEqual(claude.added, ["standard"])
 
         _ = try await service.syncDocs(projectID: project.id)
         XCTAssertEqual(try String(contentsOf: projectURL.appending(path: "AGENTS.md"), encoding: .utf8), "# Guidelines\nDo the thing.\n")
-        XCTAssertEqual(try String(contentsOf: projectURL.appending(path: "CLAUDE.md"), encoding: .utf8), "@AGENTS.md\n")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: "CLAUDE.md").path), "Claude Code czyta AGENTS.md sam")
         XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".skillbox/docs-manifest.json").path))
     }
     func testDocTagAssignmentAndSwitchingSelectionReplacesContent() async throws {
@@ -51,11 +48,11 @@ final class DocsTests: AgentboxTestCase {
         let projectURL = root.appending(path: "project")
         try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
         let service = try SkillboxService(root: root.appending(path: "data"))
-        let project = try await service.addProject(name: "p", path: projectURL.path, tools: [.claude])
+        _ = try await service.addProject(name: "p", path: projectURL.path, tools: [.claude])
         _ = try await service.createDoc(id: "a", name: "A", content: "a")
         _ = try await service.createDoc(id: "b", name: "B", content: "b")
 
-        do { try await service.setDocs(projectID: project.id, docIDs: ["a", "b"]); XCTFail("Oczekiwano konfliktu") }
+        do { _ = try await AgentboxCommand.run(["project", "set", "p", "--docs", "a,b"], service: service); XCTFail("Oczekiwano konfliktu") }
         catch let error as SkillboxError { XCTAssertTrue(error.localizedDescription.contains("Konflikt dokumentu")) }
     }
     func testUnmanagedAgentsFileWithDifferentContentBlocksDocSync() async throws {
@@ -86,7 +83,6 @@ final class DocsTests: AgentboxTestCase {
 
         _ = try await service.syncDocs(projectID: project.id)
         XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".skillbox/docs-manifest.json").path))
-        XCTAssertEqual(try String(contentsOf: projectURL.appending(path: "CLAUDE.md"), encoding: .utf8), "@AGENTS.md\n")
     }
     /// Nothing selected and nothing previously managed must leave a foreign file completely alone —
     /// no conflict, no write, no manifest.
@@ -115,7 +111,6 @@ final class DocsTests: AgentboxTestCase {
         try await service.setDocs(projectID: project.id, docIDs: [doc.id], tags: [])
         _ = try await service.syncProjectTransaction(projectID: project.id)
         XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: "AGENTS.md").path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: "CLAUDE.md").path))
 
         let removed = try await service.unsyncProject(id: project.id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: "AGENTS.md").path))
@@ -285,69 +280,63 @@ final class DocsTests: AgentboxTestCase {
         return (service, project, projectURL)
     }
 
-    /// Claude Code reads AGENTS.md on its own only while no CLAUDE.md exists, so a user's own
-    /// CLAUDE.md gets the import appended instead of blocking the whole synchronization.
-    func testOwnClaudeFileGetsTheImportAppendedAndKeepsItsContent() async throws {
-        let (service, project, url) = try await docProject(claude: "# Moje zasady\nUżywaj pnpm.")
+    private let importBlock = "<!-- Agentbox: import dokumentu projektu -->\n@AGENTS.md\n"
 
+    /// The project as 0.50.0 left it: the document synchronized, the import generated, and a
+    /// manifest that says nothing about it.
+    private func projectFrom050(claude: String) async throws -> (SkillboxService, Project, URL) {
+        let (service, project, url) = try await docProject(claude: nil)
         try await service.syncProjectTransaction(projectID: project.id)
-
-        let text = try String(contentsOf: url.appending(path: "CLAUDE.md"), encoding: .utf8)
-        XCTAssertEqual(text, "# Moje zasady\nUżywaj pnpm.\n\n" + DocsRenderer.claudeImportBlock)
-        let statuses = try await service.projectStatuses()
-        XCTAssertEqual(statuses.first?.state, .synced, "dopisany import nie może wisieć jako zmiana do zrobienia")
+        let manifest = url.appending(path: ".skillbox/docs-manifest.json")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
+        json["claudeImport"] = nil
+        try JSONSerialization.data(withJSONObject: json).write(to: manifest)
+        try claude.write(to: url.appending(path: "CLAUDE.md"), atomically: true, encoding: .utf8)
+        return (service, project, url)
     }
 
-    func testClaudeFileThatAlreadyImportsAgentsIsLeftUntouched() async throws {
-        let own = "# Moje zasady\n\n@AGENTS.md\n"
-        let (service, project, url) = try await docProject(claude: own)
+    func testGeneratedClaudeImportIsRemovedOnceAndNeverTouchedAgain() async throws {
+        let (service, project, url) = try await projectFrom050(claude: "@AGENTS.md\n")
+        let claude = url.appending(path: "CLAUDE.md")
+        let before = try await service.projectStatuses()
+        XCTAssertEqual(before.first?.state, .pending(added: 0, outdated: 1, removed: 0), "podgląd zapowiada usunięcie")
 
         try await service.syncProjectTransaction(projectID: project.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: claude.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.appending(path: "AGENTS.md").path))
 
+        // Next to a CLAUDE.local.md the import is needed, so one added by hand has to survive.
+        try "@AGENTS.md\n".write(to: claude, atomically: true, encoding: .utf8)
+        try await service.syncProjectTransaction(projectID: project.id)
+        XCTAssertEqual(try String(contentsOf: claude, encoding: .utf8), "@AGENTS.md\n")
+        try await service.unsyncProject(id: project.id)
+        XCTAssertEqual(try String(contentsOf: claude, encoding: .utf8), "@AGENTS.md\n")
+    }
+
+    func testAppendedImportBlockIsRemovedAndTheUsersTextStays() async throws {
+        let own = "# Moje zasady\nUżywaj pnpm.\n"
+        let (service, project, url) = try await projectFrom050(claude: own + "\n" + importBlock)
+        try await service.syncProjectTransaction(projectID: project.id)
         XCTAssertEqual(try String(contentsOf: url.appending(path: "CLAUDE.md"), encoding: .utf8), own)
-    }
-
-    /// A CLAUDE.md that only repeats the document — what moving it into the library leaves behind —
-    /// would make Claude Code read the text twice if the import were appended to it.
-    func testClaudeFileRepeatingTheDocumentBecomesThePlainImport() async throws {
-        let (service, project, url) = try await docProject(claude: "# Zasady")
-
-        try await service.syncProjectTransaction(projectID: project.id)
-
-        XCTAssertEqual(try String(contentsOf: url.appending(path: "CLAUDE.md"), encoding: .utf8), "@AGENTS.md\n")
         let statuses = try await service.projectStatuses()
         XCTAssertEqual(statuses.first?.state, .synced)
     }
 
-    /// The same text with the block an earlier version appended is collapsed too, so projects
-    /// already left that way are repaired by the next synchronization.
-    func testClaudeFileRepeatingTheDocumentWithAppendedImportIsRepaired() async throws {
-        let (service, project, url) = try await docProject(claude: "# Zasady\n\n" + DocsRenderer.claudeImportBlock)
-
-        try await service.syncProjectTransaction(projectID: project.id)
-
-        XCTAssertEqual(try String(contentsOf: url.appending(path: "CLAUDE.md"), encoding: .utf8), "@AGENTS.md\n")
-    }
-
-    /// Removing the document takes only what Agentbox added; the user's text stays byte for byte.
-    func testUnsyncRemovesOnlyTheAppendedImport() async throws {
-        let own = "# Moje zasady\nUżywaj pnpm.\n"
-        let (service, project, url) = try await docProject(claude: own)
-        try await service.syncProjectTransaction(projectID: project.id)
-
+    func testUnsyncTakesTheGeneratedImportOfAnOlderVersionToo() async throws {
+        let (service, project, url) = try await projectFrom050(claude: "@AGENTS.md\n")
         try await service.unsyncProject(id: project.id)
-
-        XCTAssertEqual(try String(contentsOf: url.appending(path: "CLAUDE.md"), encoding: .utf8), own)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.appending(path: "AGENTS.md").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.appending(path: "CLAUDE.md").path))
     }
 
-    func testUnreadableClaudeFileStillStopsTheSync() async throws {
-        let (service, project, url) = try await docProject(claude: nil)
-        try Data([0xFF, 0xFE, 0x00]).write(to: url.appending(path: "CLAUDE.md"))
-
-        await XCTAssertThrowsErrorAsync(try await service.syncProjectTransaction(projectID: project.id))
-
-        XCTAssertEqual(try Data(contentsOf: url.appending(path: "CLAUDE.md")), Data([0xFF, 0xFE, 0x00]))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.appending(path: "AGENTS.md").path))
+    /// Not Agentbox's business in any shape: the user's text, a file importing on its own, even one
+    /// that cannot be read as text.
+    func testOwnClaudeFileIsNeverTouched() async throws {
+        for own in [Data("# Moje zasady\n".utf8), Data("# Moje\n\n@AGENTS.md\n".utf8), Data("@AGENTS.md\n".utf8), Data([0xFF, 0xFE, 0x00])] {
+            let (service, project, url) = try await docProject(claude: nil)
+            try own.write(to: url.appending(path: "CLAUDE.md"))
+            try await service.syncProjectTransaction(projectID: project.id)
+            XCTAssertEqual(try Data(contentsOf: url.appending(path: "CLAUDE.md")), own)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.appending(path: "AGENTS.md").path))
+        }
     }
 }

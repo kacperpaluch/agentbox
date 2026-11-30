@@ -6,15 +6,14 @@ import SkillboxCore
 /// them whatever the project. It used to be a sheet behind `Więcej`.
 struct MacInspector: View {
     let model: AppModel
-    @State private var selection = AttachmentSelection()
-    @State private var saved = AttachmentSelection()
     @State private var previews: [SkillSyncPreview] = []
     @State private var docPreviews: [GlobalDocPreview] = []
     @State private var drifted: [DriftedSkill] = []
     @State private var confirmingAdopt = false
     @State private var error = ""
 
-    private var isDirty: Bool { selection != saved }
+    private var selection: AttachmentSelection { model.draftSelection(for: .global) }
+    private var isDirty: Bool { model.isDirty(.global) }
     private var hasChanges: Bool { previews.contains { !$0.added.isEmpty || !$0.updated.isEmpty || !$0.removed.isEmpty } || docPreviews.contains(where: \.changed) }
 
     var body: some View {
@@ -24,18 +23,18 @@ struct MacInspector: View {
                     Label("Ten Mac", systemImage: "laptopcomputer").font(.title3.bold())
                     Spacer()
                 }
-                Text("Skille i dokument widoczne we wszystkich sesjach wybranych klientów.").rowMetadata()
+                Text("Skille i dokument widoczne we wszystkich sesjach używanych klientów.").rowMetadata()
                 if model.globalState != nil { ProjectStatusBadge(state: model.globalState) }
             }
             .padding(Space.page)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.section) {
-                    AttachmentPicker(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, selection: $selection, forMac: true)
+                    AttachmentPicker(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, selection: Binding(get: { selection }, set: { model.edit(.global, to: $0) }), forMac: true)
                     if !error.isEmpty { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).textSelection(.enabled) }
                     GroupBox("Podgląd") {
                         VStack(alignment: .leading, spacing: Space.row) {
-                            if previews.isEmpty && docPreviews.isEmpty { Text("Nie wybrano żadnego narzędzia.").rowMetadata() }
+                            if previews.isEmpty && docPreviews.isEmpty { Text("Nic do synchronizacji.").rowMetadata() }
                             ForEach(previews, id: \.tool) { item in
                                 VStack(alignment: .leading, spacing: Space.tight) {
                                     Text(item.target).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
@@ -81,16 +80,12 @@ struct MacInspector: View {
             Button("Anuluj", role: .cancel) {}
         } message: { Text("Kopie w bibliotece zostaną zastąpione wersjami z katalogów użytkownika. Projekty z tymi skillami dostaną zmianę przy synchronizacji.") }
         .onChange(of: selection) { Task { await refresh() } }
-        .onChange(of: model.generation) { if !isDirty { load() } }
-        .task { load(); await refresh() }
+        .onChange(of: model.generation) { Task { await refresh() } }
+        .task { await refresh() }
     }
 
-    private func load() { saved = model.global; selection = saved }
-
     private func save() async -> Bool {
-        guard isDirty else { return true }
-        guard await model.saveSelection(selection, for: .global, named: "Ten Mac") else { error = model.message; return false }
-        saved = selection
+        guard await model.saveDraft(.global, named: "Ten Mac") else { error = model.message; return false }
         return true
     }
 

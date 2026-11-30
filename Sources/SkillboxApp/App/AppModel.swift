@@ -157,6 +157,7 @@ import SkillboxCore
             claudePluginLibrary = try await service?.libraryClaudePlugins() ?? []
             selections = try await service?.allSelections() ?? [:]
             enabledTools = try await service?.enabledTools() ?? Tool.allCases
+            pruneDrafts()
             if !skills.contains(where: { $0.id == selection }) { selection = skills.first?.id }
             await loadMarkdown()
         } catch { reportError(error) }
@@ -218,13 +219,8 @@ import SkillboxCore
     @discardableResult
     func addBatch(_ request: BatchProjectRequest) async -> Bool {
         await performing {
-            if let root = request.root {
-                _ = try await self.requireService().addProjectRoot(root, folders: request.folders, selection: request.selection, manageGitignore: request.manageGitignore, treatingExistingAsKnown: request.treatingExistingAsKnown)
-                self.message = "Dodano folder \(root.name) i \(PolishNoun.project(request.folders.count))"
-            } else {
-                for project in request.projects { _ = try await self.requireService().addProject(project, selection: request.selection) }
-                self.message = "Dodano \(PolishNoun.project(request.projects.count))"
-            }
+            _ = try await self.requireService().addProjectRoot(request.root, folders: request.folders, selection: request.selection, manageGitignore: request.manageGitignore, treatingExistingAsKnown: request.treatingExistingAsKnown)
+            self.message = "Dodano folder \(request.root.name) i \(PolishNoun.project(request.folders.count))"
         }
     }
     @discardableResult
@@ -322,9 +318,8 @@ import SkillboxCore
                 record(.success, summary)
                 if accepted.isEmpty { _ = try await service.createFullBackup(applicationVersion: AppVersion.short) }
                 let outcomes = try await service.syncAllProjectsTransactions(progress: progressHandler)
-                for outcome in outcomes {
-                    if case .failed(let reason) = outcome.state { throw SkillboxError.commandFailed("\(outcome.plan.project.name): \(reason)") }
-                }
+                let problems = Self.problems(in: outcomes)
+                guard problems.isEmpty else { throw SkillboxError.commandFailed(problems.joined(separator: "; ")) }
                 message = summary + " i zsynchronizowano projekty"
             } else { message = summary + ". Projekty można teraz zsynchronizować." }
             record(.success, message)
@@ -375,19 +370,68 @@ import SkillboxCore
     func addLibraryClaudePlugin(_ plugin: ClaudePluginDefinition) async -> Bool { await performing { try await self.requireService().addLibraryClaudePlugin(plugin); self.message = "Dodano plugin Claude do biblioteki" } }
     func updateLibraryClaudePlugin(_ plugin: ClaudePluginDefinition) async -> Bool { await performing { try await self.requireService().updateLibraryClaudePlugin(plugin); self.message = "Zapisano plugin \(plugin.name)" } }
     func deleteLibraryClaudePlugin(_ plugin: ClaudePluginDefinition) async { await perform { try await self.requireService().deleteLibraryClaudePlugin(id: plugin.id); self.message = "Usunięto plugin \(plugin.name) z biblioteki" } }
-    func selectedClaudePluginIDs(for project: Project) async throws -> [UUID] { try await requireService().selectedClaudePluginIDs(projectID: project.id) }
-    func saveClaudePluginSelection(project: Project, ids: [UUID]) async { await perform { try await self.requireService().setClaudePluginSelection(projectID: project.id, ids: ids); self.message = "Zapisano pluginy Claude dla \(project.name)" } }
     @discardableResult
     func addProject(_ project: Project, selection: AttachmentSelection) async -> Bool { await performing { _ = try await self.requireService().addProject(project, selection: selection); self.message = "Dodano projekt" } }
+    /// Name and folder only; everything else about the project stays as it is stored.
     @discardableResult
-    func updateProject(_ project: Project, selection: AttachmentSelection) async -> Bool { await performing { try await self.requireService().updateProject(project, selection: selection); self.message = "Zapisano projekt" } }
-    /// The inspector's save. Every project owns its choice, so this writes that project's record.
+    func renameProject(_ project: Project) async -> Bool { await performing { try await self.requireService().updateProject(id: project.id, name: project.name, path: project.path); self.message = "Zapisano projekt" } }
+
+    // MARK: Unsaved choices
+
+    /// What the inspector's form changed and has not saved yet. Kept here rather than in the view,
+    /// so looking at another tab or project does not throw it away, and kept as a *change*: the
+    /// stored choice can move on underneath — the CLI, another window — and both edits survive.
+    struct AttachmentDraft: Equatable {
+        var patch = SkillboxService.SelectionPatch()
+        var manageGitignore: Bool?
+    }
+    private(set) var drafts: [SelectionTarget: AttachmentDraft] = [:]
+
+    func isDirty(_ target: SelectionTarget) -> Bool { drafts[target] != nil }
+    /// The stored choice with the unsaved change applied: what the form shows.
+    func draftSelection(for target: SelectionTarget) -> AttachmentSelection {
+        let stored = selection(for: target)
+        return drafts[target].map { $0.patch.applied(to: stored) } ?? stored
+    }
+    func draftGitignore(for id: UUID) -> Bool {
+        drafts[.project(id)]?.manageGitignore ?? storedProject(id: id)?.manageGitignore ?? false
+    }
+    func edit(_ target: SelectionTarget, to edited: AttachmentSelection) {
+        setDraft(target) { $0.patch = SkillboxService.SelectionPatch(from: self.selection(for: target), to: edited) }
+    }
+    func editGitignore(_ id: UUID, to value: Bool) {
+        let stored = storedProject(id: id)?.manageGitignore ?? false
+        setDraft(.project(id)) { $0.manageGitignore = value == stored ? nil : value }
+    }
+    private func setDraft(_ target: SelectionTarget, _ change: (inout AttachmentDraft) -> Void) {
+        var draft = drafts[target] ?? AttachmentDraft()
+        change(&draft)
+        drafts[target] = draft == AttachmentDraft() ? nil : draft
+    }
+    func discardDraft(_ target: SelectionTarget) { drafts[target] = nil }
+    /// Ticked items removed from the library since, and drafts of projects that are gone, have
+    /// nothing left to save.
+    private func pruneDrafts() {
+        for (target, value) in drafts {
+            if case .project(let id) = target, storedProject(id: id) == nil { drafts[target] = nil; continue }
+            var draft = value
+            draft.patch.addedSkillIDs.removeAll { id in !skills.contains { $0.id == id } }
+            draft.patch.addedServerIDs.removeAll { id in !mcp.servers.contains { $0.id == id } }
+            draft.patch.addedClaudePluginIDs.removeAll { id in !claudePluginLibrary.contains { $0.id == id } }
+            if let chosen = draft.patch.docIDs, chosen.contains(where: { id in !docs.docs.contains { $0.id == id } }) { draft.patch.docIDs = nil }
+            drafts[target] = draft == AttachmentDraft() ? nil : draft
+        }
+    }
+    /// The inspector's save. The form stays dirty when it fails.
     @discardableResult
-    func saveAttachments(_ selection: AttachmentSelection, manageGitignore: Bool, for project: Project) async -> Bool {
-        guard var stored = storedProject(id: project.id) else { reportError(SkillboxError.projectNotFound(project.name)); return false }
-        stored.tools = selection.tools; stored.skillIDs = selection.skillIDs
-        stored.manageGitignore = manageGitignore
-        return await updateProject(stored, selection: selection)
+    func saveDraft(_ target: SelectionTarget, named name: String) async -> Bool {
+        guard let draft = drafts[target] else { return true }
+        return await performing {
+            try await self.requireService().updateSelection(draft.patch, for: target, manageGitignore: draft.manageGitignore)
+            // Only what was saved goes: a box ticked while the save was running stays unsaved.
+            if self.drafts[target] == draft { self.drafts[target] = nil }
+            self.message = "Zapisano ustawienia: \(name)"
+        }
     }
     /// Where the bulk edit form starts: what every selected project already has.
     func bulkEditStart(for projects: [Project]) -> AttachmentSelection {
@@ -420,12 +464,23 @@ import SkillboxCore
     }
 
     @discardableResult
-    func saveSelection(_ selection: AttachmentSelection, for target: SelectionTarget, named name: String) async -> Bool {
-        await performing { try await self.requireService().setSelection(selection, for: target); self.message = "Zapisano ustawienia: \(name)" }
+    func setEnabledTools(_ tools: [Tool], cleaning: Bool = false) async -> Bool {
+        let saved = await performing { try await self.requireService().setEnabledTools(tools); self.message = "Używane narzędzia: \(Tool.allCases.filter(tools.contains).map { $0.rawValue.capitalized }.joined(separator: ", "))" }
+        guard saved, cleaning else { return saved }
+        return await cleanDisabledTools()
     }
+    /// A project that could not be cleaned is an error naming it, not a smaller success.
     @discardableResult
-    func setEnabledTools(_ tools: [Tool]) async -> Bool {
-        await performing { try await self.requireService().setEnabledTools(tools); self.message = "Używane narzędzia: \(Tool.allCases.filter(tools.contains).map { $0.rawValue.capitalized }.joined(separator: ", "))" }
+    func cleanDisabledTools() async -> Bool {
+        await performing {
+            let result = try await self.requireService().cleanDisabledTools()
+            let cleaned = result.cleaned.isEmpty ? "Projekty nie mają plików wyłączonych narzędzi do usunięcia" : "Usunięto pliki wyłączonych narzędzi z: \(result.cleaned.map(\.project).joined(separator: ", "))"
+            guard result.failed.isEmpty else {
+                if !result.cleaned.isEmpty { self.record(.success, cleaned) }
+                throw SkillboxError.commandFailed(result.failed.map { "\($0.project): \($0.reason)" }.joined(separator: "; "))
+            }
+            self.message = cleaned
+        }
     }
     private func requireService() throws -> SkillboxService {
         guard let service else { throw SkillboxError.commandFailed("Brak usługi") }
@@ -548,9 +603,6 @@ import SkillboxCore
         guard !ids.isEmpty else { return }
         await perform { let added = try await self.requireService().registerUnregisteredSkills(ids); self.message = "Dodano do biblioteki: \(added.map(\.id).joined(separator: ", "))" }
     }
-        func adoptSkills(_ items: [AdoptableSkill]) async {
-        await perform { let adopted = try await self.requireService().adoptSkills(items); self.message = "Przejęto do biblioteki: \(PolishNoun.skill(adopted.count))" }
-    }
     /// Where a library item actually lands. Read on demand — a confirmation dialog asking "usunąć?"
     /// without saying what it will reach is a question asked in the dark.
     func usage(ofSkill id: String) async -> UsageReport { await usageReport { try await self.requireService().usage(ofSkill: id) } }
@@ -562,7 +614,8 @@ import SkillboxCore
     }
 
     func loadFullBackups() async { do { fullBackups = try await service?.fullBackups() ?? [] } catch { reportError(error) } }
-    func createFullBackup() async { await perform { guard let service = self.service else { throw SkillboxError.commandFailed("Brak usługi") }; let backup = try await service.createFullBackup(applicationVersion: AppVersion.short); self.message = "Utworzono pełny backup: \(backup.name)" }; await loadFullBackups() }
+    @discardableResult
+    func createFullBackup(named label: String = "") async -> Bool { let created = await performing { guard let service = self.service else { throw SkillboxError.commandFailed("Brak usługi") }; let backup = try await service.createFullBackup(applicationVersion: AppVersion.short, label: label.isEmpty ? nil : label); self.message = "Utworzono pełny backup: \(backup.name)" }; await loadFullBackups(); return created }
     func restoreFullBackup(_ backup: FullBackupInfo) async { await perform { try await self.requireService().restoreFullBackup(named: backup.name); self.message = "Przywrócono pełny backup: \(backup.name)" }; await loadFullBackups() }
     func deleteFullBackup(_ backup: FullBackupInfo) async { await perform { try await self.requireService().deleteFullBackup(named: backup.name); self.message = "Usunięto pełny backup: \(backup.name)" }; await loadFullBackups() }
     func loadRecovery() async { do { librarySnapshots = try await service?.librarySnapshots() ?? [] } catch { reportError(error) } }
@@ -620,7 +673,7 @@ import SkillboxCore
     func previewMCP(_ project: Project) async throws -> [MCPPreview] { try await requireService().previewMCP(projectID: project.id) }
     func previewProjectSync(_ project: Project) async throws -> ProjectSyncPreview { guard let service else { throw SkillboxError.commandFailed("Brak usługi") }; return try await service.previewProjectSync(projectID: project.id) }
     @discardableResult
-    func syncEverything(_ project: Project) async -> Bool { await performing { _ = try await self.requireService().syncProjectTransaction(projectID: project.id); self.message = "Zsynchronizowano skille, MCP, dokumenty i pluginy dla \(project.name)" } }
+    func syncEverything(_ project: Project, overwritingEdits: Bool = false) async -> Bool { await performing { _ = try await self.requireService().syncProjectTransaction(projectID: project.id, overwritingEdits: overwritingEdits); self.message = "Zsynchronizowano skille, MCP, dokumenty i pluginy dla \(project.name)" } }
     /// `ids` narrows the preview to a group or a selection; `nil` means every project.
     func previewAllProjectsSync(ids: Set<UUID>? = nil) async throws -> [ProjectSyncPlan] { try await requireService().previewAllProjectsSync(projectIDs: ids) }
     /// `nil` when the run could not even start; an empty list is a run over no projects.
@@ -639,7 +692,7 @@ import SkillboxCore
             else {
                 message = "Zsynchronizowano \(synced) z \(PolishNoun.projectGenitive(outcomes.count))"
                 record(.error, message)
-                for outcome in outcomes { if case .failed(let reason) = outcome.state { record(.error, "\(outcome.plan.project.name): \(reason)") } }
+                for problem in Self.problems(in: outcomes) { record(.error, problem) }
             }
             await reload()
             return outcomes
@@ -648,6 +701,14 @@ import SkillboxCore
             message = error.localizedDescription
             record(.error, message)
             return nil
+        }
+    }
+    private static func problems(in outcomes: [ProjectSyncOutcome]) -> [String] {
+        outcomes.compactMap { outcome in
+            switch outcome.state {
+            case .blocked(let reason), .failed(let reason): "\(outcome.plan.project.name): \(reason)"
+            case .synced, .upToDate, .skipped: nil
+            }
         }
     }
     /// Review exact updates before running the full workflow.
@@ -691,6 +752,7 @@ import SkillboxCore
             rootPath = url.standardizedFileURL.path
             serviceError = nil
             selection = nil
+            drafts = [:]
             // The watch belongs to a folder, so switching libraries moves it.
             startWatchingLibrary()
             message = switched.attachedExisting ? "Podłączono istniejącą bibliotekę" : "Biblioteka skopiowana do nowego folderu"

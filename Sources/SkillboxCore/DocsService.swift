@@ -62,29 +62,14 @@ extension SkillboxService {
         try await store.save(local, config)
     }
 
-    public func setDocs(projectID: UUID, docIDs: [String]) async throws {
-        var config = try await store.configuration()
-        let docs = try await store.docsConfiguration().docs
-        try Self.requireKnown(docIDs, among: docs.map(\.id), kind: "dokumenty")
-        guard docIDs.count <= 1 else {
-            throw SkillboxError.docConflict("projekt może mieć jeden dokument: \(docIDs.sorted().joined(separator: ", "))")
-        }
-        var selection = config.storedSelection(for: .project(projectID))
-        selection.docIDs = Array(Set(docIDs))
-        selection.docTags = []
-        config.selections[projectID.uuidString] = selection
-        try await store.save(config)
-    }
-
     /// An assignment replaces what was there, so a mistyped id must stop it rather than quietly
-    /// become "nothing assigned" — the rule `mcp assign` already follows.
+    /// become "nothing assigned".
     static func requireKnown(_ ids: [String], among known: [String], kind: String) throws {
         let unknown = Set(ids).subtracting(known)
         guard unknown.isEmpty else { throw SkillboxError.invalidInput("nieznane \(kind): \(unknown.sorted().joined(separator: ", ")) — nic nie zmieniono") }
     }
 
-    /// The document assigned to a project, resolved through explicit ids and tag matches exactly
-    /// like `previewMCP` resolves servers. More than one match is a conflict instead of an arbitrary
+    /// The document assigned to a project. More than one is a conflict instead of an arbitrary
     /// pick — `AGENTS.md` can only ever hold one document's text.
     public func previewDocs(projectID: UUID) async throws -> [DocPreview] {
         let local = try await store.configuration()
@@ -118,14 +103,16 @@ extension SkillboxService {
     }
 }
 
-/// Renders and writes the one document a project has selected as `AGENTS.md`, plus the `CLAUDE.md`
-/// that always accompanies it as a generated `@AGENTS.md` import — Claude Code's own documented way
-/// to read the same instructions as other agents without duplicating the text. Both files always move
-/// together: there is no way to synchronize one without the other.
+/// Renders and writes the one document a project has selected as `AGENTS.md`, which every client
+/// reads — Claude Code included, since 2.1.277. Versions up to 0.50.0 also generated a `CLAUDE.md`
+/// with an `@AGENTS.md` import; the first synchronization takes back exactly what they wrote.
 enum DocsRenderer {
     /// `contentDigest` is what Agentbox last wrote as the document itself (`AGENTS.md`, or the one
     /// file of a global target). Optional: manifests written before it existed have none.
-    private struct ManifestFile: Codable { var docID: String?; var contentDigest: String? }
+    /// `claudeImport` is absent in manifests of versions that generated the `CLAUDE.md` import.
+    /// Once written as `false` the file is the user's alone: an import they add by hand — needed
+    /// next to a `CLAUDE.local.md`, for example — is never taken away again.
+    private struct ManifestFile: Codable { var docID: String?; var contentDigest: String?; var claudeImport: Bool? }
 
     private static func digest(_ text: String) -> String {
         SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -154,16 +141,16 @@ enum DocsRenderer {
         let previousID = stored?.docID
         let managed = previousID != nil
         let agents = project.appending(path: "AGENTS.md")
-        let claude = project.appending(path: "CLAUDE.md")
         let agentsDesired = doc.map { $0.content.hasSuffix("\n") ? $0.content : $0.content + "\n" }
         let added: [String] = (doc != nil && doc?.id != previousID) ? [doc!.id] : []
         let removed: [String] = (previousID != nil && previousID != doc?.id) ? [previousID!] : []
         let agentsContent = try renderedFile(file: agents, desired: agentsDesired, previouslyManaged: managed, written: stored?.contentDigest)
-        let claudeContent = try renderedClaudeImport(file: claude, document: agentsDesired, previouslyManaged: managed)
-        return [
-            DocPreview(file: agents.path, content: agentsContent ?? "", added: added, removed: removed, leaveAsIs: agentsContent == nil),
-            DocPreview(file: claude.path, content: claudeContent ?? "", added: added, removed: removed, leaveAsIs: claudeContent == nil)
-        ]
+        var previews = [DocPreview(file: agents.path, content: agentsContent ?? "", added: added, removed: removed, leaveAsIs: agentsContent == nil)]
+        let claude = project.appending(path: "CLAUDE.md")
+        if managed, stored?.claudeImport == nil, let content = withoutGeneratedImport(claude) {
+            previews.append(DocPreview(file: claude.path, content: content, added: [], removed: []))
+        }
+        return previews
     }
 
     /// One client's user-level instructions file (`Tool.globalDocURL`), holding the document's full
@@ -235,54 +222,21 @@ enum DocsRenderer {
         throw SkillboxError.docConflict("\(file.path) został zmieniony od ostatniej synchronizacji — przenieś zmiany do dokumentu w bibliotece (plik o treści identycznej z dokumentem nie blokuje) albo usuń plik, a Agentbox zapisze go ponownie")
     }
 
-    static let claudeImport = "@AGENTS.md\n"
-    /// The block Agentbox appends to a `CLAUDE.md` the user wrote. Claude Code strips HTML comments
-    /// before loading the file, so the marker costs no context.
-    static let claudeImportBlock = "<!-- Agentbox: import dokumentu projektu -->\n@AGENTS.md\n"
+    private static let claudeImport = "@AGENTS.md\n"
+    /// The block appended up to 0.50.0 to a `CLAUDE.md` the user wrote.
+    private static let claudeImportBlock = "<!-- Agentbox: import dokumentu projektu -->\n@AGENTS.md\n"
 
-    /// `CLAUDE.md` exists only to make Claude Code read `AGENTS.md`: it reads `AGENTS.md` on its own
-    /// only while no `CLAUDE.md` exists, so a project with one of its own needs the import in it.
-    ///
-    /// Blocking the whole synchronization over a `CLAUDE.md` the user wrote — what this used to do —
-    /// left the project without its skills and servers too, and simply not writing it would have
-    /// left `AGENTS.md` unread. So a user's file gets a marked import block appended and keeps every
-    /// other byte; a file that already imports `AGENTS.md` is left as it is. A file that holds only
-    /// the document's own text (with or without that block) becomes the plain import instead: that
-    /// is what moving a `CLAUDE.md` into the library leaves behind, and appending to it made Claude
-    /// Code read the same text twice. When the document goes away, only what Agentbox wrote goes
-    /// with it: the whole file if it is exactly the generated import, just the block otherwise.
-    /// Returns `nil` for a file to leave alone entirely.
-    private static func renderedClaudeImport(file: URL, document: String?, previouslyManaged: Bool) throws -> String? {
-        let importing = document != nil
-        let fm = FileManager.default
-        let exists = fm.fileExists(atPath: file.path) || (try? fm.attributesOfItem(atPath: file.path)) != nil
-        guard exists else { return importing ? claudeImport : "" }
-        guard importing || previouslyManaged else {
-            // Not ours and nothing to add: the unmanaged-file rule `renderedFile` applies.
-            guard isRegularFile(file), let existing = try? String(contentsOf: file, encoding: .utf8) else { return nil }
-            return existing
-        }
-        try requireOwnable(file)
-        let existing = try SkillboxService.existingText(at: file)
-        if let document {
-            let ownText = existing.replacingOccurrences(of: claudeImportBlock, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if ownText == document.trimmingCharacters(in: .whitespacesAndNewlines) { return claudeImport }
-            guard !importsAgents(existing) else { return existing }
-            let separator = existing.isEmpty ? "" : existing.hasSuffix("\n") ? "\n" : "\n\n"
-            return existing + separator + claudeImportBlock
-        }
+    /// `CLAUDE.md` without what Agentbox generated in it, "" when nothing else is left, or `nil`
+    /// when the file holds nothing of ours.
+    private static func withoutGeneratedImport(_ file: URL) -> String? {
+        guard isRegularFile(file), let existing = try? String(contentsOf: file, encoding: .utf8) else { return nil }
         if existing == claudeImport { return "" }
-        guard let range = existing.range(of: claudeImportBlock) else { return existing }
+        guard let range = existing.range(of: claudeImportBlock) else { return nil }
         var stripped = existing
         stripped.removeSubrange(range)
         // The blank line that separated the block goes with it.
         while stripped.hasSuffix("\n\n") { stripped.removeLast() }
         return stripped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : stripped
-    }
-
-    /// Whether a line of the file already is the `@AGENTS.md` import, written by anyone.
-    private static func importsAgents(_ text: String) -> Bool {
-        text.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces) == "@AGENTS.md" }
     }
 
     private static func isRegularFile(_ file: URL) -> Bool {
@@ -312,9 +266,9 @@ enum DocsRenderer {
             else if let removed = previews.first?.removed.first, removed == currentID { currentID = nil }
             let url = manifestURL(project)
             if let currentID {
-                // The document itself is always the first preview; `CLAUDE.md` only imports it.
+                // The document itself is always the first preview.
                 let content = previews.first.flatMap { $0.leaveAsIs || $0.content.isEmpty ? nil : $0.content }
-                let data = try JSONEncoder().encode(ManifestFile(docID: currentID, contentDigest: content.map(digest)))
+                let data = try JSONEncoder().encode(ManifestFile(docID: currentID, contentDigest: content.map(digest), claudeImport: false))
                 // Also called for a project whose files are already current, so an unchanged
                 // manifest is left alone instead of being rewritten on every synchronization.
                 if (try? Data(contentsOf: url)) != data {

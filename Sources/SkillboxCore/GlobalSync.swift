@@ -17,13 +17,13 @@ extension SkillboxService {
         let chosen = try await globalSelectionForSync(draft)
         let current = try await selectedSkills(ids: chosen.skillIDs)
         let library = await store.skillsDirectory
-        return try (chosen.tools + Self.abandonedGlobalTools(chosen: chosen, among: try await enabledTools(), home: home)).map { tool in
-            try Self.skillPreview(tool: tool, target: tool.globalSkillsURL(home: home), current: chosen.tools.contains(tool) ? current : [], library: library)
+        return try chosen.tools.map { tool in
+            try Self.skillPreview(tool: tool, target: tool.globalSkillsURL(home: home), current: current, library: library)
         }
     }
 
-    /// One entry per client whose user-level instructions file the Mac's document reaches: the
-    /// ticked clients when a document is chosen, plus any client still holding a document Agentbox
+    /// One entry per client whose user-level instructions file the Mac's document reaches: every
+    /// enabled client when a document is chosen, plus any client still holding a document Agentbox
     /// wrote there before. A client with neither is not read at all.
     public func previewGlobalDocs(selection draft: AttachmentSelection? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws -> [GlobalDocPreview] {
         try await globalDocPlans(draft, home: home).map { plan in
@@ -37,9 +37,8 @@ extension SkillboxService {
         var plans: [(tool: Tool, preview: DocPreview, docID: String?)] = []
         for tool in try await enabledTools() {
             let file = tool.globalDocURL(home: home)
-            let wanted = chosen.tools.contains(tool) ? doc : nil
-            guard wanted != nil || DocsRenderer.hasManifest(file.deletingLastPathComponent()) else { continue }
-            plans.append((tool, try DocsRenderer.preview(globalFile: file, doc: wanted), wanted?.id))
+            guard doc != nil || DocsRenderer.hasManifest(file.deletingLastPathComponent()) else { continue }
+            plans.append((tool, try DocsRenderer.preview(globalFile: file, doc: doc), doc?.id))
         }
         return plans
     }
@@ -62,16 +61,6 @@ extension SkillboxService {
         return chosen
     }
 
-    /// Clients no longer ticked for this Mac whose user directory still holds an Agentbox manifest.
-    /// Unticking one used to leave every skill it had received sitting there forever — the project
-    /// path has answered this correctly for a long time; the global one never did.
-    static func abandonedGlobalTools(chosen: AttachmentSelection, among tools: [Tool], home: URL) -> [Tool] {
-        tools.filter { tool in
-            guard !chosen.tools.contains(tool) else { return false }
-            return FileManager.default.fileExists(atPath: tool.globalSkillsURL(home: home).appending(path: ".skillbox.json").path)
-        }
-    }
-
     /// `SKILLBOX_HOME` swaps the library, not the home folder: a library opened that way still
     /// synchronizes `Ten Mac` into the real `~/.claude/skills` and the other user directories, and
     /// a test library's selection would remove the real library's skills from them. The window and
@@ -90,7 +79,6 @@ extension SkillboxService {
         // Planned before the first write, so a conflicting instructions file stops the skills too.
         let docPlans = try await globalDocPlans(nil, home: home)
         let chosen = try await globalSelectionForSync(nil)
-        let abandoned = Self.abandonedGlobalTools(chosen: chosen, among: try await enabledTools(), home: home)
         let selected = try await selectedSkills(ids: chosen.skillIDs)
         let current = selected.map(\.id)
         // A client whose copies already match the library is left alone: rewriting identical bytes
@@ -103,7 +91,7 @@ extension SkillboxService {
         var keep = false
         defer { if !keep { try? fm.removeItem(at: scratch) } }
         var saved: [(target: URL, existed: Bool, entries: [(name: String, copy: URL?)])] = []
-        for (index, tool) in (written + abandoned).enumerated() {
+        for (index, tool) in written.enumerated() {
             let target = tool.globalSkillsURL(home: home)
             let names = Set(try Self.managedSkillIDs(at: target)).union(current).union([".skillbox.json"])
             var entries: [(name: String, copy: URL?)] = []
@@ -136,10 +124,6 @@ extension SkillboxService {
             for tool in written {
                 try Self.injectedFailure?("global:\(tool.rawValue)")
                 _ = try await syncGlobal(tool: tool, skillIDs: chosen.skillIDs, home: home)
-            }
-            for tool in abandoned {
-                try Self.injectedFailure?("global:\(tool.rawValue)")
-                _ = try await syncGlobal(tool: tool, skillIDs: [], home: home)
             }
             for plan in docPlans {
                 try Self.injectedFailure?("global-doc:\(plan.tool.rawValue)")

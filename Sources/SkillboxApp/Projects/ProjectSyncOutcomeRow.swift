@@ -7,6 +7,7 @@ struct ProjectSyncOutcomeRow: View {
         switch outcome.state {
         case .synced: ("checkmark.circle.fill", .green)
         case .upToDate: ("equal.circle.fill", .secondary)
+        case .blocked: ("exclamationmark.octagon.fill", .red)
         case .failed: ("xmark.octagon.fill", .red)
         case .skipped: ("minus.circle.fill", .secondary)
         }
@@ -19,6 +20,7 @@ struct ProjectSyncOutcomeRow: View {
                 switch outcome.state {
                 case .synced: Text("Zsynchronizowano").font(.caption).foregroundStyle(.secondary)
                 case .upToDate: Text("Bez zmian — nic nie zapisano i nie utworzono backupu.").font(.caption).foregroundStyle(.secondary)
+                case .blocked(let reason): Text("Pominięto, nic nie zapisano — \(reason)").font(.caption).foregroundStyle(.red).textSelection(.enabled)
                 case .failed(let reason): Text("Cofnięto do stanu sprzed synchronizacji — \(reason)").font(.caption).foregroundStyle(.red).textSelection(.enabled)
                 case .skipped: Text("Pominięto po wcześniejszym błędzie; pliki projektu nie zostały zmienione.").font(.caption).foregroundStyle(.secondary)
                 }

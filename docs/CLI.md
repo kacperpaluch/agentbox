@@ -68,9 +68,11 @@ agentbox adopt-library [--yes]
 ```bash
 agentbox tools
 agentbox tools set claude,codex
+agentbox tools set claude,codex --clean
+agentbox tools --clean
 ```
 
-`tools` pokazuje, z których klientów (`claude`, `codex`, `opencode`, `vibe`) korzystasz na tym Macu. To jedno ustawienie decyduje o wszystkich projektach i o Tym Macu — nie ma `--tools` w poleceniach projektów ani `project add-tool`. Synchronizacja pomija wyłączonych, nie zapisując ani nie usuwając ich plików.
+`tools` pokazuje, z których klientów (`claude`, `codex`, `opencode`, `vibe`) korzystasz na tym Macu. To jedno ustawienie decyduje o wszystkich projektach i o Tym Macu — nie ma `--tools` w poleceniach projektów ani `project add-tool`. Synchronizacja pomija wyłączonych, nie zapisując ani nie usuwając ich plików. `--clean` usuwa z projektów skille i wpisy MCP wyłączonych narzędzi; folder wspólny z włączonym narzędziem i katalogi użytkownika zostają. Projekt ze zmianami zrobionymi na miejscu jest wypisany z `✗` i zostaje nietknięty, a polecenie kończy się kodem 1.
 
 ## Projekty
 
@@ -149,6 +151,7 @@ agentbox project unignore workspace
 ```bash
 agentbox sync project sklep
 agentbox sync project sklep --dry-run
+agentbox sync project sklep --overwrite
 agentbox sync all
 agentbox sync global --skills seo-audit,docx
 agentbox sync global --docs zasady-globalne --dry-run
@@ -158,11 +161,13 @@ agentbox global adopt-changes
 agentbox global adopt-changes --yes
 ```
 
-`sync project` i `sync all` synchronizują razem skille, MCP, dokumenty i pluginy Claude Code wybrane dla projektu, tą samą ścieżką transakcyjną co GUI: przed zapisem powstaje backup projektu, a błąd cofa zmiany. Plugin jest instalowany tylko wtedy, gdy projekt jeszcze go nie deklaruje — ten już zainstalowany nie kosztuje wywołania CLI Claude Code. `sync all` pomija projekty, których folderu nie ma na dysku, i wypisuje je jako `? nazwa — brak folderu, pominięto` (to nie jest błąd). Zatrzymuje serię na pierwszym błędzie i wypisuje wynik dla każdego projektu — `✓` zsynchronizowany, `✗` cofnięty, `–` pominięty. Jeśli którykolwiek projekt został cofnięty albo pominięty, polecenie po wypisaniu raportu kończy się kodem 1.
+`sync project` i `sync all` synchronizują razem skille, MCP, dokumenty i pluginy Claude Code wybrane dla projektu, tą samą ścieżką transakcyjną co GUI: przed zapisem powstaje backup projektu, a błąd cofa zmiany. Plugin jest instalowany tylko wtedy, gdy projekt jeszcze go nie deklaruje — ten już zainstalowany nie kosztuje wywołania CLI Claude Code. `sync all` pomija projekty, których folderu nie ma na dysku, i wypisuje je jako `? nazwa — brak folderu, pominięto` (to nie jest błąd). Projekt zablokowany konfliktem albo zmianą zrobioną na miejscu jest wypisany jako `✗ … zablokowany` i nic się w nim nie zapisuje; pozostałe się synchronizują. Błąd zapisu cofa projekt i zatrzymuje serię. Wynik jest podany dla każdego projektu — `✓` zsynchronizowany, `=` bez zmian, `✗` zablokowany albo cofnięty, `–` pominięty po błędzie. Jeśli którykolwiek projekt nie został zsynchronizowany (także w `--dry-run`), polecenie po wypisaniu raportu kończy się kodem 1.
+
+Skill albo wpis MCP zmieniony w projekcie od ostatniej synchronizacji zatrzymuje `sync project` przed jakimkolwiek zapisem; `--dry-run` wypisuje takie zmiany z `!`. `project adopt-changes` przejmuje zmienione skille do biblioteki, a `sync project <nazwa> --overwrite` świadomie nadpisuje je wersją z biblioteki. Zmieniony `AGENTS.md` blokuje zawsze: przenieś zmianę do dokumentu albo usuń plik.
 
 `sync global` zapisuje wybór skilli i dokumentu, a następnie kopiuje skille do katalogów użytkownika (`~/.claude/skills`, `~/.codex/skills`, `~/.config/opencode/skills`, `~/.vibe/skills`), a dokument do plików instrukcji użytkownika. Wywołany bez `--skills` i opcji dokumentu używa wyboru zapisanego wcześniej w aplikacji. Jeśli zapis do któregoś klienta się nie powiedzie, pozostali klienci — skille i dokumenty — wracają do stanu sprzed polecenia.
 
-`--docs <id>` wybiera dokument dla Tego Maca, a `--no-doc` go odpina; skille zostają wtedy takie, jak były zapisane. Dokument trafia do `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md` i `~/.vibe/AGENTS.md` zaznaczonych narzędzi, a wiersz `<narzędzie> dokument:` mówi, co się z nim stanie: `+id` (dodany), `~id` (nowa treść), `-id` (usunięty) albo `bez zmian`.
+`--docs <id>` wybiera dokument dla Tego Maca, a `--no-doc` go odpina; skille zostają wtedy takie, jak były zapisane. Dokument trafia do `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md` i `~/.vibe/AGENTS.md` używanych narzędzi, a wiersz `<narzędzie> dokument:` mówi, co się z nim stanie: `+id` (dodany), `~id` (nowa treść), `-id` (usunięty) albo `bez zmian`.
 
 `--dry-run` pokazuje planowane zmiany bez zapisu — również bez zapisu wyboru podanego w `--skills` i `--docs`. Skill zmieniony wprost w katalogu użytkownika dostaje osobny wiersz `! <narzędzie>: <skill> zmieniony w …`, bo synchronizacja by go nadpisała. Klient, którego kopie już odpowiadają bibliotece, nie jest przepisywany.
 
@@ -176,7 +181,7 @@ Synchronizacja zatrzymuje się, jeśli w katalogu docelowym istnieje katalog ski
 agentbox refresh
 ```
 
-`refresh` wykonuje kolejno: przygotowanie aktualizacji skilli Git, pełny backup **przed** przyjęciem sprawdzonych wersji oraz transakcyjną synchronizację skilli, MCP, dokumentów i pluginów we wszystkich projektach. Nieudane sprawdzenie repozytorium zatrzymuje ten pełny workflow przed aktualizacją; `refresh` wypisuje wtedy każdy skill, którego nie udało się sprawdzić, z powodem (np. folder przeniesiony przez autora repozytorium) i kończy się kodem 1. Błąd synchronizacji zatrzymuje serię; projekt, który go zgłosił, korzysta z rollbacku, a projekty zakończone wcześniej pozostają zsynchronizowane.
+`refresh` wykonuje kolejno: przygotowanie aktualizacji skilli Git, pełny backup **przed** przyjęciem sprawdzonych wersji oraz transakcyjną synchronizację skilli, MCP, dokumentów i pluginów we wszystkich projektach. Nieudane sprawdzenie repozytorium zatrzymuje ten pełny workflow przed aktualizacją; `refresh` wypisuje wtedy każdy skill, którego nie udało się sprawdzić, z powodem (np. folder przeniesiony przez autora repozytorium) i kończy się kodem 1. Projekt zablokowany jest pomijany i wymieniony w podsumowaniu, a polecenie kończy się wtedy kodem 1. Błąd zapisu zatrzymuje serię; projekt, który go zgłosił, korzysta z rollbacku, a projekty zakończone wcześniej pozostają zsynchronizowane.
 
 Przebieg kończy blok `PODSUMOWANIE` z bilansem całości:
 
@@ -209,7 +214,7 @@ agentbox mcp server add docsearch \
   --headers Authorization=DOCSEARCH_TOKEN \
   --tags seo
 
-agentbox mcp assign sklep --servers context7
+agentbox project set sklep --servers context7
 agentbox mcp preview sklep
 agentbox mcp sync sklep
 agentbox mcp usage context7
@@ -226,7 +231,7 @@ agentbox mcp export context7 > context7.json
 agentbox mcp server edit context7 --file context7.json [--name context7-nowy]
 ```
 
-`mcp assign` zastępuje serwery MCP projektu. Nieznana nazwa w `--servers` odrzuca całe polecenie i niczego nie zmienia. Wartości `--env` i `--headers` w `server add` są odwołaniami do zmiennych systemowych (`TOKEN=TOKEN` znaczy „weź zmienną `TOKEN`”). `mcp preview` wypisuje pliki tak, jak zostaną zapisane — łącznie z tokenami zapisanymi jako wartości lokalne — i zaczyna od ostrzeżenia o tym.
+Serwery projektu wybiera `project set <projekt> --servers …` (albo `--add-servers`, `--remove-servers`). `mcp sync` zatrzymuje się na wpisach zmienionych w projekcie, jak `sync project`. Wartości `--env` i `--headers` w `server add` są odwołaniami do zmiennych systemowych (`TOKEN=TOKEN` znaczy „weź zmienną `TOKEN`”). `mcp preview` wypisuje pliki tak, jak zostaną zapisane — łącznie z tokenami zapisanymi jako wartości lokalne — i zaczyna od ostrzeżenia o tym.
 
 `mcp import` to `Dodaj serwer → Wklej JSON…`: czyta JSON w formacie `mcpServers` (albo definicję jednego serwera) z pliku lub ze standardowego wejścia (`-`). Bez `--yes` wypisuje znalezione serwery i to, czy zastąpią istniejące; z `--yes` je zapisuje. `--servers` zawęża import do wybranych nazw; nazwa, której nie ma w pliku, przerywa import. Serwer o istniejącej nazwie jest zastępowany, ale zachowuje swoje tagi i włączenie. Wartość `${VAR}` staje się odwołaniem do zmiennej systemowej, każda inna — wartością lokalną w `mcp.json`.
 
@@ -240,21 +245,22 @@ agentbox mcp server edit context7 --file context7.json [--name context7-nowy]
 
 ```bash
 agentbox docs list
+agentbox docs show standard > standard.md
 agentbox docs new standard --tags backend --file agents.md
 agentbox docs edit standard [--name "Standard"] [--file agents.md|-]
 agentbox docs tag standard backend web
 agentbox docs usage standard
-agentbox docs assign sklep --docs standard
+agentbox project set sklep --docs standard
 agentbox docs preview sklep
 agentbox docs sync sklep
 agentbox docs delete standard
 ```
 
-`docs edit` zmienia nazwę wyświetlaną (`--name`) i/lub treść (`--file`) dokumentu — jak edytor dokumentu w aplikacji; projekty z tym dokumentem od razu pokazują go jako nieaktualny. `docs usage` mówi, gdzie dokument faktycznie trafia.
+`docs show` wypisuje samą treść dokumentu, gotową do poprawienia i zapisania przez `docs edit --file`. `docs edit` zmienia nazwę wyświetlaną (`--name`) i/lub treść (`--file`) dokumentu — jak edytor dokumentu w aplikacji; projekty z tym dokumentem od razu pokazują go jako nieaktualny. `docs usage` mówi, gdzie dokument faktycznie trafia.
 
-`docs assign` zastępuje dokument projektu — dokładnie jak `mcp assign`, łącznie z odrzuceniem nieznanego identyfikatora w `--docs`. `AGENTS.md` zmieniony w projekcie od ostatniej synchronizacji zatrzymuje `docs sync` i `sync project`: przenieś zmianę do dokumentu w bibliotece albo usuń plik. Projekt może mieć jeden dokument; podanie dwóch jest odrzucane.
+Dokument projektu wybiera `project set <projekt> --docs …`, a `--docs ""` go odpina; nieznany identyfikator niczego nie zmienia. `AGENTS.md` zmieniony w projekcie od ostatniej synchronizacji zatrzymuje `docs sync` i `sync project`: przenieś zmianę do dokumentu w bibliotece albo usuń plik. Projekt może mieć jeden dokument; podanie dwóch jest odrzucane.
 
-Zsynchronizowany dokument ląduje jako `AGENTS.md` (pełna treść) i `CLAUDE.md` (wygenerowany import `@AGENTS.md`) w katalogu głównym projektu, niezależnie od tego, jakie narzędzia ma projekt zaznaczone.
+Zsynchronizowany dokument ląduje jako `AGENTS.md` w katalogu głównym projektu. `CLAUDE.md` nie powstaje — Claude Code od 2.1.277 czyta `AGENTS.md` sam (wyjątki opisuje [instrukcja użytkownika](USER_GUIDE.md#wybór-dokumentu-w-projekcie)).
 
 ## Pluginy Claude Code
 
@@ -263,15 +269,15 @@ agentbox plugin list
 agentbox plugin add "Claude SEO" claude-seo@agricidaniel-claude-seo --marketplace AgriciDaniel/claude-seo
 agentbox plugin add "Tylko tu" narzedzie@vendor --scope local
 agentbox plugin set "Claude SEO" [--name x] [--plugin p@m] [--marketplace źródło] [--scope project|local]
-agentbox plugin assign sklep --plugins "Claude SEO,Miodkuj"
+agentbox project set sklep --plugins "Claude SEO,Miodkuj"
 agentbox plugin remove "Claude SEO"
 ```
 
 `plugin list` wypisuje definicje z biblioteki: nazwę, identyfikator `plugin@marketplace`, źródło marketplace, zakres i to, gdzie definicja jest wybrana — z tym samym liczeniem co `agentbox usage`.
 
-`plugin add` zapisuje definicję w bibliotece. Pierwszy argument to nazwa własna, którą potem podajesz w `assign`, drugi to identyfikator, którego użyje Claude Code. `--marketplace` wskazuje źródło (repozytorium GitHub albo URL) i jest opcjonalne dla pluginu z już dodanego marketplace'u. `--scope project` (domyślnie) zapisuje wybór w `.claude/settings.json`, czyli wspólnie z zespołem; `--scope local` — w `.claude/settings.local.json`, czyli tylko na tym Macu.
+`plugin add` zapisuje definicję w bibliotece. Pierwszy argument to nazwa własna, którą potem podajesz w `project set --plugins`, drugi to identyfikator, którego użyje Claude Code. `--marketplace` wskazuje źródło (repozytorium GitHub albo URL) i jest opcjonalne dla pluginu z już dodanego marketplace'u. `--scope project` (domyślnie) zapisuje wybór w `.claude/settings.json`, czyli wspólnie z zespołem; `--scope local` — w `.claude/settings.local.json`, czyli tylko na tym Macu.
 
-`plugin assign` zastępuje wybór pluginów projektu, dokładnie jak `mcp assign` i `docs assign`; pusta lista czyści wybór. Samo przypisanie niczego nie instaluje: robi to dopiero `agentbox sync project <nazwa>` albo `refresh`, i tylko dla pluginu, którego projekt jeszcze nie deklaruje.
+Pluginy projektu wybiera `project set <projekt> --plugins …`; pusta lista czyści wybór. Sam wybór niczego nie instaluje: robi to dopiero `agentbox sync project <nazwa>` albo `refresh`, i tylko dla pluginu, którego projekt jeszcze nie deklaruje.
 
 `plugin set` zmienia istniejącą definicję (to, czego nie podasz, zostaje). `plugin remove` usuwa definicję z biblioteki i z wyboru wszystkich projektów, podając przy tym, kogo dotyczyła. Pluginy zainstalowane wcześniej przez Claude Code zostają w projektach — Agentbox przestaje jedynie o nie prosić. Ręczną instalacją i usuwaniem pluginów zarządza samo Claude Code (`/plugin`); lista zainstalowanych pluginów projektu jest widoczna diagnostycznie w zakładce `Przegląd` inspektora.
 
@@ -279,14 +285,14 @@ agentbox plugin remove "Claude SEO"
 
 ```bash
 agentbox backup list
-agentbox backup create
+agentbox backup create [--name "przed porządkami"]
 agentbox backup restore <nazwa> [--yes]
 agentbox backup delete <nazwa>
 agentbox snapshot list
 agentbox snapshot restore <nazwa> [--yes]
 ```
 
-`backup` to `Ustawienia → Backup i odzyskiwanie → Pełny backup`. Pełny backup zawiera skille, projekty, konfigurację MCP oraz wszystkie zapisane wartości; `agentbox refresh` i aktualizacja skilli tworzą go same. `backup list` wypisuje nazwę, datę i wersję, która go utworzyła, a kopię, której nie da się odczytać, oznacza `✗` z powodem. `backup restore` zastępuje całą bibliotekę zawartością kopii, dlatego bez `--yes` tylko o tym informuje.
+`backup` to `Ustawienia → Backup i odzyskiwanie → Pełny backup`. Pełny backup zawiera skille, projekty, konfigurację MCP oraz wszystkie zapisane wartości; `agentbox refresh` i aktualizacja skilli tworzą go same. Kopia z `--name` nie jest wypychana przez codzienne automatyczne (zostaje 14 nazwanych). `backup list` wypisuje identyfikator kopii (ten podaje się w `restore` i `delete`), jej nazwę, datę i wersję, która ją utworzyła, a kopię, której nie da się odczytać, oznacza `✗` z powodem. `backup restore` zastępuje całą bibliotekę zawartością kopii, dlatego bez `--yes` tylko o tym informuje.
 
 `snapshot` to snapshoty biblioteki — automatyczne kopie plików z metadanymi (`catalog.json`, `projects.local.json`, `selections.json`, `mcp.json`, `docs.json`) robione przed każdą ich zmianą. `snapshot restore` przywraca te pliki z wybranego snapshotu (najpierw zapisując snapshot bieżącego stanu); katalog `skills/` się nie zmienia. Bez `--yes` tylko informuje.
 

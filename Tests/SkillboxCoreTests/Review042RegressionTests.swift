@@ -90,7 +90,7 @@ final class Review042RegressionTests: AgentboxTestCase {
         let project = try await service.addProject(Project(name: "p", path: directory.path), selection: AttachmentSelection(tools: [.claude], skillIDs: ["demo"], docIDs: ["zasady"]))
 
         await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["project", "set", "p", "--skills", "dmeo"], service: service))
-        await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["docs", "assign", "p", "--docs", "zasdy"], service: service))
+        await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["project", "set", "p", "--docs", "zasdy"], service: service))
         await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["sync", "global", "--skills", "dmeo", "--dry-run"], service: service))
         await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(["sync", "global", "--docs", "zasdy", "--dry-run"], service: service))
         let selection = try await service.storedSelection(id: project.id)

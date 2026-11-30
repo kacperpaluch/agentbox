@@ -28,8 +28,8 @@ final class EnabledToolsTests: AgentboxTestCase {
         try await service.configureProject(id: project.id, skillIDs: ["first", "second"], tags: [])
         _ = try await service.syncProjectTransaction(projectID: project.id)
         // Neither written nor removed: odznaczenie w projekcie usuwa pliki, wyłączenie w ustawieniach nie.
-        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/skills/first/SKILL.md").path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/skills/second").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".agents/skills/first/SKILL.md").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".agents/skills/second").path))
         XCTAssertEqual(try String(contentsOf: codexConfig, encoding: .utf8), before)
         XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".claude/skills/second/SKILL.md").path))
         let status = try await service.projectStatuses().first { $0.projectID == project.id }
@@ -40,7 +40,7 @@ final class EnabledToolsTests: AgentboxTestCase {
 
         try await service.setEnabledTools([.claude, .codex])
         _ = try await service.syncProjectTransaction(projectID: project.id)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/skills/second/SKILL.md").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: projectURL.appending(path: ".agents/skills/second/SKILL.md").path))
     }
 
     func testUnsyncStillRemovesFilesOfSwitchedOffClient() async throws {
@@ -57,7 +57,7 @@ final class EnabledToolsTests: AgentboxTestCase {
 
         try await service.setEnabledTools([.claude])
         _ = try await service.unsyncProject(id: project.id)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".codex/skills/demo").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".agents/skills/demo").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".claude/skills/demo").path))
     }
 

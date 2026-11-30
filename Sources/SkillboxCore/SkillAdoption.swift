@@ -27,7 +27,7 @@ public struct DriftedSkill: Identifiable, Hashable, Sendable {
     /// so a library edited in the meantime is never overwritten by a stale proposal.
     var libraryDigest: String
     var projectDigest: String
-    public var id: String { "\(projectID?.uuidString ?? "global")|\(tool.rawValue)|\(skillID)" }
+    public var id: String { path }
 }
 
 extension SkillboxService {
@@ -42,8 +42,8 @@ extension SkillboxService {
         var found: [DriftedSkill] = []
         for project in config.resolvedProjects.sorted(by: { $0.name < $1.name }) where projectID == nil || project.id == projectID {
             let projectURL = URL(fileURLWithPath: project.path)
-            for tool in try project.tools + Self.abandonedTools(project: project, among: config.activeTools) {
-                let target = try Self.managedTarget(project: projectURL, tool: tool)
+            for skillTarget in try Self.skillTargets(project: projectURL, tools: project.tools) {
+                let target = skillTarget.url
                 let manifest: SkillManifest
                 do { manifest = try Self.skillManifest(at: target) } catch {
                     // Asked about one project, its damaged manifest is the answer. Across all of
@@ -52,7 +52,7 @@ extension SkillboxService {
                     if projectID != nil { throw error }
                     continue
                 }
-                found += Self.driftedSkills(in: target, manifest: manifest, known: known, library: library, owner: (project.id, project.name), tool: tool)
+                found += Self.driftedSkills(in: target, manifest: manifest, known: known, library: library, owner: (project.id, project.name), tool: skillTarget.tool)
             }
         }
         return found

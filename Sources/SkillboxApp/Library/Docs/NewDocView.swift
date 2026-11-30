@@ -23,7 +23,7 @@ struct NewDocView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Nowy dokument").font(.title2.bold())
-            Text("Tekst trafia jako AGENTS.md; CLAUDE.md dostaje import @AGENTS.md, bez osobnej edycji.").font(.callout).foregroundStyle(.secondary)
+            Text("Tekst trafia jako AGENTS.md, który czytają wszyscy klienci, także Claude Code.").font(.callout).foregroundStyle(.secondary)
             HStack { TextField("Nazwa", text: $name); TextField("Identyfikator", text: Binding(get: { identifierEdited ? identifier : suggestedID }, set: { identifier = $0; identifierEdited = true })) }
             if !effectiveID.isEmpty && !idValid { Label("Identyfikator może zawierać tylko małe litery, cyfry i pojedyncze myślniki.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange) }
             if idTaken { Label("Dokument o tym identyfikatorze już jest w bibliotece.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange) }

@@ -11,10 +11,11 @@ struct AllProjectsSyncPreviewView: View {
     /// A group or a selection; `nil` synchronizes every project.
     var ids: Set<UUID>? = nil
     var title = "Synchronizacja wszystkich projektów"
+    private var ready: Int { plans?.count { $0.problem == nil } ?? 0 }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title).font(.title2.bold())
-            Text("Każdy projekt zapisuje się w całości albo wcale. Błąd zatrzymuje serię, a projekt, który go zgłosił, wraca do stanu sprzed zmiany.").font(.caption).foregroundStyle(.secondary)
+            Text("Każdy projekt zapisuje się w całości albo wcale. Zablokowany projekt jest pomijany; błąd zapisu zatrzymuje serię, a projekt, który go zgłosił, wraca do stanu sprzed zmiany.").font(.caption).foregroundStyle(.secondary)
             Label("Wynikowe pliki MCP mogą zawierać jawne sekrety, dlatego pozostają wykluczone lokalnie z Git.", systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
             if !skipped.isEmpty {
                 Label("Pominięto, bo nie ma folderu: \(skipped.map(\.name).joined(separator: ", ")). Usuniesz je przez Więcej → Usuń projekty bez folderu.", systemImage: "questionmark.folder").font(.caption).foregroundStyle(.secondary)
@@ -27,13 +28,13 @@ struct AllProjectsSyncPreviewView: View {
                 Spacer()
                 Button(outcomes.isEmpty ? "Zamknij" : "Gotowe") { dismiss() }
                 if outcomes.isEmpty {
-                    Button("Synchronizuj \(PolishNoun.project(plans?.count ?? 0))") {
+                    Button("Synchronizuj \(PolishNoun.project(ready))") {
                         Task {
                             // A run that never started is not "everything succeeded": the sheet stays with the reason.
                             guard let result = await model.syncAllProjects(ids: ids) else { error = model.message; return }
                             if result.allSatisfy({ $0.state == .synced || $0.state == .upToDate }) { dismiss() } else { outcomes = result }
                         }
-                    }.buttonStyle(.borderedProminent).disabled(!error.isEmpty || plans == nil || model.isWorking)
+                    }.buttonStyle(.borderedProminent).disabled(!error.isEmpty || ready == 0 || model.isWorking)
                 }
             }
         }

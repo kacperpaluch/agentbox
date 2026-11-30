@@ -8,9 +8,9 @@ extension AgentboxCommand {
         case "list":
             let backups = try await service.fullBackups()
             guard !backups.isEmpty else { return ["Brak pełnych backupów."] }
-            return backups.map { "\($0.name)\t\($0.createdAt.formatted(date: .numeric, time: .shortened))\t\($0.applicationVersion)\($0.problem.map { "\t✗ \($0)" } ?? "")" }
+            return backups.map { "\($0.name)\t\($0.label ?? "—")\t\($0.createdAt.formatted(date: .numeric, time: .shortened))\t\($0.applicationVersion)\($0.problem.map { "\t✗ \($0)" } ?? "")" }
         case "create":
-            return ["Utworzono pełny backup: \(try await service.createFullBackup(applicationVersion: "CLI").name)"]
+            return ["Utworzono pełny backup: \(try await service.createFullBackup(applicationVersion: "CLI", label: option("--name", in: args)).name)"]
         case "restore" where rest.count >= 2:
             guard args.contains("--yes") else { return ["Przywrócenie \(rest[1]) zastąpi całą bibliotekę jego zawartością.", "Dodaj --yes, aby przywrócić."] }
             try await service.restoreFullBackup(named: rest[1])

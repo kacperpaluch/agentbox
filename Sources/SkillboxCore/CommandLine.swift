@@ -138,11 +138,18 @@ public enum AgentboxCommand {
             return ["Przejęto zmiany: \(adopted.map(\.id).joined(separator: ", "))"]
         case "global": throw UsageError(help(under: ["global"]))
         case "tools":
-            if rest.first == "set", rest.count >= 2 {
-                try await service.setEnabledTools(try rest[1].split(separator: ",").map { try tool(String($0)) })
-            } else if !rest.isEmpty { throw UsageError(usage("tools")) }
+            let cleaning = rest.contains("--clean"), words = rest.filter { $0 != "--clean" }
+            if words.first == "set", words.count >= 2 {
+                try await service.setEnabledTools(try words[1].split(separator: ",").map { try tool(String($0)) })
+            } else if !words.isEmpty { throw UsageError(usage("tools")) }
             let enabled = try await service.enabledTools()
-            return Tool.allCases.map { "\(enabled.contains($0) ? "✓" : "–") \($0.rawValue)" }
+            var lines = Tool.allCases.map { "\(enabled.contains($0) ? "✓" : "–") \($0.rawValue)" }
+            guard cleaning else { return lines }
+            let cleanup = try await service.cleanDisabledTools()
+            lines += cleanup.cleaned.map { "Usunięto z \($0.project): \(PolishNoun.item($0.items))" } + cleanup.failed.map { "✗ \($0.project) — \($0.reason)" }
+            if cleanup.cleaned.isEmpty && cleanup.failed.isEmpty { lines.append("Projekty nie mają plików wyłączonych narzędzi") }
+            guard cleanup.failed.isEmpty else { throw PartialFailure(lines: lines, errorDescription: "nie posprzątano: \(PolishNoun.project(cleanup.failed.count))") }
+            return lines
         case "project": return try await project(rest, service: service, args: args)
         case "sync": return try await sync(rest, service: service, args: args, home: home, environment: environment)
         case "refresh": return try await refresh(service: service)
@@ -168,9 +175,10 @@ public enum AgentboxCommand {
     }
 
     static func lines(for preview: ProjectSyncPreview) -> [String] {
-        preview.skills.map { "  \($0.tool.rawValue): +\($0.added.count) ~\($0.updated.count) -\($0.removed.count) → \($0.target)" }
+        preview.skills.map { "  \($0.label): +\($0.added.count) ~\($0.updated.count) -\($0.removed.count) → \($0.target)" }
             + preview.mcp.map { "  \($0.tool.rawValue) MCP: +\($0.added.count) -\($0.removed.count) → \($0.file)" }
             + preview.docs.map { "  dokument: +\($0.added.count) -\($0.removed.count) → \($0.file)" }
+            + preview.edits.map { "! zmieniony w projekcie: \($0)" }
     }
 
     /// Accepts `--name value` and `--name=value`. The second form used to be ignored without an

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 extension SkillboxService {
@@ -125,19 +126,6 @@ extension SkillboxService {
         try await store.save(local, config)
     }
 
-    public func setMCPServers(projectID: UUID, serverIDs: [UUID]) async throws {
-        var config = try await store.configuration()
-        let known = Set(try await store.mcpConfiguration().servers.map(\.id))
-        guard Set(serverIDs).isSubset(of: known) else {
-            throw SkillboxError.mcpConflict("nieznany serwer MCP: \(Set(serverIDs).subtracting(known).map(\.uuidString).sorted().joined(separator: ", "))")
-        }
-        var selection = config.storedSelection(for: .project(projectID))
-        selection.serverIDs = Array(Set(serverIDs)).sorted { $0.uuidString < $1.uuidString }
-        selection.serverTags = []
-        config.selections[projectID.uuidString] = selection
-        try await store.save(config)
-    }
-
     public func previewMCP(projectID: UUID) async throws -> [MCPPreview] {
         let local = try await store.configuration()
         guard let project = local.resolvedProjects.first(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
@@ -149,23 +137,20 @@ extension SkillboxService {
         servers.sort { $0.name < $1.name }
         let secrets = try await store.secrets()
         let projectURL = URL(fileURLWithPath: project.path)
-        var previews = try project.tools.map { tool in
+        return try project.tools.map { tool in
             try MCPRenderer.preview(tool: tool, project: projectURL, servers: servers, secrets: secrets)
         }
-        // Tools unticked in the project still have managed entries until this cleanup lands. They get
-        // no servers: a tool the project no longer uses must end up with its files gone.
-        previews += try SkillboxService.abandonedTools(project: project, among: local.activeTools).map { tool in
-            try MCPRenderer.preview(tool: tool, project: projectURL, servers: [], secrets: secrets)
-        }
-        return previews
     }
 
     /// `previews` is the preview a caller has already computed for this project. It is only ever
     /// the one from the same synchronization, so passing it changes nothing except how often the
-    /// library and the project's files are read.
+    /// library and the project's files are read. Without one, entries changed in the project stop it.
     public func syncMCP(projectID: UUID, previews suppliedPreviews: [MCPPreview]? = nil) async throws -> [MCPPreview] {
         let previews: [MCPPreview]
-        if let suppliedPreviews { previews = suppliedPreviews } else { previews = try await previewMCP(projectID: projectID) }
+        if let suppliedPreviews { previews = suppliedPreviews } else {
+            previews = try await previewMCP(projectID: projectID)
+            if let problem = ProjectSyncPreview(skills: [], mcp: previews).editsProblem { throw SkillboxError.invalidInput(problem) }
+        }
         let local = try await store.configuration()
         guard let project = local.projects.first(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
         try MCPRenderer.apply(previews: previews, project: URL(fileURLWithPath: project.path))
@@ -245,7 +230,50 @@ enum MCPRenderer {
         try refuseLocalValuesInTrackedFile(file, project: project, servers: checkedServers)
         return MCPPreview(tool: tool, file: file.path, content: content,
                           added: Array(Set(names).subtracting(previous)).sorted(), removed: Array(Set(previous).subtracting(names)).sorted(),
-                          staleFile: stale?.path, staleContent: stale?.content)
+                          staleFile: stale?.path, staleContent: stale?.content,
+                          edited: try editedEntries(tool: tool, file: file, project: project, managed: previous, content: content, names: names))
+    }
+
+    /// Managed entries holding neither what Agentbox last wrote nor what it would write now — the
+    /// rule `AGENTS.md` follows. An entry that is gone is not one of them: writing it again
+    /// overwrites nothing. Without a recorded digest (a project last written by 0.50.0 or older)
+    /// there is nothing to compare with; the next synchronization records one.
+    private static func editedEntries(tool: Tool, file: URL, project: URL, managed: [String], content: String, names: [String]) throws -> [String] {
+        guard let recorded = try digests(project)[tool.rawValue], FileManager.default.fileExists(atPath: file.path) else { return [] }
+        let current = try entryDigests(tool: tool, text: try SkillboxService.existingText(at: file), jsonc: file.pathExtension == "jsonc", names: managed)
+        let desired = try entryDigests(tool: tool, text: content, jsonc: file.pathExtension == "jsonc", names: names)
+        return current.filter { entry, digest in
+            guard let written = recorded[entry] else { return false }
+            return digest != written && digest != desired[entry]
+        }.keys.sorted()
+    }
+
+    /// One digest per managed JSON entry, whatever its formatting, or one for a TOML file's whole
+    /// managed block. The digests sit next to the manifest, in the folder kept out of Git.
+    private static func entryDigests(tool: Tool, text: String, jsonc: Bool, names: [String]) throws -> [String: String] {
+        func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+        guard !names.isEmpty, !text.isEmpty else { return [:] }
+        switch tool {
+        case .codex, .vibe:
+            guard let from = text.range(of: start), let to = text.range(of: end), from.lowerBound < to.upperBound else { return [:] }
+            return ["blok Agentboxa": digest(Data(text[from.lowerBound..<to.upperBound].utf8))]
+        case .claude, .opencode:
+            let root = try JSONSerialization.jsonObject(with: Data((jsonc ? stripJSONComments(text) : text).utf8)) as? [String: Any]
+            let entries = root?[tool == .claude ? "mcpServers" : "mcp"] as? [String: Any] ?? [:]
+            return try entries.filter { names.contains($0.key) }.mapValues {
+                digest(try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys, .fragmentsAllowed]))
+            }
+        }
+    }
+
+    static func digestsURL(_ project: URL) -> URL { project.appending(path: ".skillbox/mcp-digests.json") }
+
+    private static func digests(_ project: URL) throws -> [String: [String: String]] {
+        let url = digestsURL(project)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+        do { return try JSONDecoder().decode([String: [String: String]].self, from: Data(contentsOf: url)) } catch {
+            throw SkillboxError.mcpConflict("\(url.path) jest uszkodzony — usuń go, a następna synchronizacja zapisze go ponownie")
+        }
     }
 
     /// A value stored in `mcp.json` itself — typically a token — is written into the project file as
@@ -303,6 +331,7 @@ enum MCPRenderer {
         let backup = SkillboxService.scratchDirectory()
         defer { if !KeptScratch.contains(backup) { try? fm.removeItem(at: backup) } }
         var state = try manifest(project)
+        var written = try digests(project)
         var originals: [(file: URL, backup: URL?, existed: Bool)] = []
         try protectGeneratedFiles(project, previews: previews)
         do {
@@ -313,21 +342,23 @@ enum MCPRenderer {
                 }
                 let names = Set(state[preview.tool.rawValue] ?? []).subtracting(preview.removed).union(preview.added)
                 state[preview.tool.rawValue] = Array(names).sorted()
+                written[preview.tool.rawValue] = try entryDigests(tool: preview.tool, text: preview.content, jsonc: preview.file.hasSuffix(".jsonc"), names: Array(names))
             }
             // A manifest with nothing managed anywhere is clutter, exactly like the files above;
             // it disappears together with an emptied .skillbox directory.
             state = state.filter { !$0.value.isEmpty }
+            written = written.filter { !$0.value.isEmpty }
+            // Written like the files above, so a failure here puts all of them back together.
+            func json(_ value: [String: Any]) throws -> String {
+                guard !value.isEmpty else { return "" }
+                return String(decoding: try JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self)
+            }
             let manifestURL = project.appending(path: ".skillbox/mcp-manifest.json")
-            if state.isEmpty {
-                if fm.fileExists(atPath: manifestURL.path) { try fm.removeItem(at: manifestURL) }
-                let directory = manifestURL.deletingLastPathComponent()
-                if let leftovers = try? fm.contentsOfDirectory(atPath: directory.path), leftovers.allSatisfy({ $0 == ".DS_Store" }) {
-                    try? fm.removeItem(at: directory)
-                }
-            } else {
-                try fm.createDirectory(at: manifestURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                let data = try JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys])
-                try data.write(to: manifestURL, options: .atomic)
+            try writeManaged(json(written), to: digestsURL(project), backupPrefix: "", backup: backup, originals: &originals)
+            try writeManaged(json(state), to: manifestURL, backupPrefix: "", backup: backup, originals: &originals)
+            let directory = manifestURL.deletingLastPathComponent()
+            if let leftovers = try? fm.contentsOfDirectory(atPath: directory.path), leftovers.allSatisfy({ $0 == ".DS_Store" }) {
+                try? fm.removeItem(at: directory)
             }
         } catch {
             var report = RollbackReport()
@@ -618,8 +649,7 @@ enum MCPRenderer {
     ///
     /// Vibe passes a stdio server only a fixed handful of variables (PATH, HOME…) and expands no
     /// `${VAR}` anywhere, and its one environment-backed value is a single HTTP header
-    /// (`api_key_env`). What does not fit is refused rather than written as something that would
-    /// silently start without its token.
+    /// (`api_key_env`). A server that does not fit never gets here: `vibeSupports` leaves it out.
     private static func vibeMerged(file: URL, servers: [MCPServer], previouslyManaged: Set<String>, secrets: [String: String]) throws -> String {
         var existing = try SkillboxService.existingText(at: file)
         existing = strippedManagedBlock(existing)
@@ -639,18 +669,12 @@ enum MCPRenderer {
             block.append("name = \(toml(server.name))")
             switch server.transport {
             case .stdio:
-                if let variable = server.environment.values.sorted().first {
-                    throw SkillboxError.mcpConflict("\(server.name): Vibe nie przekazuje serwerom stdio zmiennych systemowych (\(variable)) — zapisz wartość w serwerze albo wyłącz Vibe w tym projekcie")
-                }
                 block.append("transport = \"stdio\"")
                 block.append("command = \(toml(server.command))")
                 if !server.arguments.isEmpty { block.append("args = [\(server.arguments.map(toml).joined(separator: ", "))]") }
                 let env = try resolved(server.literalEnvironment, secretRefs: server.secretEnvironment, secrets: secrets, server: server.name)
                 if !env.isEmpty { block.append("env = { \(env.sorted { $0.key < $1.key }.map { "\(tomlKey($0.key)) = \(toml($0.value))" }.joined(separator: ", ")) }") }
             case .http:
-                guard server.headers.count <= 1 else {
-                    throw SkillboxError.mcpConflict("\(server.name): Vibe czyta ze zmiennej systemowej tylko jeden nagłówek, a serwer ma ich \(server.headers.count)")
-                }
                 block.append("transport = \"streamable-http\"")
                 block.append("url = \(toml(server.url))")
                 var auth = ["type = \"static\""]
@@ -664,8 +688,7 @@ enum MCPRenderer {
                 if let account = server.secretHeaders?["Authorization"], let token = secrets[account] { literal["Authorization"] = "Bearer \(token)" }
                 if !literal.isEmpty { auth.append("headers = { \(literal.sorted { $0.key < $1.key }.map { "\(tomlKey($0.key)) = \(toml($0.value))" }.joined(separator: ", ")) }") }
                 if auth.count > 1 { block.append("auth = { \(auth.joined(separator: ", ")) }") }
-            case .sse:
-                throw SkillboxError.mcpConflict("\(server.name): Vibe nie obsługuje transportu SSE — tylko stdio i streamable HTTP")
+            case .sse: break // left out by `vibeSupports`
             }
             block.append("")
         }
@@ -796,6 +819,29 @@ enum MCPRenderer {
     /// the last sync, or an exclude file someone tidied, must get the protection back even though
     /// no managed byte changes.
     static func protectGeneratedFiles(_ project: URL, previews: [MCPPreview]) throws {
+        try exclude([".mcp.json", ".codex/config.toml", "opencode.json", "opencode.jsonc", ".vibe/config.toml", ".skillbox/"], in: project,
+                    marker: "# Skillbox MCP configs (mogą zawierać lokalne sekrety)")
+    }
+
+    /// Keeps `.agents/skills` out of a repository that keeps the other skill folders out.
+    ///
+    /// 0.51.0 moved three clients' copies there, and a `.gitignore` listing `.claude/` and `.codex/`
+    /// knows nothing about it: the skills would turn up as untracked and the next `git add -A` would
+    /// publish them. A repository that shares its skills on purpose ignores none of the folders, so
+    /// nothing is excluded there.
+    static func protectSharedSkills(_ project: URL) throws {
+        guard try gitRepository(containing: project) != nil else { return }
+        let shared = ".agents/skills"
+        let others = Tool.allCases.flatMap { [$0.projectSkillsPath, $0.legacyProjectSkillsPath].compactMap { $0 } }.filter { $0 != shared }
+        let ignored: String
+        do { ignored = try ProcessRunner.run("/usr/bin/git", ["-C", project.path, "check-ignore", "--"] + (others + [shared]).map { $0 + "/x" }) }
+        // Git answers "none of them" with status 1 and no output; a real failure says something.
+        catch SkillboxError.commandFailed(let text) where text.isEmpty { return }
+        guard !ignored.split(whereSeparator: \.isNewline).contains(Substring(shared + "/x")) else { return }
+        try exclude([shared + "/"], in: project, marker: "# Agentbox: wspólne kopie skilli")
+    }
+
+    private static func exclude(_ names: [String], in project: URL, marker: String) throws {
         guard let repository = try gitRepository(containing: project) else { return }
         let info = repository.info
         try FileManager.default.createDirectory(at: info, withIntermediateDirectories: true)
@@ -804,24 +850,13 @@ enum MCPRenderer {
         // A project at the top of its repository keeps the patterns it always had. One deeper in a
         // repository gets them anchored to its own folder: `.codex/config.toml` has a slash inside,
         // so Git reads it relative to the repository root and it would never match the project's.
-        func entries(_ names: [String]) -> [String] {
-            guard !repository.relativePath.isEmpty else { return names }
-            return names.map { "/" + gitignoreEscaped(repository.relativePath) + "/" + $0 }
-        }
-        let groups: [(marker: String, entries: [String])] = [
-            ("# Skillbox MCP configs (mogą zawierać lokalne sekrety)", entries([".mcp.json", ".codex/config.toml", "opencode.json", "opencode.jsonc", ".vibe/config.toml", ".skillbox/"]))
-        ]
+        let entries = repository.relativePath.isEmpty ? names : names.map { "/" + gitignoreEscaped(repository.relativePath) + "/" + $0 }
         let present = Set(text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) })
-        var changed = false
-        for group in groups {
-            let missing = group.entries.filter { !present.contains($0) }
-            guard !missing.isEmpty else { continue }
-            if !text.isEmpty && !text.hasSuffix("\n") { text += "\n" }
-            if !text.contains(group.marker) { text += group.marker + "\n" }
-            text += missing.joined(separator: "\n") + "\n"
-            changed = true
-        }
-        guard changed else { return }
+        let missing = entries.filter { !present.contains($0) }
+        guard !missing.isEmpty else { return }
+        if !text.isEmpty && !text.hasSuffix("\n") { text += "\n" }
+        if !text.contains(marker) { text += marker + "\n" }
+        text += missing.joined(separator: "\n") + "\n"
         try text.write(to: url, atomically: true, encoding: .utf8)
     }
 

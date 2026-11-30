@@ -47,9 +47,7 @@ public actor SkillboxStore {
         // 0.48.0 made a selection a plain list: a tag no longer assigns anything, so a library that
         // still stores one is expanded here into exactly what it resolved to. The old fields stay in
         // the model and are cleared, which a 0.45.x build reads as the same choice.
-        let defaultsNeedMigration = !config.projectDefaults.skillTags.isEmpty || !config.projectDefaults.serverTags.isEmpty
-            || !config.projectDefaults.docTags.isEmpty || !config.projectDefaults.excludedSkillIDs.isEmpty
-        if Self.needsDirectSelectionMigration(config.selections) || defaultsNeedMigration {
+        if Self.needsDirectSelectionMigration(config.selections) || !config.projectDefaults.legacyTags.isEmpty {
             let catalog = try read(catalogURL, fallback: Catalog())
             let mcp = try read(mcpURL, fallback: MCPConfiguration())
             let docs = try read(docsURL, fallback: DocsConfiguration())
@@ -98,22 +96,22 @@ public actor SkillboxStore {
     }
 
     static func needsDirectSelectionMigration(_ selections: [String: AttachmentSelection]) -> Bool {
-        selections.values.contains { !$0.skillTags.isEmpty || !$0.serverTags.isEmpty || !$0.docTags.isEmpty || !$0.excludedSkillIDs.isEmpty }
+        selections.values.contains { !$0.legacyTags.isEmpty }
     }
 
     /// Expands the old tag-based assignment into the list it resolved to, then clears the fields
     /// that are no longer read. Running it twice is harmless: an expanded selection has no tags left.
     static func directSelection(_ selection: AttachmentSelection, skills: [Skill], servers: [MCPServer], docs: [AgentDoc]) throws -> AttachmentSelection {
         var result = selection
-        let skillTags = Set(selection.skillTags.map { $0.lowercased() })
+        let skillTags = Set(selection.legacyTags.skillTags.map { $0.lowercased() })
         let taggedSkills = skills.filter { !skillTags.isDisjoint(with: $0.tags.map { $0.lowercased() }) }.map(\.id)
-        result.skillIDs = Array(Set(selection.skillIDs).union(taggedSkills).subtracting(Set(selection.excludedSkillIDs))).sorted()
+        result.skillIDs = Array(Set(selection.skillIDs).union(taggedSkills).subtracting(Set(selection.legacyTags.excludedSkillIDs))).sorted()
 
-        let serverTags = Set(selection.serverTags.map { $0.lowercased() })
+        let serverTags = Set(selection.legacyTags.serverTags.map { $0.lowercased() })
         let taggedServers = servers.filter { !serverTags.isDisjoint(with: ($0.tags ?? []).map { $0.lowercased() }) }.map(\.id)
         result.serverIDs = Array(Set(selection.serverIDs).union(taggedServers)).sorted { $0.uuidString < $1.uuidString }
 
-        let docTags = Set(selection.docTags.map { $0.lowercased() })
+        let docTags = Set(selection.legacyTags.docTags.map { $0.lowercased() })
         let taggedDocs = docs.filter { !docTags.isDisjoint(with: $0.tags.map { $0.lowercased() }) }.map(\.id)
         let chosenDocs = Set(selection.docIDs).union(taggedDocs)
         guard chosenDocs.count <= 1 else {
@@ -121,10 +119,7 @@ public actor SkillboxStore {
         }
         result.docIDs = Array(chosenDocs)
 
-        result.skillTags = []
-        result.serverTags = []
-        result.docTags = []
-        result.excludedSkillIDs = []
+        result.legacyTags = LegacyTagSelection()
         return result
     }
 
@@ -175,8 +170,8 @@ public actor SkillboxStore {
                     fill(id) { selection in
                         if missing(id, "tools") { selection.tools = tools }
                         if missing(id, "skillIDs") { selection.skillIDs = skillIDs }
-                        if missing(id, "skillTags") { selection.skillTags = tags }
-                        if missing(id, "excludedSkillIDs") { selection.excludedSkillIDs = excluded }
+                        if missing(id, "skillTags") { selection.legacyTags.skillTags = tags }
+                        if missing(id, "excludedSkillIDs") { selection.legacyTags.excludedSkillIDs = excluded }
                     }
                 }
             }
@@ -188,7 +183,7 @@ public actor SkillboxStore {
                 fill(SelectionTarget.global.storageKey) { selection in
                     if missing(SelectionTarget.global.storageKey, "tools") { selection.tools = globalTools }
                     if missing(SelectionTarget.global.storageKey, "skillIDs") { selection.skillIDs = globalSkills }
-                    if missing(SelectionTarget.global.storageKey, "skillTags") { selection.skillTags = globalTags }
+                    if missing(SelectionTarget.global.storageKey, "skillTags") { selection.legacyTags.skillTags = globalTags }
                 }
             }
         }
@@ -199,7 +194,7 @@ public actor SkillboxStore {
                 if !ids.isEmpty { fill(id) { if missing(id, "serverIDs") { $0.serverIDs = ids } } }
             }
             for (id, tags) in (root["projectServerTags"] as? [String: [String]]) ?? [:] where !tags.isEmpty {
-                fill(id) { if missing(id, "serverTags") { $0.serverTags = tags } }
+                fill(id) { if missing(id, "serverTags") { $0.legacyTags.serverTags = tags } }
             }
         }
         if let root = try object(docs) {
@@ -207,7 +202,7 @@ public actor SkillboxStore {
                 fill(id) { if missing(id, "docIDs") { $0.docIDs = values } }
             }
             for (id, tags) in (root["projectDocTags"] as? [String: [String]]) ?? [:] where !tags.isEmpty {
-                fill(id) { if missing(id, "docTags") { $0.docTags = tags } }
+                fill(id) { if missing(id, "docTags") { $0.legacyTags.docTags = tags } }
             }
         }
         return merged
@@ -389,7 +384,7 @@ public actor SkillboxStore {
         return try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]).map { item in
             do {
                 let metadata = try decoder.decode(FullBackupMetadata.self, from: Data(contentsOf: item.appending(path: "backup.json")))
-                return FullBackupInfo(name: item.lastPathComponent, createdAt: metadata.createdAt, applicationVersion: metadata.applicationVersion)
+                return FullBackupInfo(name: item.lastPathComponent, createdAt: metadata.createdAt, applicationVersion: metadata.applicationVersion, label: metadata.label)
             } catch {
                 // A backup that cannot be read is still listed, with the reason: hiding it would make
                 // a part of the recovery story disappear without a word.
@@ -399,9 +394,19 @@ public actor SkillboxStore {
         }.sorted { $0.createdAt > $1.createdAt }
     }
 
-    @discardableResult public func createFullBackup(applicationVersion: String) throws -> FullBackupInfo {
+    /// A named backup is one the user asked for before something risky, so the daily automatic ones
+    /// never push it out: named and unnamed backups are pruned separately.
+    @discardableResult public func createFullBackup(applicationVersion: String, label: String? = nil) throws -> FullBackupInfo {
+        let label = label?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let label {
+            // It becomes part of the folder name.
+            guard label.count <= 60, label.range(of: "^[\\p{L}\\p{N}][\\p{L}\\p{N} ._-]*$", options: .regularExpression) != nil else {
+                throw SkillboxError.invalidInput("nazwa backupu może mieć do 60 znaków: litery, cyfry, spacje, kropki, podkreślenia i myślniki")
+            }
+        }
         let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let name = formatter.string(from: .now).replacingOccurrences(of: ":", with: "-") + "-" + UUID().uuidString.prefix(8)
+            + (label.map { "-" + $0.replacingOccurrences(of: " ", with: "-") } ?? "")
         let directory = root.appending(path: "backups/full")
         let target = directory.appending(path: name)
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -433,15 +438,17 @@ public actor SkillboxStore {
             try atomicWrite(legacySecrets, to: stage.appending(path: "mcp-secrets.json"))
             try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stage.appending(path: "mcp-secrets.json").path)
         }
-        try atomicWrite(FullBackupMetadata(applicationVersion: applicationVersion), to: stage.appending(path: "backup.json"))
+        try atomicWrite(FullBackupMetadata(applicationVersion: applicationVersion, label: label), to: stage.appending(path: "backup.json"))
         if fm.fileExists(atPath: skillsDirectory.path) { try fm.copyItem(at: skillsDirectory, to: stage.appending(path: "skills")) } else { try fm.createDirectory(at: stage.appending(path: "skills"), withIntermediateDirectories: true) }
         try fm.moveItem(at: stage, to: target)
         // Manual backups used to accumulate forever — the only cleanup was the user remembering to
         // delete old ones by hand. Now that a daily one is created automatically, an unbounded list
         // would just grow silently; capped the same way snapshots are, so a day of skill updates —
         // one backup each — cannot push out everything older than that day.
-        try prune(directory, keeping: 14, days: 7)
-        return FullBackupInfo(name: name, createdAt: .now, applicationVersion: applicationVersion)
+        let named = Set(try fullBackups().filter { $0.label != nil }.map(\.name))
+        try prune(directory, keeping: 14, days: 7) { !named.contains($0.lastPathComponent) }
+        try prune(directory, keeping: 14, days: 7) { named.contains($0.lastPathComponent) }
+        return FullBackupInfo(name: name, createdAt: .now, applicationVersion: applicationVersion, label: label)
     }
 
     public func restoreFullBackup(named name: String) throws {
@@ -600,9 +607,9 @@ public actor SkillboxStore {
     /// Keeps the `limit` newest entries plus the newest one of each of the last `days` days. Ten
     /// slots alone meant a burst of small edits — tags one by one — pushed out yesterday's state.
     /// Used for snapshots and full backups; hidden files (`.DS_Store`) are not entries.
-    private func prune(_ directory: URL, keeping limit: Int, days: Int) throws {
+    private func prune(_ directory: URL, keeping limit: Int, days: Int, where included: (URL) -> Bool = { _ in true }) throws {
         guard fm.fileExists(atPath: directory.path) else { return }
-        let items = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])
+        let items = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]).filter(included)
         let dated = items.map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
             .sorted { $0.1 > $1.1 }
         var kept = Set(dated.prefix(limit).map(\.0))

@@ -16,35 +16,25 @@ extension SkillboxService {
 
     /// Omitting the server or document arguments means "leave them as they are" — the way the old
     /// API behaved, where they lived in files this call did not touch.
-    private func merged(_ project: Project, _ existing: AttachmentSelection, serverIDs: [UUID]?, serverTags: [String]?, docIDs: [String]?, docTags: [String]?) -> AttachmentSelection {
-        AttachmentSelection(tools: project.tools, skillIDs: project.skillIDs, skillTags: project.tags,
-                            excludedSkillIDs: project.excludedSkillIDs ?? [],
-                            serverIDs: serverIDs ?? existing.serverIDs, serverTags: serverTags ?? existing.serverTags,
-                            docIDs: docIDs ?? existing.docIDs, docTags: docTags ?? existing.docTags)
-    }
-
-    private func merged(_ root: ProjectRoot, _ existing: AttachmentSelection, serverIDs: [UUID]?, serverTags: [String]?, docIDs: [String]?, docTags: [String]?) -> AttachmentSelection {
-        AttachmentSelection(tools: root.tools, skillIDs: root.skillIDs, skillTags: root.tags,
-                            excludedSkillIDs: root.excludedSkillIDs ?? [],
-                            serverIDs: serverIDs ?? existing.serverIDs, serverTags: serverTags ?? existing.serverTags,
-                            docIDs: docIDs ?? existing.docIDs, docTags: docTags ?? existing.docTags)
+    private func merged(_ project: Project, _ existing: AttachmentSelection, serverIDs: [UUID]?, docIDs: [String]?) -> AttachmentSelection {
+        AttachmentSelection(tools: project.tools, skillIDs: project.skillIDs, serverIDs: serverIDs ?? existing.serverIDs, docIDs: docIDs ?? existing.docIDs)
     }
 
     @discardableResult
-    func addProject(_ project: Project, serverIDs: [UUID]? = nil, serverTags: [String]? = nil, docIDs: [String]? = nil, docTags: [String]? = nil) async throws -> Project {
+    func addProject(_ project: Project, serverIDs: [UUID]? = nil, docIDs: [String]? = nil) async throws -> Project {
         let existing = try await store.configuration().storedSelection(for: .project(project.id))
-        return try await addProject(Self.record(project), selection: merged(project, existing, serverIDs: serverIDs, serverTags: serverTags, docIDs: docIDs, docTags: docTags))
+        return try await addProject(Self.record(project), selection: merged(project, existing, serverIDs: serverIDs, docIDs: docIDs))
     }
 
-    func updateProject(_ project: Project, serverIDs: [UUID]? = nil, serverTags: [String]? = nil, docIDs: [String]? = nil, docTags: [String]? = nil) async throws {
+    func updateProject(_ project: Project, serverIDs: [UUID]? = nil, docIDs: [String]? = nil) async throws {
         let existing = try await store.configuration().storedSelection(for: .project(project.id))
-        try await updateProject(Self.record(project), selection: merged(project, existing, serverIDs: serverIDs, serverTags: serverTags, docIDs: docIDs, docTags: docTags))
+        try await updateProject(Self.record(project), selection: merged(project, existing, serverIDs: serverIDs, docIDs: docIDs))
     }
 
     @discardableResult
-    func addProjectRoot(_ root: ProjectRoot, folders: [String], serverIDs: [UUID]? = nil, serverTags: [String]? = nil, docIDs: [String]? = nil, docTags: [String]? = nil, treatingExistingAsKnown: Bool = true) async throws -> ProjectRoot {
+    func addProjectRoot(_ root: ProjectRoot, folders: [String], skillIDs: [String] = [], serverIDs: [UUID]? = nil, docIDs: [String]? = nil, treatingExistingAsKnown: Bool = true) async throws -> ProjectRoot {
         return try await addProjectRoot(root, folders: folders,
-                                        selection: merged(root, AttachmentSelection(), serverIDs: serverIDs, serverTags: serverTags, docIDs: docIDs, docTags: docTags),
+                                        selection: AttachmentSelection(skillIDs: skillIDs, serverIDs: serverIDs ?? [], docIDs: docIDs ?? []),
                                         treatingExistingAsKnown: treatingExistingAsKnown)
     }
 
@@ -75,13 +65,21 @@ extension SkillboxService {
     func setMCPServers(projectID: UUID, serverIDs: [UUID], tags: [String]) async throws {
         let wanted = Set(tags.map { $0.lowercased() })
         let tagged = try await mcpConfiguration().servers.filter { !wanted.isDisjoint(with: ($0.tags ?? []).map { $0.lowercased() }) }.map(\.id)
-        try await setMCPServers(projectID: projectID, serverIDs: Array(Set(serverIDs).union(tagged)))
+        try await edit(projectID) { $0.serverIDs = Array(Set(serverIDs).union(tagged)) }
     }
 
     func setDocs(projectID: UUID, docIDs: [String], tags: [String]) async throws {
         let wanted = Set(tags.map { $0.lowercased() })
         let tagged = try await docsConfiguration().docs.filter { !wanted.isDisjoint(with: $0.tags.map { $0.lowercased() }) }.map(\.id)
-        try await setDocs(projectID: projectID, docIDs: Array(Set(docIDs).union(tagged)))
+        try await edit(projectID) { $0.docIDs = Array(Set(docIDs).union(tagged)) }
+    }
+
+    func setClaudePluginSelection(projectID: UUID, ids: [UUID]) async throws { try await edit(projectID) { $0.claudePluginIDs = ids } }
+    func selectedClaudePluginIDs(projectID: UUID) async throws -> [UUID] { try await selection(for: .project(projectID)).claudePluginIDs ?? [] }
+    private func edit(_ projectID: UUID, _ change: (inout AttachmentSelection) -> Void) async throws {
+        var selection = try await selection(for: .project(projectID))
+        change(&selection)
+        try await setSelection(selection, for: .project(projectID))
     }
 
     func syncProject(name: String) async throws -> [Tool: SyncResult] {
@@ -94,5 +92,15 @@ extension SkillboxService {
     func updateSkills(ids: [String]) async throws -> SkillUpdateResult {
         let plan = try await previewSkillUpdates(ids: ids)
         return SkillUpdateResult(updated: try await applySkillUpdates(plan.updates), failed: plan.failed, unchanged: plan.unchanged)
+    }
+}
+
+extension AttachmentSelection {
+    /// A selection as libraries up to 0.47.x stored it, with items attached by tag.
+    func taggedLegacy(skills: [String] = [], excluded: [String] = [], servers: [String] = [], docs: [String] = []) -> AttachmentSelection {
+        var selection = self
+        selection.legacyTags.skillTags = skills; selection.legacyTags.excludedSkillIDs = excluded
+        selection.legacyTags.serverTags = servers; selection.legacyTags.docTags = docs
+        return selection
     }
 }

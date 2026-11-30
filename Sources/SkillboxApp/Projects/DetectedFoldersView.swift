@@ -21,7 +21,7 @@ struct DetectedFoldersView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Nowe podfoldery").font(.title2.bold())
-            Text("Te foldery pojawiły się w folderach nadrzędnych i nie są jeszcze projektami. Dodane projekty korzystają z ustawień swojego folderu.").foregroundStyle(.secondary)
+            Text("Te foldery pojawiły się w folderach nadrzędnych i nie są jeszcze projektami. Dodane projekty zaczynają z pustym wyborem.").foregroundStyle(.secondary)
             HStack { Button("Zaznacz wszystkie") { selected = Set(model.detectedFolders.map(\.path)) }; Button("Wyczyść") { selected.removeAll() }; Spacer(); Text("Wybrano \(selected.count)").foregroundStyle(.secondary) }
             List {
                 ForEach(groups, id: \.name) { group in

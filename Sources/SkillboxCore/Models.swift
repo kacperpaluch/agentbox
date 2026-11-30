@@ -3,9 +3,20 @@ import Foundation
 public enum Tool: String, Codable, CaseIterable, Sendable {
     case claude, codex, opencode, vibe
 
+    /// Codex, OpenCode and Vibe all read the shared `.agents/skills`; only Claude Code has its own
+    /// folder. A project therefore holds two copies of a skill instead of one per client.
     public var projectSkillsPath: String {
         switch self {
         case .claude: ".claude/skills"
+        case .codex, .opencode, .vibe: ".agents/skills"
+        }
+    }
+
+    /// Where this client's copies were written up to 0.50.0. Synchronization removes what the
+    /// manifest there lists; anything else in the folder is the user's and stays.
+    var legacyProjectSkillsPath: String? {
+        switch self {
+        case .claude: nil
         case .codex: ".codex/skills"
         case .opencode: ".opencode/skills"
         case .vibe: ".vibe/skills"
@@ -23,8 +34,7 @@ public enum Tool: String, Codable, CaseIterable, Sendable {
     }
 
     /// The instructions file each client reads in every session, whatever the project. Claude Code
-    /// reads only `CLAUDE.md` at user level, so the document goes there in full rather than as the
-    /// `@AGENTS.md` import a project gets. Same shortcut as `globalSkillsURL` for CODEX_HOME/VIBE_HOME.
+    /// reads only `CLAUDE.md` at user level, so the document goes there. Same shortcut as `globalSkillsURL` for CODEX_HOME/VIBE_HOME.
     public func globalDocURL(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         switch self {
         case .claude: home.appending(path: ".claude/CLAUDE.md")
@@ -81,9 +91,6 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     // synthesized decoder work without them being present in the file.
     public var tools: [Tool] = []
     public var skillIDs: [String] = []
-    public var tags: [String] = []
-    /// Skills excluded from this project even when a selected tag matches them.
-    public var excludedSkillIDs: [String]?
     /// Whether Agentbox may add generated MCP files to the project's tracked `.gitignore`.
     /// `nil` means no, so existing projects are never modified without an explicit choice.
     public var manageGitignore: Bool?
@@ -95,10 +102,9 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     /// stays so a library from 0.45.x still reads, and so 0.45.x reads a migrated library correctly.
     public var overridesRoot: Bool?
 
-    public init(id: UUID = UUID(), name: String, path: String, tools: [Tool] = [], skillIDs: [String] = [], tags: [String] = [], excludedSkillIDs: [String]? = nil, manageGitignore: Bool? = nil, rootID: UUID? = nil, overridesRoot: Bool? = nil) {
+    public init(id: UUID = UUID(), name: String, path: String, tools: [Tool] = [], skillIDs: [String] = [], manageGitignore: Bool? = nil, rootID: UUID? = nil, overridesRoot: Bool? = nil) {
         self.id = id; self.name = name; self.path = path; self.tools = tools
-        self.skillIDs = skillIDs; self.tags = tags
-        self.excludedSkillIDs = excludedSkillIDs; self.manageGitignore = manageGitignore
+        self.skillIDs = skillIDs; self.manageGitignore = manageGitignore
         self.rootID = rootID; self.overridesRoot = overridesRoot
     }
 
@@ -106,9 +112,8 @@ public struct Project: Codable, Identifiable, Hashable, Sendable {
     /// `projects.local.json` holds. What is *attached* to it lives in `selections.json`, under one
     /// key, together with every other place's attachments.
     ///
-    /// `tools`, `skillIDs`, `tags` and `excludedSkillIDs` stay as properties because the whole sync
-    /// path reads them, but they are filled in by `LocalConfiguration.resolved(_:)` from the
-    /// selection — never decoded from or written to this file.
+    /// `tools` and `skillIDs` stay as properties because the whole sync path reads them, but they
+    /// are filled in by `LocalConfiguration.resolved(_:)` from the selection — never decoded from or written to this file.
     enum CodingKeys: String, CodingKey { case id, name, path, manageGitignore, rootID, overridesRoot }
 }
 
@@ -119,12 +124,6 @@ public struct ProjectRoot: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID
     public var name: String
     public var path: String
-    // Not stored — `CodingKeys` leaves them out. Kept as in-memory carriers so a caller can describe
-    // the starting selection for the projects it creates; nothing reads them from disk.
-    public var tools: [Tool] = []
-    public var skillIDs: [String] = []
-    public var tags: [String] = []
-    public var excludedSkillIDs: [String]?
     /// Read from a library written before 0.47.0, when a folder could set `.gitignore` for the
     /// projects that followed it. The migration copies it onto those projects; nothing writes it.
     public var manageGitignore: Bool?
@@ -133,10 +132,9 @@ public struct ProjectRoot: Codable, Identifiable, Hashable, Sendable {
     /// Subfolders the user dismissed. They are never offered again until the list is cleared.
     public var ignoredPaths: [String]
 
-    public init(id: UUID = UUID(), name: String, path: String, tools: [Tool] = [], skillIDs: [String] = [], tags: [String] = [], excludedSkillIDs: [String]? = nil, manageGitignore: Bool? = nil, watchesNewFolders: Bool = true, ignoredPaths: [String] = []) {
-        self.id = id; self.name = name; self.path = path; self.tools = tools
-        self.skillIDs = skillIDs; self.tags = tags
-        self.excludedSkillIDs = excludedSkillIDs; self.manageGitignore = manageGitignore
+    public init(id: UUID = UUID(), name: String, path: String, manageGitignore: Bool? = nil, watchesNewFolders: Bool = true, ignoredPaths: [String] = []) {
+        self.id = id; self.name = name; self.path = path
+        self.manageGitignore = manageGitignore
         self.watchesNewFolders = watchesNewFolders; self.ignoredPaths = ignoredPaths
     }
 
@@ -158,9 +156,8 @@ public struct DetectedProjectFolder: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// A shared text synchronized into a project as `AGENTS.md`. `CLAUDE.md` is never edited directly —
-/// Agentbox always generates it as a one-line `@AGENTS.md` import, the convention Claude Code itself
-/// documents for reading the same instructions as other agents without duplicating the text.
+/// A shared text synchronized into a project as `AGENTS.md`, which every client reads — Claude
+/// Code included — so a project's `CLAUDE.md` is never written.
 public struct AgentDoc: Codable, Identifiable, Hashable, Sendable {
     public var id: String
     public var name: String
@@ -270,7 +267,9 @@ public struct FullBackupMetadata: Codable, Sendable {
     public var formatVersion: Int
     public var createdAt: Date
     public var applicationVersion: String
-    public init(formatVersion: Int = 1, createdAt: Date = .now, applicationVersion: String) { self.formatVersion = formatVersion; self.createdAt = createdAt; self.applicationVersion = applicationVersion }
+    /// What the user called this backup; `nil` for automatic ones and those made before 0.51.0.
+    public var label: String?
+    public init(formatVersion: Int = 1, createdAt: Date = .now, applicationVersion: String, label: String? = nil) { self.formatVersion = formatVersion; self.createdAt = createdAt; self.applicationVersion = applicationVersion; self.label = label }
 }
 
 public struct FullBackupInfo: Identifiable, Hashable, Sendable {
@@ -280,7 +279,8 @@ public struct FullBackupInfo: Identifiable, Hashable, Sendable {
     public var applicationVersion: String
     /// Why the backup cannot be read; `nil` for a backup that can be restored.
     public var problem: String?
-    public init(name: String, createdAt: Date, applicationVersion: String, problem: String? = nil) { self.name = name; self.createdAt = createdAt; self.applicationVersion = applicationVersion; self.problem = problem }
+    public var label: String?
+    public init(name: String, createdAt: Date, applicationVersion: String, problem: String? = nil, label: String? = nil) { self.name = name; self.createdAt = createdAt; self.applicationVersion = applicationVersion; self.problem = problem; self.label = label }
 }
 
 public struct SyncResult: Sendable {
@@ -414,22 +414,32 @@ public struct MCPPreview: Sendable {
     /// after `opencode.jsonc` appeared. Its managed entries are stripped in the same transaction.
     public var staleFile: String?
     public var staleContent: String?
-    public init(tool: Tool, file: String, content: String, added: [String], removed: [String], staleFile: String? = nil, staleContent: String? = nil) {
+    /// Managed entries changed in the project since the last write, which this one would overwrite.
+    public var edited: [String]
+    public init(tool: Tool, file: String, content: String, added: [String], removed: [String], staleFile: String? = nil, staleContent: String? = nil, edited: [String] = []) {
         self.tool = tool; self.file = file; self.content = content; self.added = added; self.removed = removed
-        self.staleFile = staleFile; self.staleContent = staleContent
+        self.staleFile = staleFile; self.staleContent = staleContent; self.edited = edited
     }
 }
 
 public struct SkillSyncPreview: Sendable {
+    /// The first of `tools`; a user directory always belongs to exactly one client.
     public var tool: Tool
+    /// Every client reading this folder.
+    public var tools: [Tool]
     public var target: String
     public var added: [String]
     /// Managed skills whose library version is newer than the copy recorded in the manifest.
     /// Skills that are already up to date appear in none of these lists.
     public var updated: [String]
     public var removed: [String]
-    public init(tool: Tool, target: String, added: [String], updated: [String], removed: [String]) {
-        self.tool = tool; self.target = target; self.added = added; self.updated = updated; self.removed = removed
+    /// Managed copies changed in this folder since they were written, which a write would replace
+    /// or remove. A copy that matches the library is not listed: nothing in it can be lost.
+    public var edited: [String]
+    public var label: String { tools.map(\.rawValue).joined(separator: ", ") }
+    public init(tool: Tool, tools: [Tool]? = nil, target: String, added: [String], updated: [String], removed: [String], edited: [String] = []) {
+        self.tool = tool; self.tools = tools ?? [tool]; self.target = target
+        self.added = added; self.updated = updated; self.removed = removed; self.edited = edited
     }
 }
 
@@ -478,16 +488,34 @@ public struct ProjectSyncPreview: Sendable {
     /// Selected plugins Claude Code has not been asked for yet. The project status counts these,
     /// so `Synchronizuj` is offered for a plugin exactly as it is for a missing skill.
     public var missingPlugins: [ClaudePluginPreview] { plugins.filter { !$0.isInstalled } }
+
+    /// Work done in the project that synchronizing would overwrite, one line each, with the place
+    /// inside the project: `.claude/skills`, `.codex/config.toml`, `.mcp.json`.
+    public var edits: [String] {
+        func place(_ path: String) -> String {
+            let parts = path.split(separator: "/").suffix(2)
+            return parts.first?.hasPrefix(".") == true ? parts.joined(separator: "/") : String(parts.last ?? "")
+        }
+        return skills.flatMap { item in item.edited.map { "skill \($0) (\(place(item.target)))" } }
+            + mcp.flatMap { item in item.edited.map { "MCP \($0) (\(place(item.file)))" } }
+    }
+    /// Why the project is not synchronized as it is, or `nil`.
+    public var editsProblem: String? {
+        edits.isEmpty ? nil : "Zmieniono w projekcie: \(edits.joined(separator: ", ")). Przejmij zmiany albo nadpisz je w podglądzie synchronizacji (CLI: project adopt-changes, sync project --overwrite)."
+    }
 }
 
 public struct ProjectSyncPlan: Identifiable, Sendable {
     public var id: UUID { project.id }
     public var project: Project
     public var preview: ProjectSyncPreview
+    /// Why this project is left out of the run; the others are synchronized without it.
+    public var problem: String?
 
-    public init(project: Project, preview: ProjectSyncPreview) {
+    public init(project: Project, preview: ProjectSyncPreview, problem: String? = nil) {
         self.project = project
         self.preview = preview
+        self.problem = problem
     }
 }
 
@@ -549,6 +577,8 @@ public struct ProjectSyncOutcome: Identifiable, Sendable {
         case synced
         /// Already matched the library, so nothing was written and no backup was taken.
         case upToDate
+        /// Nothing was written: a conflict, or work in the project that would be overwritten.
+        case blocked(String)
         /// The project was rolled back to its previous state; the message explains why.
         case failed(String)
         /// Not attempted, because an earlier project failed.
@@ -603,7 +633,6 @@ public struct SyncProgress: Sendable, Equatable {
     /// What is happening right now, ready to show ("Synchronizuję agentbox").
     public var label: String
     public init(done: Int, total: Int, label: String) { self.done = done; self.total = total; self.label = label }
-    public var fraction: Double { total > 0 ? Double(done) / Double(total) : 0 }
 }
 
 public typealias SyncProgressHandler = @Sendable (SyncProgress) async -> Void

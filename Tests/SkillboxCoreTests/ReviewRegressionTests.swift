@@ -448,7 +448,7 @@ final class ReviewRegressionTests: AgentboxTestCase {
         let global = try await service.selection(for: .global)
 
         XCTAssertEqual(selection.serverIDs.map(\.uuidString), [serverID], "migracja odzyskuje przypisania MCP")
-        XCTAssertEqual(selection.serverTags, [], "tagi nie są już częścią wyboru")
+        XCTAssertTrue(selection.legacyTags.isEmpty, "tagi nie są już częścią wyboru")
         XCTAssertEqual(selection.docIDs, ["zasady"], "migracja odzyskuje przypisania dokumentów")
         XCTAssertEqual(Set(global.tools), Set(Tool.allCases), "narzędzia są wspólne dla całego Maca")
         XCTAssertEqual(global.skillIDs, ["demo"], "migracja odzyskuje globalne skille")

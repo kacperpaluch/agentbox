@@ -100,6 +100,8 @@ These rules exist because a review of 0.24.0 found the same mistake in a dozen p
 - Update manifests only after their corresponding writes succeed.
 - Do not ignore file-removal or replacement errors.
 - Never delete directories that are not listed in an Agentbox manifest.
+- Never overwrite or remove work done in a project: a managed skill copy, MCP entry or `AGENTS.md` that holds neither what Agentbox last wrote nor what it would write now stops the synchronization, unless the user chose `--overwrite`. A new kind of managed file needs a recorded digest and the same check.
+- A project's skills go to `.claude/skills` and the shared `.agents/skills`; resolve folders through `SkillboxService.skillTargets`, never per client. Agentbox does not write a project's `CLAUDE.md`.
 - The rollback copy taken before a project write is transient: it lives in a temporary directory and is removed once the operation ends, successfully or not. Agentbox keeps no backup history inside project folders — the library is the source of truth and `unsyncProject` plus a re-sync reproduces any project state.
 - Add a regression test whenever synchronization ownership, backup, rollback, or manifest behavior changes.
 

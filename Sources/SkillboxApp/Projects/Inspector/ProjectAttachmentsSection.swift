@@ -7,45 +7,32 @@ import SkillboxCore
 struct ProjectAttachmentsSection: View {
     let model: AppModel
     let project: Project
-    @State private var draft = AttachmentSelection()
-    @State private var saved = AttachmentSelection()
-    @State private var gitignore = false
-    @State private var savedGitignore = false
     @State private var saving = false
-
-    private var isDirty: Bool { draft != saved || gitignore != savedGitignore }
+    private var target: SelectionTarget { .project(project.id) }
+    private var isDirty: Bool { model.isDirty(target) }
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.section) {
-                    AttachmentPicker(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, claudePlugins: model.claudePluginLibrary, selection: $draft, manageGitignore: $gitignore)
+                    AttachmentPicker(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, claudePlugins: model.claudePluginLibrary, selection: Binding(get: { model.draftSelection(for: target) }, set: { model.edit(target, to: $0) }),
+                                     manageGitignore: Binding(get: { model.draftGitignore(for: project.id) }, set: { model.editGitignore(project.id, to: $0) }))
                 }
                 .padding(Space.page)
             }
             // Pinned, so a change made at the top of a long form can be saved without scrolling.
             SheetFooter {
                 if isDirty { Text("Niezapisane zmiany").rowMetadata() }
-                Button("Przywróć") { load() }.disabled(!isDirty || saving)
+                Button("Przywróć") { model.discardDraft(target) }.disabled(!isDirty || saving)
                 Button("Zapisz") {
                     Task {
                         saving = true; defer { saving = false }
-                        if await model.saveAttachments(draft, manageGitignore: gitignore, for: project) { load() }
+                        await model.saveDraft(target, named: project.name)
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!isDirty || saving || model.isWorking)
             }
         }
-        .task(id: project.id) { load() }
-        // A reload from elsewhere (the CLI, another window) refreshes an untouched form; one being
-        // edited keeps the user's checkboxes until they save or revert.
-        .onChange(of: model.generation) { if !isDirty { load() } }
-    }
-
-    private func load() {
-        saved = model.selection(for: .project(project.id))
-        savedGitignore = model.storedProject(id: project.id)?.manageGitignore ?? false
-        draft = saved; gitignore = savedGitignore
     }
 }

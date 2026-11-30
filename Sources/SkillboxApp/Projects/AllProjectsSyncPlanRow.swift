@@ -6,7 +6,7 @@ struct AllProjectsSyncPlanRow: View {
     var body: some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(plan.preview.skills, id: \.tool) { item in
+                ForEach(plan.preview.skills, id: \.target) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.target).font(.caption).foregroundStyle(.secondary)
                         SyncChangeRows(added: item.added, updated: item.updated, removed: item.removed)
@@ -15,7 +15,7 @@ struct AllProjectsSyncPlanRow: View {
                 ForEach(plan.preview.mcp, id: \.tool.rawValue) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.file).font(.caption).foregroundStyle(.secondary)
-                        SyncChangeRows(added: item.added, updated: [], removed: item.removed)
+                        SyncChangeRows(added: item.added, updated: item.edited, removed: item.removed)
                     }
                 }
                 ForEach(plan.preview.docs, id: \.file) { item in
@@ -29,8 +29,12 @@ struct AllProjectsSyncPlanRow: View {
             .padding(.top, 8)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(plan.project.name).font(.headline)
+                HStack {
+                    Text(plan.project.name).font(.headline)
+                    if plan.problem != nil { MetaBadge(text: "pominięty", tint: .red) }
+                }
                 Text(plan.project.path).font(.caption).foregroundStyle(.secondary)
+                if let problem = plan.problem { Text(problem).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
             }
         }
         .padding(12)

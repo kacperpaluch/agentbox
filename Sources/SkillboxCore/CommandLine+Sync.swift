@@ -7,8 +7,11 @@ extension AgentboxCommand {
         switch mode {
         case "project" where rest.count >= 2:
             let project = try await resolve(rest[1], service: service)
-            let preview = dry ? try await service.previewProjectSync(projectID: project.id) : try await service.syncProjectTransaction(projectID: project.id)
-            return Self.lines(for: preview)
+            guard dry else {
+                return Self.lines(for: try await service.syncProjectTransaction(projectID: project.id, overwritingEdits: args.contains("--overwrite")))
+            }
+            let preview = try await service.previewProjectSync(projectID: project.id)
+            return Self.lines(for: preview) + (preview.edits.isEmpty ? [] : ["Synchronizacja zatrzyma się na tych zmianach: agentbox project adopt-changes przejmie skille, --overwrite nadpisze wszystko."])
         case "global":
             let ids = csv("--skills", in: args)
             let docIDs = csv("--docs", in: args), noDoc = args.contains("--no-doc")
@@ -41,25 +44,32 @@ extension AgentboxCommand {
                 if let draft { try await service.setSelection(draft, for: .global) }
                 previews = try await service.syncGlobalSelection(home: home)
             }
-            guard !previews.isEmpty || !docs.isEmpty else { return ["Nie wybrano narzędzi dla synchronizacji globalnej"] }
+            guard !previews.isEmpty || !docs.isEmpty else { return ["Nic do synchronizacji"] }
             return previews.map { "\($0.tool.rawValue): +\($0.added.count) ~\($0.updated.count) -\($0.removed.count) → \($0.target)" }
                 + docs.map { "\($0.tool.rawValue) dokument: \(Self.docState($0)) → \($0.file)" } + drifted
         case "all":
             let missing = try await service.projectsWithoutFolder().map { "? \($0.name) — brak folderu, pominięto" }
             guard !dry else {
-                return try await service.previewAllProjectsSync().flatMap { ["\($0.project.name):"] + Self.lines(for: $0.preview) } + missing
+                let plans = try await service.previewAllProjectsSync()
+                let lines = plans.flatMap { plan in ["\(plan.project.name):"] + Self.lines(for: plan.preview) + (plan.problem.map { ["  ✗ zablokowany: \($0)"] } ?? []) } + missing
+                let blocked = plans.count { $0.problem != nil }
+                guard blocked == 0 else { throw PartialFailure(lines: lines, errorDescription: "zablokowane: \(PolishNoun.project(blocked)); pozostałe zsynchronizują się bez nich") }
+                return lines
             }
             let outcomes = try await service.syncAllProjectsTransactions()
-            let lines = missing + outcomes.map { outcome in
-                switch outcome.state {
-                case .synced: return "✓ \(outcome.plan.project.name)"
-                case .upToDate: return "= \(outcome.plan.project.name) — bez zmian"
-                case .failed(let reason): return "✗ \(outcome.plan.project.name) — cofnięto: \(reason)"
-                case .skipped: return "– \(outcome.plan.project.name) — pominięto po wcześniejszym błędzie"
-                }
-            }
+            let lines = missing + outcomes.map(Self.line)
             return try requireAllSynced(lines, outcomes: outcomes)
         default: throw UsageError(syncUsage)
+        }
+    }
+
+    static func line(for outcome: ProjectSyncOutcome) -> String {
+        switch outcome.state {
+        case .synced: "✓ \(outcome.plan.project.name)"
+        case .upToDate: "= \(outcome.plan.project.name) — bez zmian"
+        case .blocked(let reason): "✗ \(outcome.plan.project.name) — zablokowany, nic nie zapisano: \(reason)"
+        case .failed(let reason): "✗ \(outcome.plan.project.name) — cofnięto: \(reason)"
+        case .skipped: "– \(outcome.plan.project.name) — pominięto po wcześniejszym błędzie"
         }
     }
 
@@ -115,14 +125,7 @@ extension AgentboxCommand {
         lines.append("3/3 Synchronizacja projektów…")
         let outcomes = try await service.syncAllProjectsTransactions()
         lines += try await service.projectsWithoutFolder().map { "? \($0.name) — brak folderu, pominięto" }
-        for outcome in outcomes {
-            switch outcome.state {
-            case .synced: lines.append("✓ \(outcome.plan.project.name)")
-            case .upToDate: lines.append("= \(outcome.plan.project.name) — bez zmian")
-            case .failed(let reason): lines.append("✗ \(outcome.plan.project.name) — cofnięto: \(reason)")
-            case .skipped: lines.append("– \(outcome.plan.project.name) — pominięto")
-            }
-        }
+        lines += outcomes.map(Self.line)
         return try requireAllSynced(lines + summary(updates: updates, backupName: backupName, outcomes: outcomes), outcomes: outcomes)
     }
 
@@ -133,8 +136,10 @@ extension AgentboxCommand {
         let synced = outcomes.filter { $0.state == .synced }
         let upToDate = outcomes.filter { $0.state == .upToDate }
         let failed = outcomes.filter { if case .failed = $0.state { return true } else { return false } }
+        let blocked = outcomes.filter { if case .blocked = $0.state { return true } else { return false } }
         let skipped = outcomes.filter { $0.state == .skipped }
         var counts = ["✓ \(synced.count) zsynchronizowano", "= \(upToDate.count) bez zmian"]
+        if !blocked.isEmpty { counts.append("✗ \(blocked.count) zablokowano") }
         if !failed.isEmpty { counts.append("✗ \(failed.count) cofnięto") }
         if !skipped.isEmpty { counts.append("– \(skipped.count) pominięto") }
         var lines = [
@@ -144,8 +149,11 @@ extension AgentboxCommand {
             "  Backup lokalny  \(backupName)",
             "  Projekty        \(outcomes.count) — \(counts.joined(separator: ", "))"
         ]
-        if !failed.isEmpty {
+        if !failed.isEmpty || !blocked.isEmpty {
             lines.append("  Wymaga uwagi:")
+            for outcome in blocked {
+                if case .blocked(let reason) = outcome.state { lines.append("    ✗ \(outcome.plan.project.name) — \(reason)") }
+            }
             for outcome in failed {
                 if case .failed(let reason) = outcome.state { lines.append("    ✗ \(outcome.plan.project.name) — \(reason)") }
             }

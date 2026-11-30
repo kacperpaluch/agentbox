@@ -17,38 +17,65 @@ public struct AttachmentSelection: Codable, Hashable, Sendable {
     /// because the global target has nowhere else to put it.
     public var tools: [Tool]
     public var skillIDs: [String]
-    public var skillTags: [String]
-    /// Skills dropped from this place even though a selected tag matches them.
-    public var excludedSkillIDs: [String]
     public var serverIDs: [UUID]
-    public var serverTags: [String]
     public var docIDs: [String]
-    public var docTags: [String]
     /// Optional so existing selections decode without migration.
     public var claudePluginIDs: [UUID]?
+    /// Read from a library written before 0.48.0 and expanded by `SkillboxStore.directSelection`.
+    var legacyTags = LegacyTagSelection()
 
-    public init(
-        tools: [Tool] = [],
-        skillIDs: [String] = [],
-        skillTags: [String] = [],
-        excludedSkillIDs: [String] = [],
-        serverIDs: [UUID] = [],
-        serverTags: [String] = [],
-        docIDs: [String] = [],
-        docTags: [String] = [],
-        claudePluginIDs: [UUID]? = nil
-    ) {
-        self.tools = tools
-        self.skillIDs = skillIDs; self.skillTags = skillTags; self.excludedSkillIDs = excludedSkillIDs
-        self.serverIDs = serverIDs; self.serverTags = serverTags
-        self.docIDs = docIDs; self.docTags = docTags
+    public init(tools: [Tool] = [], skillIDs: [String] = [], serverIDs: [UUID] = [], docIDs: [String] = [], claudePluginIDs: [UUID]? = nil) {
+        self.tools = tools; self.skillIDs = skillIDs
+        self.serverIDs = serverIDs; self.docIDs = docIDs
         self.claudePluginIDs = claudePluginIDs
     }
 
+    enum CodingKeys: String, CodingKey { case tools, skillIDs, serverIDs, docIDs, claudePluginIDs }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        tools = try values.decode([Tool].self, forKey: .tools)
+        skillIDs = try values.decode([String].self, forKey: .skillIDs)
+        serverIDs = try values.decode([UUID].self, forKey: .serverIDs)
+        docIDs = try values.decode([String].self, forKey: .docIDs)
+        claudePluginIDs = try values.decodeIfPresent([UUID].self, forKey: .claudePluginIDs)
+        legacyTags = try LegacyTagSelection(from: decoder)
+    }
+
+    /// The old keys are still written, empty after the migration: a version up to 0.50.0 cannot
+    /// decode a selection without them, and a present empty list is what tells
+    /// `withLegacyAttachments` that older data elsewhere must not fill the field.
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(tools, forKey: .tools)
+        try values.encode(skillIDs, forKey: .skillIDs)
+        try values.encode(serverIDs, forKey: .serverIDs)
+        try values.encode(docIDs, forKey: .docIDs)
+        try values.encodeIfPresent(claudePluginIDs, forKey: .claudePluginIDs)
+        try legacyTags.encode(to: encoder)
+    }
+
     public var isEmpty: Bool {
-        skillIDs.isEmpty && skillTags.isEmpty && serverIDs.isEmpty && serverTags.isEmpty
-            && docIDs.isEmpty && docTags.isEmpty
-            && (claudePluginIDs?.isEmpty ?? true)
+        skillIDs.isEmpty && serverIDs.isEmpty && docIDs.isEmpty && (claudePluginIDs?.isEmpty ?? true)
+    }
+}
+
+/// How a selection assigned items by tag up to 0.47.x. Only the migration reads it.
+struct LegacyTagSelection: Codable, Hashable, Sendable {
+    var skillTags: [String] = []
+    /// Skills dropped from the place even though a selected tag matched them.
+    var excludedSkillIDs: [String] = []
+    var serverTags: [String] = []
+    var docTags: [String] = []
+    var isEmpty: Bool { self == LegacyTagSelection() }
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        skillTags = try values.decodeIfPresent([String].self, forKey: .skillTags) ?? []
+        excludedSkillIDs = try values.decodeIfPresent([String].self, forKey: .excludedSkillIDs) ?? []
+        serverTags = try values.decodeIfPresent([String].self, forKey: .serverTags) ?? []
+        docTags = try values.decodeIfPresent([String].self, forKey: .docTags) ?? []
     }
 }
 
@@ -172,6 +199,15 @@ extension SkillboxService {
         return common
     }
 
+    /// One edit of one place's choice: only what it changes is written, so a choice changed
+    /// elsewhere meanwhile — the CLI, another window — keeps what this edit does not name.
+    public func updateSelection(_ patch: SelectionPatch, for target: SelectionTarget, manageGitignore: Bool? = nil) async throws {
+        if case .project(let id) = target { return try await updateSelections(patch, forProjects: [id], manageGitignore: manageGitignore) }
+        var config = try await store.configuration()
+        config.selections[target.storageKey] = Self.pruned(patch.applied(to: config.storedSelection(for: target)))
+        try await store.save(config)
+    }
+
     /// Applies one change to several projects in one save and one snapshot, so a bulk change cannot
     /// leave half the projects updated. Each project keeps whatever the patch does not name.
     public func updateSelections(_ patch: SelectionPatch, forProjects ids: [UUID], manageGitignore: Bool? = nil) async throws {
@@ -199,10 +235,7 @@ extension SkillboxService {
     static func pruned(_ selection: AttachmentSelection) -> AttachmentSelection {
         var pruned = selection
         pruned.tools = selection.tools.sorted { $0.rawValue < $1.rawValue }
-        pruned.skillTags = []
-        pruned.serverTags = []
-        pruned.docTags = []
-        pruned.excludedSkillIDs = []
+        pruned.legacyTags = LegacyTagSelection()
         pruned.skillIDs = Array(Set(selection.skillIDs)).sorted()
         pruned.serverIDs = Array(Set(selection.serverIDs)).sorted { $0.uuidString < $1.uuidString }
         pruned.docIDs = Array(Set(selection.docIDs)).sorted()
@@ -216,8 +249,8 @@ extension SkillboxService {
         try await store.configuration().activeTools
     }
 
-    /// Switching a client off leaves its files and every selection that names it untouched;
-    /// synchronization just stops writing or removing anything for it.
+    /// Switching a client off stops every synchronization from touching its files and leaves the
+    /// files themselves in place; `cleanDisabledTools` is the separate step that removes them.
     public func setEnabledTools(_ tools: [Tool]) async throws {
         guard !tools.isEmpty else { throw SkillboxError.commandFailed("wybierz co najmniej jedno narzędzie") }
         var config = try await store.configuration()

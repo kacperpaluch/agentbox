@@ -476,6 +476,15 @@ public actor SkillboxService {
         return stored
     }
 
+    /// The project's name and folder. Its choice and `.gitignore` setting are whatever is stored
+    /// when this runs, so a change made elsewhere while a form was open is kept.
+    public func updateProject(id: UUID, name: String, path: String) async throws {
+        let config = try await store.configuration()
+        guard var project = config.projects.first(where: { $0.id == id }) else { throw SkillboxError.projectNotFound(name) }
+        project.name = name; project.path = path
+        try await updateProject(project, selection: config.storedSelection(for: .project(id)))
+    }
+
     public func updateProject(_ project: Project, selection: AttachmentSelection) async throws {
         var config = try await store.configuration()
         guard let index = config.projects.firstIndex(where: { $0.id == project.id }) else { throw SkillboxError.projectNotFound(project.name) }
@@ -500,7 +509,7 @@ public actor SkillboxService {
         if URL(fileURLWithPath: previousPath).standardizedFileURL.path != URL(fileURLWithPath: project.path).standardizedFileURL.path,
            fm.fileExists(atPath: previousPath, isDirectory: &isDirectory), isDirectory.boolValue {
             let updated = config
-            _ = try await unsyncProject(id: project.id, commit: { try await self.store.save(updated) })
+            _ = try await unsyncProject(id: project.id, overwritingEdits: false, commit: { try await self.store.save(updated) })
         } else {
             try await store.save(config)
         }
@@ -577,8 +586,11 @@ public actor SkillboxService {
         guard let project = config.resolvedProjects.first(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
         let known = Set(try await store.catalog().skills.map(\.id))
         var found: [AdoptableSkill] = []
-        for tool in project.tools {
-            let target = URL(fileURLWithPath: project.path).appending(path: tool.projectSkillsPath)
+        // The folders of versions up to 0.50.0 are looked at too: a skill written there by hand is
+        // still the user's work.
+        let places = project.tools.flatMap { tool in [tool.projectSkillsPath, tool.legacyProjectSkillsPath].compactMap { $0 }.map { (tool, $0) } }
+        for (tool, path) in places {
+            let target = URL(fileURLWithPath: project.path).appending(path: path)
             let managed = try Self.managedSkillIDs(at: target)
             let entries = fm.fileExists(atPath: target.path) ? try fm.contentsOfDirectory(at: target, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) : []
             for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
@@ -635,7 +647,9 @@ public actor SkillboxService {
         }
     }
 
-    public func syncProject(id: UUID, dryRun: Bool = false) async throws -> [Tool: SyncResult] {
+    /// Writes the skills only and replaces whatever it manages; `applySync` is what checks first
+    /// that no work in the project would be lost.
+    func syncProject(id: UUID, dryRun: Bool = false) async throws -> [Tool: SyncResult] {
         let config = try await store.configuration()
         guard let project = config.resolvedProjects.first(where: { $0.id == id }) else { throw SkillboxError.projectNotFound(id.uuidString) }
         var isDirectory: ObjCBool = false
@@ -643,18 +657,52 @@ public actor SkillboxService {
         let catalog = try await store.catalog()
         let selected = Self.selectedSkills(in: catalog, for: project)
         var results: [Tool: SyncResult] = [:]
-        for tool in project.tools {
-            let target = try Self.managedTarget(project: URL(fileURLWithPath: project.path), tool: tool)
-            results[tool] = try await sync(skills: selected, to: target, dryRun: dryRun)
-        }
-        // A tool unticked in the project keeps its manifest until this cleanup runs; syncing an
-        // empty selection into its target removes everything the manifest lists and the manifest
-        // itself, instead of leaving orphaned files in the repository.
-        for tool in try Self.abandonedTools(project: project, among: config.activeTools) {
-            let target = try Self.managedTarget(project: URL(fileURLWithPath: project.path), tool: tool)
-            results[tool] = try await sync(skills: [], to: target, dryRun: dryRun)
+        for target in try Self.skillTargets(project: URL(fileURLWithPath: project.path), tools: project.tools) {
+            let result = try await sync(skills: target.isLegacy ? [] : selected, to: target.url, dryRun: dryRun)
+            if target.isLegacy, !dryRun { Self.removeIfEmpty(target.url.deletingLastPathComponent()) }
+            for tool in target.tools {
+                results[tool, default: SyncResult()].copied += result.copied
+                results[tool, default: SyncResult()].removed += result.removed
+            }
         }
         return results
+    }
+
+    /// One skills folder of a project with every client reading it.
+    struct SkillTarget {
+        var tools: [Tool]
+        let url: URL
+        /// A folder only versions up to 0.50.0 wrote: what its manifest lists is removed from it.
+        let isLegacy: Bool
+        var tool: Tool { tools[0] }
+        var resolved: String { SkillboxService.resolvedPath(url) ?? url.path }
+    }
+
+    /// The folders `tools` read, each once, then the folders older versions wrote for them that
+    /// still hold a manifest. Compared after symlinks are resolved: `.codex/skills` linked to
+    /// `.claude/skills` is the folder just written, and cleaning it up would empty it.
+    static func skillTargets(project: URL, tools: [Tool]) throws -> [SkillTarget] {
+        var targets: [SkillTarget] = []
+        for tool in tools {
+            let target = SkillTarget(tools: [tool], url: try managedTarget(project: project, path: tool.projectSkillsPath), isLegacy: false)
+            if let index = targets.firstIndex(where: { $0.resolved == target.resolved }) { targets[index].tools.append(tool) }
+            else { targets.append(target) }
+        }
+        for tool in tools {
+            guard let path = tool.legacyProjectSkillsPath,
+                  FileManager.default.fileExists(atPath: project.appending(path: path).appending(path: ".skillbox.json").path) else { continue }
+            let target = SkillTarget(tools: [tool], url: try managedTarget(project: project, path: path), isLegacy: true)
+            if !targets.contains(where: { $0.resolved == target.resolved }) { targets.append(target) }
+        }
+        return targets
+    }
+
+    /// Takes away a folder that only ever held what Agentbox wrote. A link is the user's own.
+    static func removeIfEmpty(_ directory: URL) {
+        let fm = FileManager.default
+        guard (try? fm.attributesOfItem(atPath: directory.path)[.type] as? FileAttributeType) == .typeDirectory,
+              let leftovers = try? fm.contentsOfDirectory(atPath: directory.path), leftovers.allSatisfy({ $0 == ".DS_Store" }) else { return }
+        try? fm.removeItem(at: directory)
     }
 
     public func syncGlobal(tool: Tool, skillIDs: [String], dryRun: Bool = false, home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws -> SyncResult {
@@ -733,14 +781,34 @@ public actor SkillboxService {
     ///
     /// Deliberately not applied to `~/.claude/skills` and its siblings: symlinking those into a
     /// dotfiles repository is a normal thing to do, and there is no enclosing project to leave.
-    static func managedTarget(project: URL, tool: Tool) throws -> URL {
-        let target = project.appending(path: tool.projectSkillsPath)
-        let resolvedProject = project.resolvingSymlinksInPath().standardizedFileURL.path
-        let resolved = target.resolvingSymlinksInPath().standardizedFileURL.path
+    static func managedTarget(project: URL, path: String) throws -> URL {
+        let target = project.appending(path: path)
+        guard let resolvedProject = resolvedPath(project), let resolved = resolvedPath(target) else {
+            throw SkillboxError.unsafePath("\(target.path) jest dowiązaniem do miejsca, którego nie ma — Agentbox nie zapisze ani nie usunie niczego w tym miejscu")
+        }
         guard resolved == resolvedProject || resolved.hasPrefix(resolvedProject + "/") else {
             throw SkillboxError.unsafePath("\(target.path) prowadzi poza projekt (\(resolved)) — Agentbox nie zapisze ani nie usunie niczego w tym miejscu")
         }
         return target
+    }
+
+    /// Where a path really leads, also when its end does not exist yet. Foundation resolves the two
+    /// differently — `/private/tmp/p` becomes `/tmp/p` only once it exists — so a folder about to be
+    /// created looked as if it were outside its own project. `nil` for a link that leads nowhere.
+    static func resolvedPath(_ url: URL) -> String? {
+        var existing = url.path, missing: [String] = []
+        while true {
+            if let real = realpath(existing, nil) {
+                defer { free(real) }
+                return missing.reduce(String(cString: real)) { ($0 as NSString).appendingPathComponent($1) }
+            }
+            // Something is there, yet it resolves to nothing: a dangling link.
+            if (try? FileManager.default.attributesOfItem(atPath: existing)) != nil { return nil }
+            let path = existing as NSString
+            guard path.length > 1 else { return nil }
+            missing.insert(path.lastPathComponent, at: 0)
+            existing = path.deletingLastPathComponent
+        }
     }
 
     /// A manifest entry names one directory sitting directly inside the target — never a path.
@@ -801,30 +869,37 @@ public actor SkillboxService {
     }
 
     /// `libraryTrees` are library skills already read by the caller; a skill missing from it could
-    /// not be read and counts as outdated, exactly like a failed comparison.
-    static func skillPreview(tool: Tool, target: URL, current: [Skill], library: URL, libraryTrees: [String: SkillTree]? = nil) throws -> SkillSyncPreview {
+    /// not be read here and is read on demand.
+    static func skillPreview(tool: Tool, tools: [Tool]? = nil, target: URL, current: [Skill], library: URL, libraryTrees: [String: SkillTree]? = nil) throws -> SkillSyncPreview {
         let manifest = try skillManifest(at: target)
         let previous = Set(manifest.skills.keys)
         let ids = Set(current.map(\.id))
         try assertNoUnmanagedSkillConflict(ids: Array(ids), target: target, managed: previous, library: library)
-        let fm = FileManager.default
         // Outdated means the library copy moved on, or the directory disappeared from the project.
         // `updatedAt` only moves when Agentbox edits the skill; a file changed straight in the
         // library folder (a script, not `SKILL.md`) keeps it, so the bytes are compared as well.
+        var matching = Set<String>(), edited: [String] = []
+        for id in previous.sorted() {
+            let copy = target.appending(path: id)
+            guard FileManager.default.fileExists(atPath: copy.path) else { continue }
+            let tree = try? SkillTree.read(copy)
+            let source = libraryTrees?[id] ?? (try? SkillTree.read(library.appending(path: id)))
+            if let tree, tree == source { matching.insert(id); continue }
+            // Neither the library's version nor the one written here: somebody worked on this copy.
+            // Manifests older than 3 recorded no digest, so there is nothing to compare with.
+            if let written = manifest.digests?[id], tree?.digest != written { edited.append(id) }
+        }
         let outdated = current.filter { skill in
             guard let written = manifest.skills[skill.id] else { return false }
-            if !fm.fileExists(atPath: target.appending(path: skill.id).path) { return true }
-            let copy = target.appending(path: skill.id)
-            let matches = libraryTrees.map { trees in trees[skill.id].map { (try? SkillTree.read(copy)) == $0 } ?? false }
-                ?? directoryMatches(library.appending(path: skill.id), copy)
-            return skill.updatedAt > written || !matches
+            return skill.updatedAt > written || !matching.contains(skill.id)
         }
         return SkillSyncPreview(
-            tool: tool,
+            tool: tool, tools: tools,
             target: target.path,
             added: Array(ids.subtracting(previous)).sorted(),
             updated: outdated.map(\.id).sorted(),
-            removed: Array(previous.subtracting(ids)).sorted()
+            removed: Array(previous.subtracting(ids)).sorted(),
+            edited: edited
         )
     }
 

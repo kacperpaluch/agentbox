@@ -11,11 +11,14 @@ struct ProjectOverviewSection: View {
     @State private var error = ""
     @State private var definition: ProjectConfigurationItem?
 
+    /// Already shown in the header above the tabs.
+    private var blockedReason: String? { if case .blocked(let reason)? = model.statuses[project.id]?.state { reason } else { nil } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.section) {
             if !error.isEmpty { Text(error).foregroundStyle(.red).textSelection(.enabled) }
             if let report {
-                ForEach(report.problems, id: \.self) { Text($0).font(.callout).foregroundStyle(.red).textSelection(.enabled) }
+                ForEach(report.problems.filter { $0 != blockedReason }, id: \.self) { Text($0).font(.callout).foregroundStyle(.red).textSelection(.enabled) }
                 if report.items.contains(where: { $0.state == "Zmiana w projekcie" }) {
                     Button("Przejmij zmiany z projektu…", action: adopt)
                 }

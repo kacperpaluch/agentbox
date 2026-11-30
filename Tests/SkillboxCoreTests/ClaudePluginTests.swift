@@ -18,7 +18,7 @@ final class ClaudePluginTests: AgentboxTestCase {
         let folder = root.appending(path: "group")
         for name in ["a", "b"] { try makeFolder(folder.appending(path: name)) }
         _ = try await service.addProjectRoot(
-            ProjectRoot(name: "group", path: folder.path, tools: [.claude]),
+            ProjectRoot(name: "group", path: folder.path),
             folders: [folder.appending(path: "a").path, folder.appending(path: "b").path],
             selection: AttachmentSelection(tools: [.claude])
         )
