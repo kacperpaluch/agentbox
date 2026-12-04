@@ -164,7 +164,7 @@ Sekcja `Pliki dodatkowe` w szczegółach skilla wymienia wszystko, co skill nies
 
 Checkbox przy nagłówku grupy zaznacza wszystkie widoczne w niej skille. Po zaznaczeniu możesz dodać im wspólne tagi albo wybrać `Usuń`; Agentbox prosi o potwierdzenie, usuwa je z biblioteki i odłącza od przypisań projektów. Skille znikną z katalogów projektów przy ich następnej synchronizacji.
 
-Skille pochodzące z Git są tylko do odczytu. `Aktualizuj` zastępuje taki skill zawartością repozytorium, więc zmiana zrobiona w aplikacji zniknęłaby przy najbliższej aktualizacji. Aby zmienić taki skill, zmodyfikuj repozytorium źródłowe.
+Skille pochodzące z Git są tylko do odczytu. `Aktualizuj` zastępuje taki skill zawartością repozytorium, więc zmiana zrobiona w aplikacji zniknęłaby przy najbliższej aktualizacji. Aby zmienić taki skill, zmodyfikuj repozytorium źródłowe. Adres repozytorium pod nazwą skilla otwiera się kliknięciem, a prawym przyciskiem można go skopiować (`Kopiuj adres`).
 
 ### Pluginy Claude w projekcie
 

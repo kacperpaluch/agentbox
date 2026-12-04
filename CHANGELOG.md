@@ -6,6 +6,12 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.51.1] - 2026-12-04
+
+### Dodano
+
+- Adres repozytorium skilla z Git w szczegółach skilla jest linkiem do przeglądarki, a menu kontekstowe adresu ma `Kopiuj adres`.
+
 ## [0.51.0] - 2026-11-30
 
 ### Dodano
@@ -1186,7 +1192,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.51.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.51.1...HEAD
+[0.51.1]: https://github.com/kacperpaluch/agentbox/compare/v0.51.0...v0.51.1
 [0.51.0]: https://github.com/kacperpaluch/agentbox/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/kacperpaluch/agentbox/compare/v0.49.1...v0.50.0
 [0.49.1]: https://github.com/kacperpaluch/agentbox/compare/v0.49.0...v0.49.1

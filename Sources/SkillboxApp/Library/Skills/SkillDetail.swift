@@ -45,7 +45,7 @@ struct SkillDetail: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(skill.name).font(.title2.bold())
-                    Text(skill.source.location).rowMetadata().lineLimit(1)
+                    sourceLocation
                 }
                 Spacer()
                 if showsUpdates && model.updateAvailable.contains(skill.id) {
@@ -65,6 +65,21 @@ struct SkillDetail: View {
             tagEditor
         }
         .padding(Space.page)
+    }
+
+    /// The source as a link when it is a web address (a `git@` remote stays text), with copy in the context menu either way.
+    private var sourceLocation: some View {
+        let location = skill.source.location
+        let url = URL(string: location).flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil }
+        return Group {
+            if let url { Link(location, destination: url).font(.caption).help("Otwórz w przeglądarce") }
+            else { Text(location).rowMetadata() }
+        }
+        .lineLimit(1)
+        .contextMenu {
+            Button("Kopiuj adres") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(location, forType: .string) }
+            if let url { Button("Otwórz w przeglądarce") { NSWorkspace.shared.open(url) } }
+        }
     }
 
     /// Tags as pills that save on their own: × removes one, typing a name and Return adds it, the menu
