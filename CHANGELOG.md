@@ -6,6 +6,13 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-04
+
+### Dodano
+
+- `Ustawienia → Backup i odzyskiwanie → Eksport i import`: wybrane skille, serwery MCP, dokumenty i pluginy Claude zapisane do jednego pliku `.zip` i zaimportowane na innym komputerze. Przechodzą tagi, źródła Git skilli i wartości MCP. Elementy, które biblioteka już ma, są pomijane, chyba że zaznaczysz je do zastąpienia; zastąpione zachowują przypisania w projektach.
+- `agentbox export <plik.zip>` i `agentbox import <plik.zip> [--replace] [--dry-run]` — to samo z terminala.
+
 ## [0.51.1] - 2026-12-04
 
 ### Dodano
@@ -1192,7 +1199,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.51.1...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.52.0...HEAD
+[0.52.0]: https://github.com/kacperpaluch/agentbox/compare/v0.51.1...v0.52.0
 [0.51.1]: https://github.com/kacperpaluch/agentbox/compare/v0.51.0...v0.51.1
 [0.51.0]: https://github.com/kacperpaluch/agentbox/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/kacperpaluch/agentbox/compare/v0.49.1...v0.50.0

@@ -20,6 +20,7 @@ public struct PolishNoun: Sendable {
     public static let skill = PolishNoun("skill", "skille", "skilli")
     public static let server = PolishNoun("serwer MCP", "serwery MCP", "serwerów MCP")
     public static let document = PolishNoun("dokument", "dokumenty", "dokumentów")
+    public static let plugin = PolishNoun("plugin", "pluginy", "pluginów")
     public static let item = PolishNoun("element", "elementy", "elementów")
     public static let subfolder = PolishNoun("podfolder", "podfoldery", "podfolderów")
     // Genitive, after "do", "z", a negation: "do 1 skilla", "z 3 projektów".

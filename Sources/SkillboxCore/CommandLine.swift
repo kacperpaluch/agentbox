@@ -159,6 +159,8 @@ public enum AgentboxCommand {
         case "backup": return try await backup(rest, service: service, args: args)
         case "snapshot": return try await snapshot(rest, service: service, args: args)
         case "library": return try await library(rest, service: service, home: home, environment: environment)
+        case "export": return try await export(rest, service: service, args: args)
+        case "import": return try await importExport(rest, service: service, args: args)
         case "completion" where rest == ["zsh"]: return [zshCompletion()]
         default: throw UsageError("Nieznana komenda: \(command)\n\n" + help)
         }

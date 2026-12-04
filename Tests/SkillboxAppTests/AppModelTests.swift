@@ -42,6 +42,35 @@ final class AppModelTests: XCTestCase {
         return folder
     }
 
+    // MARK: Export and import
+
+    /// The import sheet sends only what is ticked; a ticked item the library has is replaced, and
+    /// the window shows the new state as soon as the sheet closes. A failed export leaves the sheet
+    /// open with the reason.
+    func testImportReplacesTickedItemsAndReloads() async throws {
+        let model = try await makeModel()
+        await model.addLocal(try makeSkill("notes", content: "z eksportu"))
+        await model.addLocal(try makeSkill("inny"))
+        let file = root.appending(path: "eksport.zip")
+        let exported = await model.exportLibrary(LibraryTransferSelection(skills: ["notes", "inny"]), to: file)
+        XCTAssertTrue(exported)
+        let failed = await model.exportLibrary(LibraryTransferSelection(skills: ["brak"]), to: root.appending(path: "x.zip"))
+        XCTAssertFalse(failed)
+
+        let other = AppModel(root: root.appending(path: "druga"), startsAutomatically: false)
+        await other.reload()
+        await other.addLocal(try makeSkill("notes", content: "lokalna"))
+        let inspected = await other.inspectLibraryExport(file)
+        let contents = try XCTUnwrap(inspected)
+        XCTAssertEqual(contents.items.filter(\.exists).map(\.name), ["notes"])
+        let imported = await other.importLibrary(from: file, selection: LibraryTransferSelection(skills: ["notes"]))
+        XCTAssertTrue(imported)
+        XCTAssertEqual(other.skills.map(\.id), ["notes"], "nie zaznaczony skill nie wchodzi")
+        let text = try await other.service!.skillMarkdown(skillID: "notes")
+        XCTAssertTrue(text.contains("z eksportu"))
+        XCTAssertTrue(other.message.contains("zastąpiono 1 element"))
+    }
+
     // MARK: Skill text
 
     /// The editor copies `markdown` into its draft, so the text must say which skill it belongs to,

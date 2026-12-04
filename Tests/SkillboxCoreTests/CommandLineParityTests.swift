@@ -285,4 +285,33 @@ final class CommandLineParityTests: AgentboxTestCase {
         _ = try await AgentboxCommand.run(args, service: service, home: home, environment: [:])
         XCTAssertTrue(FileManager.default.fileExists(atPath: home.appending(path: ".claude/skills/notes/SKILL.md").path))
     }
+
+    /// `Eksport i import` in `Ustawienia`: the same file from the terminal, with the same rule that
+    /// what the library already has is replaced only when asked.
+    func testExportAndImportMatchTheWindow() async throws {
+        let (service, root) = try library()
+        try await addSkill("notes", root: root, service: service)
+        _ = try await run(["mcp", "server", "add", "alpha", "--url", "https://alpha.test/mcp"], service)
+        let file = root.appending(path: "eksport.zip")
+        // The file carries tokens, so nothing is exported without being asked for.
+        await XCTAssertThrowsErrorAsync(try await self.run(["export", file.path], service))
+        _ = try await run(["export", file.path, "--all"], service)
+        await XCTAssertThrowsErrorAsync(try await self.run(["export", file.path, "--all"], service))
+
+        let (target, _) = try library()
+        let preview = try await run(["import", file.path, "--dry-run"], target)
+        XCTAssertEqual(preview, ["Podgląd importu — nic nie zapisano:", "+ skill notes", "+ serwer MCP alpha"])
+        let empty = try await target.listSkills()
+        XCTAssertTrue(empty.isEmpty)
+        _ = try await run(["import", file.path, "--skills", "notes"], target)
+        let skills = try await target.listSkills()
+        XCTAssertEqual(skills.map(\.id), ["notes"])
+        let servers = try await target.mcpConfiguration().servers
+        XCTAssertTrue(servers.isEmpty, "--skills ogranicza import do wskazanych")
+        let again = try await run(["import", file.path], target)
+        XCTAssertTrue(again.contains("= skill notes (już jest w bibliotece — pominięto, --replace zastępuje)"))
+        XCTAssertTrue(again.contains("+ serwer MCP alpha"))
+        let replaced = try await run(["import", file.path, "--replace"], target)
+        XCTAssertEqual(Set(replaced), ["~ skill notes (zastąpiony)", "~ serwer MCP alpha (zastąpiony)"])
+    }
 }

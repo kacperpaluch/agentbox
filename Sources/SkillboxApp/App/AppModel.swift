@@ -618,6 +618,23 @@ import SkillboxCore
     func createFullBackup(named label: String = "") async -> Bool { let created = await performing { guard let service = self.service else { throw SkillboxError.commandFailed("Brak usługi") }; let backup = try await service.createFullBackup(applicationVersion: AppVersion.short, label: label.isEmpty ? nil : label); self.message = "Utworzono pełny backup: \(backup.name)" }; await loadFullBackups(); return created }
     func restoreFullBackup(_ backup: FullBackupInfo) async { await perform { try await self.requireService().restoreFullBackup(named: backup.name); self.message = "Przywrócono pełny backup: \(backup.name)" }; await loadFullBackups() }
     func deleteFullBackup(_ backup: FullBackupInfo) async { await perform { try await self.requireService().deleteFullBackup(named: backup.name); self.message = "Usunięto pełny backup: \(backup.name)" }; await loadFullBackups() }
+    func exportLibrary(_ selection: LibraryTransferSelection, to url: URL) async -> Bool {
+        await performing {
+            try await self.requireService().exportLibrary(selection, to: url, applicationVersion: AppVersion.short)
+            self.message = "Wyeksportowano do \(url.lastPathComponent): " + [PolishNoun.skill(selection.skills.count), PolishNoun.server(selection.servers.count), PolishNoun.document(selection.docs.count), PolishNoun.plugin(selection.plugins.count)].joined(separator: ", ")
+        }
+    }
+    /// What an export file holds; `nil` after reporting why it cannot be read.
+    func inspectLibraryExport(_ url: URL) async -> LibraryExportContents? {
+        do { return try await requireService().inspectLibraryExport(at: url) } catch { reportError(error); return nil }
+    }
+    /// A ticked item the library already has was ticked on purpose, so it is replaced.
+    func importLibrary(from url: URL, selection: LibraryTransferSelection) async -> Bool {
+        await performing {
+            let result = try await self.requireService().importLibrary(from: url, selection: selection, replacingExisting: true)
+            self.message = "Zaimportowano z \(url.lastPathComponent): dodano \(PolishNoun.item(result.added.count)), zastąpiono \(PolishNoun.item(result.replaced.count)). Przypisz je do projektów i zsynchronizuj."
+        }
+    }
     func loadRecovery() async { do { librarySnapshots = try await service?.librarySnapshots() ?? [] } catch { reportError(error) } }
     func restoreLibrary(_ snapshot: LibrarySnapshot) async { await perform { let files = try await self.requireService().restoreLibrarySnapshot(named: snapshot.name); self.message = "Przywrócono snapshot biblioteki: \(files.joined(separator: ", "))" }; await loadRecovery() }
     /// Throws rather than answering `[]`: saving the form rebuilds every variable and header from

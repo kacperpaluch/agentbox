@@ -47,6 +47,8 @@ struct BackupView: View {
                     }.padding(Space.row).frame(maxWidth: .infinity, alignment: .leading)
                 }
 
+                LibraryTransferCard(model: model)
+
                 VStack(alignment: .leading, spacing: Space.section - 2) {
                     HStack {
                         Label("Przywróć stan z…", systemImage: "clock.arrow.circlepath").font(.title2.bold())

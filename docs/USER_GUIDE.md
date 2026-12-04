@@ -404,6 +404,20 @@ Pełny backup lokalny chroni projekty i wszystkie wartości MCP. Powstaje automa
 
 Folder `backups/` jest lokalny i nie jest wysyłany przez Agentbox do Gita. Pełny backup nie jest szyfrowany — nie umieszczaj go w chmurze ani repozytorium bez dodatkowego szyfrowania. Zachowywanych jest 14 ostatnich kopii bez nazwy oraz najnowsza z każdego z ostatnich 7 dni; nazwane liczą się osobno, tak samo 14, więc codzienne automatyczne ich nie wypychają. Starsze są usuwane automatycznie, więc miejsce na dysku nie rośnie bez końca. Przed przywróceniem Agentbox waliduje wszystkie pliki JSON i katalog skilli, następnie zapisuje aktualny stan w `backups/restore-rollbacks/`. Nieudana operacja automatycznie odtwarza poprzednie dane. Z interfejsu można również usunąć wybraną pełną kopię po potwierdzeniu. Kopia, której `backup.json` nie da się odczytać, nie znika z listy: jest oznaczona jako uszkodzona, z powodem, bez przycisku `Przywróć`, i można ją usunąć. Taka kopia nie liczy się jako ostatni backup, więc automatyzacja utworzy nową. W terminalu: `agentbox backup list`, `create [--name nazwa]`, `restore <nazwa> --yes` i `delete <nazwa>`.
 
+### Eksport i import
+
+`Ustawienia → Backup i odzyskiwanie → Eksport i import` przenosi część biblioteki na inny komputer, bez kopiowania całego folderu.
+
+1. `Eksportuj…` pokazuje skille, serwery MCP, dokumenty i pluginy Claude. Zaznacz to, co chcesz przenieść, i kliknij `Zapisz…`. Powstaje jeden plik `.zip`.
+2. Na drugim komputerze kliknij `Importuj…` i wybierz plik. Arkusz pokazuje jego zawartość. Elementy, które biblioteka już ma, są oznaczone `już jest` i domyślnie pomijane; zaznaczenie takiego elementu zastępuje obecny wersją z pliku (`zastąpi obecny`).
+3. Przypisz zaimportowane elementy do projektów albo do Tego Maca i zsynchronizuj.
+
+Plik przenosi rekordy w całości: tagi, źródła Git skilli (aktualizacje dalej działają), stan włączenia serwera MCP i wartości MCP. Skill lokalny po imporcie wskazuje na kopię w nowej bibliotece, tak jak skill napisany w aplikacji. Zastąpiony serwer, skill albo plugin zachowuje swoją tożsamość, więc projekty, które go używają, dalej go używają. Projektów, ich wyborów ani backupów plik nie zawiera — to opis konkretnego komputera.
+
+Plik zawiera wartości MCP, także tokeny, zwykłym tekstem i ma uprawnienia 0600. Przenieś go bezpośrednio (AirDrop, pendrive), nie przez chmurę ani czat, i usuń po imporcie. Import sprawdza cały plik przed zapisem: niepoprawny identyfikator, brak folderu skilla albo niedozwolone źródło Git odrzucają cały import. Zapis jest jedną operacją ze snapshotem — nieudany import zostawia bibliotekę bez zmian.
+
+W terminalu: `agentbox export <plik.zip> --all` albo z wyborem `--skills`, `--servers`, `--docs`, `--plugins`; `agentbox import <plik.zip> [--replace] [--dry-run]`.
+
 ## Pliki projektu i Git
 
 Agentbox dopisuje generowane konfiguracje MCP oraz `.skillbox/` do lokalnego `.git/info/exclude`. Dotyczy to także projektu położonego głębiej w większym repozytorium (np. `packages/app` w monorepo) — wpisy wskazują wtedy dokładnie folder projektu. Wykluczenia są sprawdzane przy każdej synchronizacji, również gdy pliki są już aktualne, więc repozytorium zainicjalizowane po pierwszej synchronizacji dostaje ochronę przy następnej. Nie usuwa to pliku, który został wcześniej dodany do indeksu Git — dlatego, gdy przypisany serwer ma wartości lokalne (np. token), a docelowy plik (`.mcp.json`, `.codex/config.toml`, `opencode.json(c)`, `.vibe/config.toml`) jest już śledzony przez Git, synchronizacja projektu zatrzymuje się z komunikatem zamiast zapisać sekret do repozytorium. Zamień wartość na `${ZMIENNA}` albo usuń plik z indeksu (`git rm --cached <plik>`). Wygenerowane pliki MCP są zapisywane z uprawnieniami `0600` (tylko właściciel). Po pierwszej synchronizacji sprawdź:

@@ -303,6 +303,14 @@ public actor SkillboxStore {
         try writeTogether((try localWrites(config)) + [(try encoder.encode(mcp), mcpURL), (try encoder.encode(docs), docsURL)])
     }
 
+    /// An import adds skills, plugins, servers and documents in one step, without touching where
+    /// anything is used — the same one-snapshot, all-or-nothing write as the overloads above.
+    public func save(_ catalog: Catalog, _ mcp: MCPConfiguration, _ docs: DocsConfiguration) throws {
+        try requireUnchanged([(catalog.storedVersion, [catalogURL]), (mcp.storedVersion, [mcpURL]), (docs.storedVersion, [docsURL])])
+        try snapshotLibrary()
+        try writeTogether([(try encoder.encode(catalog), catalogURL), (try encoder.encode(mcp), mcpURL), (try encoder.encode(docs), docsURL)])
+    }
+
     /// Renaming a tag reaches all four: skills, projects' choices, servers and documents.
     public func save(_ catalog: Catalog, _ config: LocalConfiguration, _ mcp: MCPConfiguration, _ docs: DocsConfiguration) throws {
         try requireUnchanged([(catalog.storedVersion, [catalogURL]), (config.storedVersion, localFiles), (mcp.storedVersion, [mcpURL]), (docs.storedVersion, [docsURL])])

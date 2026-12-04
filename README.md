@@ -6,7 +6,7 @@ Agentbox nie uruchamia serwerów MCP, nie przeprowadza OAuth i nie zastępuje kl
 
 ## Dokumentacja
 
-- [Instrukcja użytkownika](docs/USER_GUIDE.md) — okno aplikacji, synchronizacja, wartości MCP, folder biblioteki, backup i odzyskiwanie.
+- [Instrukcja użytkownika](docs/USER_GUIDE.md) — okno aplikacji, synchronizacja, wartości MCP, folder biblioteki, backup, odzyskiwanie oraz eksport i import wybranych elementów na inny komputer.
 - [Instrukcja CLI](docs/CLI.md) — wszystkie polecenia `agentbox`; to samo w skrócie daje `agentbox --help`.
 - [Changelog](CHANGELOG.md) — historia wydań.
 
@@ -38,4 +38,5 @@ swift test                  # testy
 
 - Wartości MCP, także hasła i tokeny, są zapisane jawnie w `mcp.json` w folderze biblioteki (uprawnienia 0600, bez szyfrowania). Pełne backupy i snapshoty zawierają ten plik i nie opuszczają tego Maca.
 - Podgląd i wynikowe pliki MCP projektów mogą zawierać jawne wartości. Agentbox dopisuje je do `.git/info/exclude` i zatrzymuje synchronizację, gdy plik z sekretem jest już śledzony przez Git.
+- Plik eksportu (`Ustawienia → Backup i odzyskiwanie → Eksport i import`, `agentbox export`) zawiera wartości MCP zwykłym tekstem; ma uprawnienia 0600 — przenieś go bezpośrednio i usuń po imporcie.
 - Usunięcie projektu nigdy nie usuwa jego folderu; sprzątanie obejmuje wyłącznie pozycje z manifestów Agentbox.

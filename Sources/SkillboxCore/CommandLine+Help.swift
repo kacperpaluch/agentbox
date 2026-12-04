@@ -50,6 +50,8 @@ extension AgentboxCommand {
         CommandSpec("adopt-library", "[--yes]", "Dodaje do katalogu foldery skilli zapisane wprost w bibliotece"),
         CommandSpec("tools", "[set claude,codex,opencode,vibe] [--clean]", "Klienci używani na tym Macu; --clean usuwa z projektów pliki wyłączonych"),
         CommandSpec("refresh", "Aktualizacje skilli, pełny backup i synchronizacja wszystkich projektów"),
+        CommandSpec("export", "<plik.zip> [--all] [--skills a,b] [--servers a,b] [--docs a,b] [--plugins a,b]", "Zapisuje wybrane skille, serwery MCP, dokumenty i pluginy do jednego pliku; wartości MCP wprost"),
+        CommandSpec("import", "<plik.zip> [--skills a,b] [--servers a,b] [--docs a,b] [--plugins a,b] [--replace] [--dry-run]", "Dodaje zawartość pliku eksportu; to, co już jest w bibliotece, pomija, chyba że --replace"),
         CommandSpec("completion", "zsh", "Skrypt podpowiadania komend dla zsh"),
 
         CommandSpec("project list", "Projekty: nazwa, folder, narzędzia"),
