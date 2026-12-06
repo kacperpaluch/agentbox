@@ -18,6 +18,7 @@ struct MCPPane: View {
     @State private var selected = Set<UUID>()
     private var checked: Set<UUID> { selected.intersection(model.mcp.servers.map(\.id)) }
     @State private var showBatchTags = false
+    @State private var confirmBatchDelete = false
     private var existingTags: [String] { Array(Set(model.mcp.servers.flatMap { $0.tags ?? [] })).sorted() }
     private var filtered: [MCPServer] {
         model.mcp.servers
@@ -58,8 +59,11 @@ struct MCPPane: View {
                         Button("Usuń…", role: .destructive) { serverToDelete = server }
                     } else if ids.count > 1 {
                         Button("Dodaj tagi (\(ids.count))…") { selected = ids; showBatchTags = true }
+                        Divider()
+                        Button("Usuń zaznaczone (\(ids.count))…", role: .destructive) { selected = ids; confirmBatchDelete = true }
                     }
                 } primaryAction: { ids in editingServer = server(in: ids) }
+                .onDeleteCommand { if let server = server(in: checked) { serverToDelete = server } else if !checked.isEmpty { confirmBatchDelete = true } }
             }
         }
         .sheet(isPresented: $showImport) { MCPImportView(model: model) }
@@ -70,6 +74,10 @@ struct MCPPane: View {
             (usageForDeletion?.summary).map { "Używany przez: \($0). Serwer zostanie usunięty także z przypisań projektów." }
                 ?? "Serwer \(server.name) nie jest przypisany do żadnego projektu."
         } ?? "Serwer zostanie usunięty także z bezpośrednich przypisań projektów.") }
+        .confirmationDialog("Usunąć \(PolishNoun.server(checked.count))?", isPresented: $confirmBatchDelete) {
+            Button("Usuń \(PolishNoun.server(checked.count))", role: .destructive) { let ids = checked; selected.removeAll(); Task { await model.deleteMCPServers(ids) } }
+            Button("Anuluj", role: .cancel) {}
+        } message: { Text("Serwery zostaną usunięte z biblioteki i przypisań projektów. Znikną z plików projektów przy kolejnej synchronizacji.") }
         .task(id: serverToDelete?.id) { usageForDeletion = serverToDelete.map { _ in UsageReport() }; if let serverToDelete { usageForDeletion = await model.usage(ofServer: serverToDelete.id) } }
     }
 
@@ -95,6 +103,7 @@ struct MCPPane: View {
             } else {
                 Text("Wybrano \(checked.count)").rowMetadata()
                 Button { showBatchTags = true } label: { Label("Dodaj tagi", systemImage: "tag") }.buttonStyle(.borderedProminent)
+                Button(role: .destructive) { confirmBatchDelete = true } label: { Label("Usuń", systemImage: "trash") }.buttonStyle(.bordered).disabled(model.isWorking)
                 Button("Odznacz") { selected.removeAll() }.buttonStyle(.bordered)
             }
             Spacer()

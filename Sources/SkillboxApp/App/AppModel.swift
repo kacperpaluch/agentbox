@@ -370,6 +370,7 @@ import SkillboxCore
     func addLibraryClaudePlugin(_ plugin: ClaudePluginDefinition) async -> Bool { await performing { try await self.requireService().addLibraryClaudePlugin(plugin); self.message = "Dodano plugin Claude do biblioteki" } }
     func updateLibraryClaudePlugin(_ plugin: ClaudePluginDefinition) async -> Bool { await performing { try await self.requireService().updateLibraryClaudePlugin(plugin); self.message = "Zapisano plugin \(plugin.name)" } }
     func deleteLibraryClaudePlugin(_ plugin: ClaudePluginDefinition) async { await perform { try await self.requireService().deleteLibraryClaudePlugin(id: plugin.id); self.message = "Usunięto plugin \(plugin.name) z biblioteki" } }
+    func deleteLibraryClaudePlugins(_ ids: Set<UUID>) async { await perform { try await self.requireService().deleteLibraryClaudePlugins(ids: Array(ids)); self.message = "Usunięto \(PolishNoun.plugin(ids.count)) z biblioteki" } }
     @discardableResult
     func addProject(_ project: Project, selection: AttachmentSelection) async -> Bool { await performing { _ = try await self.requireService().addProject(project, selection: selection); self.message = "Dodano projekt" } }
     /// Name and folder only; everything else about the project stays as it is stored.
@@ -655,6 +656,7 @@ import SkillboxCore
         } catch { message = error.localizedDescription; record(.error, message); await reload(); return false }
     }
     func deleteMCPServer(_ id: UUID) async { await perform { try await self.requireService().deleteMCPServer(id: id); self.message = "Usunięto serwer MCP" } }
+    func deleteMCPServers(_ ids: Set<UUID>) async { await perform { try await self.requireService().deleteMCPServers(ids: Array(ids)); self.message = "Usunięto \(PolishNoun.server(ids.count))" } }
     @discardableResult
     func addMCPServerTags(_ ids: Set<UUID>, text: String) async -> Bool { await performing { try await self.requireService().addMCPServerTags(serverIDs: Array(ids), tags: Self.csv(text)); self.message = "Dodano tagi do \(PolishNoun.serverGenitive(ids.count))" } }
     func exportMCPServerJSON(_ id: UUID) async throws -> String { try await requireService().exportMCPServerJSON(id) }
@@ -687,6 +689,7 @@ import SkillboxCore
     @discardableResult
     func addDocTags(_ ids: Set<String>, text: String) async -> Bool { await performing { try await self.requireService().addDocTags(docIDs: Array(ids), tags: Self.csv(text)); self.message = "Dodano tagi do \(PolishNoun.documentGenitive(ids.count))" } }
     func deleteDoc(_ id: String) async { await perform { try await self.requireService().deleteDoc(id: id); self.message = "Usunięto dokument \(id)" } }
+    func deleteDocs(_ ids: Set<String>) async { await perform { try await self.requireService().deleteDocs(ids: Array(ids)); self.message = "Usunięto \(PolishNoun.document(ids.count))" } }
     func previewMCP(_ project: Project) async throws -> [MCPPreview] { try await requireService().previewMCP(projectID: project.id) }
     func previewProjectSync(_ project: Project) async throws -> ProjectSyncPreview { guard let service else { throw SkillboxError.commandFailed("Brak usługi") }; return try await service.previewProjectSync(projectID: project.id) }
     @discardableResult

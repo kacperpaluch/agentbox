@@ -15,6 +15,7 @@ struct DocsPane: View {
     @State private var selected = Set<String>()
     private var checked: Set<String> { selected.intersection(model.docs.docs.map(\.id)) }
     @State private var showBatchTags = false
+    @State private var confirmBatchDelete = false
     private var existingTags: [String] { Array(Set(model.docs.docs.flatMap(\.tags))).sorted() }
     private var sortedDocs: [AgentDoc] {
         model.docs.docs
@@ -51,8 +52,11 @@ struct DocsPane: View {
                         Button("Usuń…", role: .destructive) { docToDelete = doc }
                     } else if ids.count > 1 {
                         Button("Dodaj tagi (\(ids.count))…") { selected = ids; showBatchTags = true }
+                        Divider()
+                        Button("Usuń zaznaczone (\(ids.count))…", role: .destructive) { selected = ids; confirmBatchDelete = true }
                     }
                 } primaryAction: { ids in editingDoc = doc(in: ids) }
+                .onDeleteCommand { if let doc = doc(in: checked) { docToDelete = doc } else if !checked.isEmpty { confirmBatchDelete = true } }
             }
         }
         .sheet(isPresented: $creatingDoc) { NewDocView(existingTags: existingTags, existingIDs: Set(model.docs.docs.map(\.id))) { draft in await model.createDoc(id: draft.id, name: draft.name, tags: draft.tags, content: draft.content) } }
@@ -62,6 +66,10 @@ struct DocsPane: View {
             Button("Usuń", role: .destructive) { Task { await model.deleteDoc(docToDelete.id) } }
             Button("Anuluj", role: .cancel) {}
         } message: { _ in Text("\((usageForDeletion?.summary).map { "Używany przez: \($0). " } ?? "")Dokument zniknie z biblioteki i z przypisań. Jego AGENTS.md i import w CLAUDE.md znikną z projektów przy kolejnej synchronizacji.") }
+        .confirmationDialog("Usunąć \(PolishNoun.document(checked.count))?", isPresented: $confirmBatchDelete) {
+            Button("Usuń \(PolishNoun.document(checked.count))", role: .destructive) { let ids = checked; selected.removeAll(); Task { await model.deleteDocs(ids) } }
+            Button("Anuluj", role: .cancel) {}
+        } message: { Text("Dokumenty znikną z biblioteki i z przypisań. Ich AGENTS.md znikną z projektów przy kolejnej synchronizacji.") }
         .task(id: docToDelete?.id) { usageForDeletion = docToDelete == nil ? nil : await model.usage(ofDoc: docToDelete!.id) }
     }
 
@@ -72,6 +80,7 @@ struct DocsPane: View {
             } else {
                 Text("Wybrano \(checked.count)").rowMetadata()
                 Button { showBatchTags = true } label: { Label("Dodaj tagi", systemImage: "tag") }.buttonStyle(.borderedProminent)
+                Button(role: .destructive) { confirmBatchDelete = true } label: { Label("Usuń", systemImage: "trash") }.buttonStyle(.bordered).disabled(model.isWorking)
                 Button("Odznacz") { selected.removeAll() }.buttonStyle(.bordered)
             }
             Spacer()

@@ -118,11 +118,16 @@ extension SkillboxService {
         try await store.save(config)
     }
 
-    public func deleteMCPServer(id: UUID) async throws {
+    public func deleteMCPServer(id: UUID) async throws { try await deleteMCPServers(ids: [id]) }
+
+    /// One write for a whole selection; every id is checked first, so a stale selection removes nothing.
+    public func deleteMCPServers(ids: [UUID]) async throws {
+        let ids = Set(ids)
         var config = try await store.mcpConfiguration()
-        config.servers.removeAll { $0.id == id }
+        if let missing = ids.first(where: { id in !config.servers.contains { $0.id == id } }) { throw SkillboxError.mcpConflict("serwer MCP nie istnieje: \(missing)") }
+        config.servers.removeAll { ids.contains($0.id) }
         var local = try await store.configuration()
-        for key in local.selections.keys { local.selections[key]?.serverIDs.removeAll { $0 == id } }
+        for key in local.selections.keys { local.selections[key]?.serverIDs.removeAll { ids.contains($0) } }
         try await store.save(local, config)
     }
 

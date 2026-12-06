@@ -53,12 +53,16 @@ extension SkillboxService {
         try await store.save(config)
     }
 
-    public func deleteDoc(id: String) async throws {
+    public func deleteDoc(id: String) async throws { try await deleteDocs(ids: [id]) }
+
+    /// One write for a whole selection; every id is checked first, so a stale selection removes nothing.
+    public func deleteDocs(ids: [String]) async throws {
+        let ids = Set(ids)
         var config = try await store.docsConfiguration()
-        guard config.docs.contains(where: { $0.id == id }) else { throw SkillboxError.docNotFound(id) }
-        config.docs.removeAll { $0.id == id }
+        if let missing = ids.first(where: { id in !config.docs.contains { $0.id == id } }) { throw SkillboxError.docNotFound(missing) }
+        config.docs.removeAll { ids.contains($0.id) }
         var local = try await store.configuration()
-        for key in local.selections.keys { local.selections[key]?.docIDs.removeAll { $0 == id } }
+        for key in local.selections.keys { local.selections[key]?.docIDs.removeAll { ids.contains($0) } }
         try await store.save(local, config)
     }
 

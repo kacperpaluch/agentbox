@@ -31,13 +31,16 @@ extension AgentboxCommand {
             try await service.updateLibraryClaudePlugin(definition)
             return ["Zapisano plugin \(definition.name) (\(definition.plugin), \(definition.scope.rawValue))"]
         case "remove" where rest.count >= 2:
-            let definition = try await resolvePlugin(rest[1], service: service)
-            let usage = try await service.usage(ofPlugin: definition.id)
-            try await service.deleteLibraryClaudePlugin(id: definition.id)
+            var definitions: [ClaudePluginDefinition] = []
+            for name in rest.dropFirst() { definitions.append(try await resolvePlugin(name, service: service)) }
+            var lines: [String] = []
+            for definition in definitions {
+                let usage = try await service.usage(ofPlugin: definition.id)
+                lines.append("Usunięto definicję \(definition.name)" + (usage.summary.map { " — była wybrana przez: \($0)" } ?? ""))
+            }
+            try await service.deleteLibraryClaudePlugins(ids: definitions.map(\.id))
             // Claude Code owns what is already installed; Agentbox only stops asking for it.
-            return ["Usunięto definicję \(definition.name)"
-                + (usage.summary.map { " — była wybrana przez: \($0)" } ?? "")
-                + ". Pluginy zainstalowane wcześniej zostają w projektach."]
+            return lines + ["Pluginy zainstalowane wcześniej zostają w projektach."]
         default: throw UsageError(pluginUsage)
         }
     }

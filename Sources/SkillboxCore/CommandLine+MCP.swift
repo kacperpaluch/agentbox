@@ -63,10 +63,13 @@ extension AgentboxCommand {
             guard let summary = report.summary else { return ["Serwer \(server.name) nie jest przypisany do niczego"] }
             return ["Serwer \(server.name) — używany przez: \(summary)"] + report.projects.map { "  \($0)" }
         case "server" where rest.count >= 3 && rest[1] == "remove":
-            let name = rest[2]
-            guard let server = config.servers.first(where: { $0.name == name }) else { throw SkillboxError.mcpConflict("serwer MCP nie istnieje: \(name)") }
-            try await service.deleteMCPServer(id: server.id)
-            return ["Usunięto serwer \(name)"]
+            let names = Array(rest.dropFirst(2))
+            let ids = try names.map { name in
+                guard let server = config.servers.first(where: { $0.name == name }) else { throw SkillboxError.mcpConflict("serwer MCP nie istnieje: \(name)") }
+                return server.id
+            }
+            try await service.deleteMCPServers(ids: ids)
+            return ["Usunięto \(PolishNoun.server(names.count)): \(names.joined(separator: ", "))"]
         case "preview" where rest.count >= 2:
             let project = try await resolve(rest[1], service: service)
             return ["Uwaga: podgląd pokazuje wartości wprost, łącznie z tokenami — nie wklejaj go w publicznych miejscach."]

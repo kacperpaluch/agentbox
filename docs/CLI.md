@@ -239,7 +239,7 @@ Serwery projektu wybiera `project set <projekt> --servers …` (albo `--add-serv
 
 `server disable`/`server enable` to przełącznik `Włączony` w edytorze serwera: wyłączony serwer zostaje w bibliotece, ale synchronizacja go nie zapisuje (uruchom potem `agentbox sync all`). `server tag` zastępuje tagi serwera, `server duplicate` tworzy niezależną kopię pod nową nazwą, a `mcp usage` mówi, gdzie serwer faktycznie trafia — jak `agentbox usage` dla skilli.
 
-`mcp server remove` usuwa serwer z biblioteki i jego bezpośrednie przypisania do projektów — tak samo jak `Usuń` przy serwerze w aplikacji.
+`mcp server remove` przyjmuje jedną albo kilka nazw i usuwa serwery z biblioteki i jego bezpośrednie przypisania do projektów — tak samo jak `Usuń` przy serwerze w aplikacji.
 
 ## Dokumenty
 
@@ -256,7 +256,7 @@ agentbox docs sync sklep
 agentbox docs delete standard
 ```
 
-`docs show` wypisuje samą treść dokumentu, gotową do poprawienia i zapisania przez `docs edit --file`. `docs edit` zmienia nazwę wyświetlaną (`--name`) i/lub treść (`--file`) dokumentu — jak edytor dokumentu w aplikacji; projekty z tym dokumentem od razu pokazują go jako nieaktualny. `docs usage` mówi, gdzie dokument faktycznie trafia.
+`docs show` wypisuje samą treść dokumentu, gotową do poprawienia i zapisania przez `docs edit --file`. `docs edit` zmienia nazwę wyświetlaną (`--name`) i/lub treść (`--file`) dokumentu — jak edytor dokumentu w aplikacji; projekty z tym dokumentem od razu pokazują go jako nieaktualny. `docs usage` mówi, gdzie dokument faktycznie trafia. `docs delete` przyjmuje jeden albo kilka identyfikatorów.
 
 Dokument projektu wybiera `project set <projekt> --docs …`, a `--docs ""` go odpina; nieznany identyfikator niczego nie zmienia. `AGENTS.md` zmieniony w projekcie od ostatniej synchronizacji zatrzymuje `docs sync` i `sync project`: przenieś zmianę do dokumentu w bibliotece albo usuń plik. Projekt może mieć jeden dokument; podanie dwóch jest odrzucane.
 
@@ -279,7 +279,7 @@ agentbox plugin remove "Claude SEO"
 
 Pluginy projektu wybiera `project set <projekt> --plugins …`; pusta lista czyści wybór. Sam wybór niczego nie instaluje: robi to dopiero `agentbox sync project <nazwa>` albo `refresh`, i tylko dla pluginu, którego projekt jeszcze nie deklaruje.
 
-`plugin set` zmienia istniejącą definicję (to, czego nie podasz, zostaje). `plugin remove` usuwa definicję z biblioteki i z wyboru wszystkich projektów, podając przy tym, kogo dotyczyła. Pluginy zainstalowane wcześniej przez Claude Code zostają w projektach — Agentbox przestaje jedynie o nie prosić. Ręczną instalacją i usuwaniem pluginów zarządza samo Claude Code (`/plugin`); lista zainstalowanych pluginów projektu jest widoczna diagnostycznie w zakładce `Przegląd` inspektora.
+`plugin set` zmienia istniejącą definicję (to, czego nie podasz, zostaje). `plugin remove` (jedna albo kilka nazw) usuwa definicje z biblioteki i z wyboru wszystkich projektów, podając przy tym, kogo dotyczyła. Pluginy zainstalowane wcześniej przez Claude Code zostają w projektach — Agentbox przestaje jedynie o nie prosić. Ręczną instalacją i usuwaniem pluginów zarządza samo Claude Code (`/plugin`); lista zainstalowanych pluginów projektu jest widoczna diagnostycznie w zakładce `Przegląd` inspektora.
 
 ## Kopie zapasowe
 

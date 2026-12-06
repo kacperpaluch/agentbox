@@ -69,16 +69,20 @@ extension SkillboxService {
     /// Removes the definition and every selection pointing at it. Plugins already installed by
     /// Claude Code stay where they are — Agentbox only stops asking for them — which is why the
     /// project panel keeps its own `Usuń` for what is actually on disk.
-    public func deleteLibraryClaudePlugin(id: UUID) async throws {
+    public func deleteLibraryClaudePlugin(id: UUID) async throws { try await deleteLibraryClaudePlugins(ids: [id]) }
+
+    /// Every id is checked first, so a stale selection removes nothing.
+    public func deleteLibraryClaudePlugins(ids: [UUID]) async throws {
+        let removed = Set(ids)
         var catalog = try await store.catalog()
         var values = catalog.claudePlugins ?? []
-        guard values.contains(where: { $0.id == id }) else { throw SkillboxError.skillNotFound(id.uuidString) }
-        values.removeAll { $0.id == id }
+        if let missing = removed.first(where: { id in !values.contains { $0.id == id } }) { throw SkillboxError.skillNotFound(missing.uuidString) }
+        values.removeAll { removed.contains($0.id) }
         catalog.claudePlugins = values
         var config = try await store.configuration()
         for key in config.selections.keys {
-            guard var ids = config.selections[key]?.claudePluginIDs, ids.contains(id) else { continue }
-            ids.removeAll { $0 == id }
+            guard var ids = config.selections[key]?.claudePluginIDs, ids.contains(where: removed.contains) else { continue }
+            ids.removeAll { removed.contains($0) }
             config.selections[key]?.claudePluginIDs = ids
         }
         // One write for both files: a definition that vanished from the catalog while a project

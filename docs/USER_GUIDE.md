@@ -107,7 +107,7 @@ Wartość z `mcp.json` może zostać zapisana jawnie w wynikowym pliku MCP proje
 
 Po imporcie `Biblioteka → MCP` → dwuklik na serwerze (albo „…” → `Szczegóły…`) → `JSON` daje pełną konfigurację jednego serwera jako tekst do ręcznej edycji. Formularz i JSON to dwa widoki tego samego szkicu: przełączenie przenosi niezapisane zmiany, a JSON z błędem zostaje otwarty z opisem problemu. Import i edycja JSON sprawdzają typy pól (`command`, `args`, `url`, `env`, `headers`) i odrzucają niepoprawną strukturę ze wskazaniem ścieżki, zamiast zapisywać puste wartości. Wartości są widoczne wprost, bo Agentbox jest lokalną aplikacją dla jednej osoby.
 
-Checkboxy przy serwerach pozwalają zaznaczyć kilka naraz i dodać im tagi jedną operacją, tak jak w Bibliotece.
+Serwery, dokumenty i pluginy zaznacza się jak skille: kliknięciem, z ⌘ lub ⇧. Gdy zaznaczonych jest kilka, pasek akcji i menu pod prawym przyciskiem myszy mają `Usuń zaznaczone` (przy serwerach i dokumentach także `Dodaj tagi`), a klawisz Delete pyta o usunięcie zaznaczonych. Usunięcie jest jednym zapisem po potwierdzeniu i odłącza elementy od przypisań projektów; z plików projektów znikną przy kolejnej synchronizacji. W terminalu: `agentbox mcp server remove <nazwa…>`, `agentbox docs delete <id…>`, `agentbox plugin remove <nazwa…>`.
 
 Menu przy serwerze ma także `Duplikuj…`. Wpisz własną nową nazwę techniczną, a Agentbox od razu utworzy niezależną kopię 1:1 transportu, URL-a, argumentów, zmiennych, nagłówków, wartości lokalnych i tagów. Kopia nie przejmuje żadnych przypisań do projektów.
 

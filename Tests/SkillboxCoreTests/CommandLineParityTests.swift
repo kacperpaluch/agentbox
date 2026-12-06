@@ -185,6 +185,40 @@ final class CommandLineParityTests: AgentboxTestCase {
         XCTAssertTrue(usage[0].contains("nie jest przypisany"), usage.description)
     }
 
+    /// The window's bulk delete for servers, documents and plugins: several names in one command,
+    /// one save, and a name that does not exist removes nothing at all.
+    func testBulkDeleteOfServersDocumentsAndPlugins() async throws {
+        let (service, root) = try library()
+        let projectURL = root.appending(path: "app")
+        try FileManager.default.createDirectory(at: projectURL, withIntermediateDirectories: true)
+        for name in ["alpha", "beta", "gamma"] { _ = try await run(["mcp", "server", "add", name, "--url", "https://\(name).test/mcp"], service) }
+        for id in ["one", "two", "three"] { _ = try await run(["docs", "new", id], service) }
+        for name in ["seo", "lint", "keep"] { _ = try await run(["plugin", "add", name, "\(name)@vendor"], service) }
+        let project = try await service.addProject(name: "app", path: projectURL.path, tools: [.claude])
+        _ = try await run(["project", "set", "app", "--servers", "alpha,gamma", "--plugins", "seo,keep"], service)
+
+        await XCTAssertThrowsErrorAsync(try await self.run(["mcp", "server", "remove", "alpha", "nieistniejacy"], service))
+        await XCTAssertThrowsErrorAsync(try await self.run(["docs", "delete", "one", "nieistniejacy"], service))
+        await XCTAssertThrowsErrorAsync(try await self.run(["plugin", "remove", "seo", "nieistniejacy"], service))
+        let untouchedServers = try await service.mcpConfiguration().servers.count
+        let untouchedDocs = try await service.docsConfiguration().docs.count
+        let untouchedPlugins = try await service.libraryClaudePlugins().count
+        XCTAssertEqual([untouchedServers, untouchedDocs, untouchedPlugins], [3, 3, 3], "nieznana nazwa nie usuwa części zaznaczenia")
+
+        _ = try await run(["mcp", "server", "remove", "alpha", "beta"], service)
+        _ = try await run(["docs", "delete", "one", "two"], service)
+        _ = try await run(["plugin", "remove", "seo", "lint"], service)
+        let servers = try await service.mcpConfiguration().servers
+        let docs = try await service.docsConfiguration().docs.map(\.id)
+        let plugins = try await service.libraryClaudePlugins()
+        XCTAssertEqual(servers.map(\.name), ["gamma"])
+        XCTAssertEqual(docs, ["three"])
+        XCTAssertEqual(plugins.map(\.name), ["keep"])
+        let selection = try await service.selection(for: .project(project.id))
+        XCTAssertEqual(selection.serverIDs, servers.map(\.id), "usunięty serwer znika z wyboru projektu")
+        XCTAssertEqual(selection.claudePluginIDs, plugins.map(\.id), "usunięty plugin znika z wyboru projektu")
+    }
+
     func testBackupsAndSnapshotsFromTheTerminal() async throws {
         let (service, root) = try library()
         try await addSkill("notes", root: root, service: service)

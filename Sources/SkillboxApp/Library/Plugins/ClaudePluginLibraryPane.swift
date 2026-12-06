@@ -12,12 +12,24 @@ struct ClaudePluginLibraryPane: View {
     @State private var deleting: ClaudePluginDefinition?
     /// Read while the dialog is open, so the question says how far the deletion reaches.
     @State private var usageForDeletion: UsageReport?
-    /// Return or a double click opens the definition, as in the other library lists.
-    @State private var selected: UUID?
+    /// Return or a double click opens the definition, as in the other library lists; several
+    /// selected turn the bar into bulk actions.
+    @State private var selected = Set<UUID>()
+    private var checked: Set<UUID> { selected.intersection(model.claudePluginLibrary.map(\.id)) }
+    @State private var confirmBatchDelete = false
     var visible: [ClaudePluginDefinition] { model.claudePluginLibrary.filter { search.isEmpty || $0.name.localizedStandardContains(search) || $0.plugin.localizedStandardContains(search) || $0.marketplace.localizedStandardContains(search) } }
     var body: some View {
         VStack(spacing: 0) {
-            ActionBar { Button { adding = true } label: { Label("Dodaj plugin", systemImage: "plus") }.buttonStyle(.borderedProminent); Spacer(); Text("\(visible.count) w bibliotece").rowMetadata() }
+            ActionBar {
+                if checked.count < 2 {
+                    Button { adding = true } label: { Label("Dodaj plugin", systemImage: "plus") }.buttonStyle(.borderedProminent)
+                } else {
+                    Text("Wybrano \(checked.count)").rowMetadata()
+                    Button(role: .destructive) { confirmBatchDelete = true } label: { Label("Usuń", systemImage: "trash") }.buttonStyle(.bordered).disabled(model.isWorking)
+                    Button("Odznacz") { selected.removeAll() }.buttonStyle(.bordered)
+                }
+                Spacer(); Text("\(visible.count) w bibliotece").rowMetadata()
+            }
             List(visible, selection: $selected) { item in
                 HStack(alignment: .top, spacing: Space.row) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -38,15 +50,22 @@ struct ClaudePluginLibraryPane: View {
                     Button("Edytuj…") { editing = item }
                     Divider()
                     Button("Usuń z biblioteki…", role: .destructive) { deleting = item }
+                } else if ids.count > 1 {
+                    Button("Usuń zaznaczone (\(ids.count))…", role: .destructive) { selected = ids; confirmBatchDelete = true }
                 }
             } primaryAction: { ids in editing = ids.count == 1 ? model.claudePluginLibrary.first { ids.contains($0.id) } : nil }
         }
+        .onDeleteCommand { if checked.count == 1 { deleting = model.claudePluginLibrary.first { checked.contains($0.id) } } else if !checked.isEmpty { confirmBatchDelete = true } }
         .sheet(isPresented: $adding) { ClaudePluginEditor(model: model, definition: nil) }
         .sheet(item: $editing) { item in ClaudePluginEditor(model: model, definition: item) }
         .confirmationDialog("Usunąć plugin \(deleting?.name ?? "") z biblioteki?", presenting: $deleting) { deleting in
             Button("Usuń z biblioteki", role: .destructive) { Task { await model.deleteLibraryClaudePlugin(deleting) } }
             Button("Anuluj", role: .cancel) {}
         } message: { _ in Text("\((usageForDeletion?.summary).map { "Wybrany przez: \($0). " } ?? "")Definicja zniknie z biblioteki i z wyboru projektów. Zainstalowane kopie usuniesz w inspektorze projektu, na końcu zakładki Przegląd.") }
+        .confirmationDialog("Usunąć \(PolishNoun.plugin(checked.count)) z biblioteki?", isPresented: $confirmBatchDelete) {
+            Button("Usuń \(PolishNoun.plugin(checked.count))", role: .destructive) { let ids = checked; selected.removeAll(); Task { await model.deleteLibraryClaudePlugins(ids) } }
+            Button("Anuluj", role: .cancel) {}
+        } message: { Text("Definicje znikną z biblioteki i z wyboru projektów. Zainstalowane kopie usuniesz w inspektorze projektu, na końcu zakładki Przegląd.") }
         .task(id: deleting?.id) { usageForDeletion = deleting == nil ? nil : await model.usage(ofPlugin: deleting!.id) }
     }
 }

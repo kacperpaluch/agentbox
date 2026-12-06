@@ -6,6 +6,13 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-06
+
+### Dodano
+
+- Zbiorcze usuwanie serwerów MCP, dokumentów i pluginów Claude w Bibliotece: zaznacz kilka (⌘, ⇧) i wybierz `Usuń` w pasku zaznaczenia, `Usuń zaznaczone` pod prawym przyciskiem myszy albo naciśnij Delete — tak jak przy skillach. Lista pluginów pozwala teraz zaznaczyć kilka pozycji.
+- `agentbox mcp server remove`, `agentbox docs delete` i `agentbox plugin remove` przyjmują kilka nazw naraz. Nieznana nazwa zatrzymuje całe polecenie, zanim cokolwiek zostanie usunięte.
+
 ## [0.52.0] - 2026-12-04
 
 ### Dodano
@@ -1199,7 +1206,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.53.0...HEAD
+[0.53.0]: https://github.com/kacperpaluch/agentbox/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/kacperpaluch/agentbox/compare/v0.51.1...v0.52.0
 [0.51.1]: https://github.com/kacperpaluch/agentbox/compare/v0.51.0...v0.51.1
 [0.51.0]: https://github.com/kacperpaluch/agentbox/compare/v0.50.0...v0.51.0

@@ -30,8 +30,9 @@ extension AgentboxCommand {
             try await service.setDocTags(docID: rest[1], tags: Array(rest.dropFirst(2)))
             return ["Zapisano tagi"]
         case "delete" where rest.count >= 2:
-            try await service.deleteDoc(id: rest[1])
-            return ["Usunięto dokument \(rest[1])"]
+            let ids = Array(rest.dropFirst())
+            try await service.deleteDocs(ids: ids)
+            return ["Usunięto \(PolishNoun.document(ids.count)): \(ids.joined(separator: ", "))"]
         case "preview" where rest.count >= 2:
             let project = try await resolve(rest[1], service: service)
             return try await service.previewDocs(projectID: project.id).flatMap { preview -> [String] in

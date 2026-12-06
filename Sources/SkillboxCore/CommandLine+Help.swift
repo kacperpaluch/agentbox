@@ -79,7 +79,7 @@ extension AgentboxCommand {
 
         CommandSpec("mcp list", "Serwery MCP w bibliotece"),
         CommandSpec("mcp server add", "<nazwa> --command CMD [--args a,b] [--env K=ZMIENNA] | --url URL [--headers K=ZMIENNA] [--tags x,y]", "Dodaje serwer MCP"),
-        CommandSpec("mcp server remove", "<nazwa>", "Usuwa serwer i jego przypisania"),
+        CommandSpec("mcp server remove", "<nazwa...>", "Usuwa serwery i ich przypisania"),
         CommandSpec("mcp server enable", "<nazwa>", "Włącza serwer"),
         CommandSpec("mcp server disable", "<nazwa>", "Wyłącza serwer; zostaje w bibliotece"),
         CommandSpec("mcp server duplicate", "<nazwa> <nowa>", "Niezależna kopia serwera"),
@@ -96,7 +96,7 @@ extension AgentboxCommand {
         CommandSpec("docs new", "<id> [--name x] [--tags a,b] [--file plik|-]", "Tworzy dokument"),
         CommandSpec("docs edit", "<id> [--name x] [--file plik|-]", "Zmienia nazwę lub treść dokumentu"),
         CommandSpec("docs tag", "<id> <tag...>", "Zastępuje tagi dokumentu"),
-        CommandSpec("docs delete", "<id>", "Usuwa dokument"),
+        CommandSpec("docs delete", "<id...>", "Usuwa dokumenty i ich przypisania"),
         CommandSpec("docs usage", "<id>", "Gdzie dokument faktycznie trafia"),
         CommandSpec("docs preview", "<projekt>", "AGENTS.md projektu tak, jak zostanie zapisany"),
         CommandSpec("docs sync", "<projekt>", "Zapisuje wyłącznie dokumenty projektu"),
@@ -104,7 +104,7 @@ extension AgentboxCommand {
         CommandSpec("plugin list", "Definicje pluginów i to, gdzie są wybrane"),
         CommandSpec("plugin add", "<nazwa> <plugin@marketplace> [--marketplace źródło] [--scope project|local]", "Dodaje definicję pluginu do biblioteki"),
         CommandSpec("plugin set", "<nazwa> [--name x] [--plugin p@m] [--marketplace źródło] [--scope project|local]", "Zmienia definicję pluginu"),
-        CommandSpec("plugin remove", "<nazwa>", "Usuwa definicję z biblioteki i wyborów"),
+        CommandSpec("plugin remove", "<nazwa...>", "Usuwa definicje z biblioteki i wyborów"),
 
         CommandSpec("backup list", "Pełne backupy biblioteki"),
         CommandSpec("backup create", "[--name nazwa]", "Tworzy pełny backup; nazwany nie wypada przez codzienne automatyczne"),
