@@ -30,7 +30,7 @@ struct DocsPane: View {
                 ContentUnavailableView {
                     Label("Brak dokumentów", systemImage: "doc.text")
                 } description: {
-                    Text("Dodaj tekst, który ma trafić jako AGENTS.md do wybranych projektów. CLAUDE.md w tych projektach powstanie automatycznie.")
+                    Text("Dodaj tekst, który ma trafić jako AGENTS.md do wybranych projektów. Claude Code, Codex, OpenCode i Vibe czytają ten plik same.")
                 } actions: {
                     Button("Dodaj dokument…") { creatingDoc = true }.buttonStyle(.borderedProminent)
                 }
@@ -65,7 +65,7 @@ struct DocsPane: View {
         .confirmationDialog("Usunąć dokument \(docToDelete?.name ?? "")?", presenting: $docToDelete) { docToDelete in
             Button("Usuń", role: .destructive) { Task { await model.deleteDoc(docToDelete.id) } }
             Button("Anuluj", role: .cancel) {}
-        } message: { _ in Text("\((usageForDeletion?.summary).map { "Używany przez: \($0). " } ?? "")Dokument zniknie z biblioteki i z przypisań. Jego AGENTS.md i import w CLAUDE.md znikną z projektów przy kolejnej synchronizacji.") }
+        } message: { _ in Text("\((usageForDeletion?.summary).map { "Używany przez: \($0). " } ?? "")Dokument zniknie z biblioteki i z przypisań. Jego AGENTS.md zniknie z projektów przy kolejnej synchronizacji.") }
         .confirmationDialog("Usunąć \(PolishNoun.document(checked.count))?", isPresented: $confirmBatchDelete) {
             Button("Usuń \(PolishNoun.document(checked.count))", role: .destructive) { let ids = checked; selected.removeAll(); Task { await model.deleteDocs(ids) } }
             Button("Anuluj", role: .cancel) {}

@@ -6,6 +6,12 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.54.1] - 2026-12-06
+
+### Poprawiono
+
+- Pusta lista dokumentów i dialog usuwania dokumentu nie mówią już o `CLAUDE.md`, którego Agentbox od 0.51.0 nie zapisuje w projektach.
+
 ## [0.54.0] - 2026-12-06
 
 ### Dodano
@@ -1225,7 +1231,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.54.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.54.1...HEAD
+[0.54.1]: https://github.com/kacperpaluch/agentbox/compare/v0.54.0...v0.54.1
 [0.54.0]: https://github.com/kacperpaluch/agentbox/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/kacperpaluch/agentbox/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/kacperpaluch/agentbox/compare/v0.51.1...v0.52.0
