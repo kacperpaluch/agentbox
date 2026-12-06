@@ -18,7 +18,7 @@ final class LibraryWatcher {
     /// Agentbox's own bookkeeping inside the library. A recovery snapshot is taken before *every*
     /// metadata write and a full backup once a day, so watching them would mean answering the app's
     /// own writes with a reload, over and over.
-    private static let ignoredComponents = [".agentbox-snapshots", "backups"]
+    private static let ignoredComponents = [".agentbox-snapshots", ".agentbox-trash", "backups", ".git"]
 
     /// Whether the paths FSEvents reported are worth a reload — that is, whether anything outside
     /// Agentbox's own backup directories changed. Separated from the stream so the rule can be

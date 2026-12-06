@@ -25,6 +25,7 @@ import SkillboxCore
     var operationLog: [OperationLogEntry] = []
     var librarySnapshots: [LibrarySnapshot] = []
     var fullBackups: [FullBackupInfo] = []
+    var trashedSkills: [TrashedSkill] = []
     var statuses: [UUID: ProjectStatus] = [:]
     /// The "Ten Mac" row: what synchronizing the global skill choice would change. `nil` while the
     /// Mac has no client ticked and nothing of Agentbox's is left in its user directories.
@@ -274,10 +275,23 @@ import SkillboxCore
     @discardableResult
     func addGit(_ url: String, subpath: String) async -> Bool { await performing {
         let urls = url.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        var count = 0; var skipped: [SkippedSkill] = []
-        for item in urls { let result = try await self.requireService().addGitCollection(url: item, subpath: subpath.isEmpty ? nil : subpath); count += result.imported.count; skipped += result.skipped }
-        self.message = skipped.isEmpty ? "Zaimportowano \(PolishNoun.skill(count))" : "Zaimportowano \(PolishNoun.skill(count)), pominięto \(skipped.count): " + skipped.map { "\($0.id) (\($0.reason))" }.joined(separator: "; ")
+        var imported: [String] = []; var skipped: [SkippedSkill] = []
+        for item in urls { let result = try await self.requireService().addGitCollection(url: item, subpath: subpath.isEmpty ? nil : subpath); imported += result.imported.map(\.id); skipped += result.skipped }
+        let count = imported.count
+        self.message = (skipped.isEmpty ? "Zaimportowano \(PolishNoun.skill(count))" : "Zaimportowano \(PolishNoun.skill(count)), pominięto \(skipped.count): " + skipped.map { "\($0.id) (\($0.reason))" }.joined(separator: "; "))
+            + (await self.auditNote(imported))
     } }
+    /// A warning to append when skills just added or updated contain suspicious patterns. A failed
+    /// audit is said, not hidden: the skills are in the library either way.
+    private func auditNote(_ ids: [String]) async -> String {
+        guard !ids.isEmpty, let service else { return "" }
+        do {
+            let findings = try await service.auditSkills(ids: ids)
+            guard !findings.isEmpty else { return "" }
+            let skills = Set(findings.map(\.skill)).sorted()
+            return ". Audyt: \(findings.count) podejrzanych miejsc w \(skills.joined(separator: ", ")) — sprawdź: agentbox audit \(skills.joined(separator: " "))"
+        } catch { return ". Audyt się nie udał: \(error.localizedDescription)" }
+    }
     func checkUpdates() async { await prepareUpdateReview() }
     func update(_ id: String) async { await prepareUpdateReview(ids: [id]) }
     func updateAllAvailable() async { await prepareUpdateReview(ids: updateAvailable.sorted()) }
@@ -311,7 +325,7 @@ import SkillboxCore
             updateAvailable.subtract(updated.map(\.id))
             updateAvailable.subtract(plan.unchanged)
             let postponed = plan.updates.count - updated.count
-            let summary = "Zaktualizowano \(PolishNoun.skill(updated.count))" + (postponed > 0 ? ", odłożono \(postponed)" : "")
+            let summary = "Zaktualizowano \(PolishNoun.skill(updated.count))" + (postponed > 0 ? ", odłożono \(postponed)" : "") + (await auditNote(updated.map(\.id)))
             if synchronizing {
                 // Its own entry only here, before a step that can still fail: a failed
                 // synchronization must not hide that the library has already changed.
@@ -615,6 +629,15 @@ import SkillboxCore
     }
 
     func loadFullBackups() async { do { fullBackups = try await service?.fullBackups() ?? [] } catch { reportError(error) } }
+    func loadTrash() async { do { trashedSkills = try await service?.trashedSkills() ?? [] } catch { reportError(error) } }
+    func restoreTrashed(_ item: TrashedSkill) async {
+        await perform { let skill = try await self.requireService().restoreTrashedSkill(item.entry); self.message = "Przywrócono skill \(skill.id). Przypisz go ponownie do projektów." }
+        await loadTrash()
+    }
+    func emptyTrash() async {
+        await perform { let count = try await self.requireService().emptyTrash(); self.message = "Opróżniono kosz: \(PolishNoun.skill(count))" }
+        await loadTrash()
+    }
     @discardableResult
     func createFullBackup(named label: String = "") async -> Bool { let created = await performing { guard let service = self.service else { throw SkillboxError.commandFailed("Brak usługi") }; let backup = try await service.createFullBackup(applicationVersion: AppVersion.short, label: label.isEmpty ? nil : label); self.message = "Utworzono pełny backup: \(backup.name)" }; await loadFullBackups(); return created }
     func restoreFullBackup(_ backup: FullBackupInfo) async { await perform { try await self.requireService().restoreFullBackup(named: backup.name); self.message = "Przywrócono pełny backup: \(backup.name)" }; await loadFullBackups() }

@@ -11,7 +11,7 @@ agentbox project set --help     # składnia jednego polecenia
 source <(agentbox completion zsh)   # podpowiadanie w zsh — dopisz do ~/.zshrc po compinit
 ```
 
-Pomoc, `--help` i podpowiadanie zsh powstają z jednej listy poleceń w kodzie, więc zawsze się zgadzają. Podpowiadanie zna polecenia, podpolecenia i opcje każdego polecenia; w miejscu argumentu podpowiada pliki. Wersję pokazuje `agentbox --version` (także `agentbox version`) — działa nawet wtedy, gdy biblioteki nie da się otworzyć. Podczas pracy ze źródłami: `swift run agentbox --help` albo `.build/release/agentbox`.
+Pomoc, `--help` i podpowiadanie zsh powstają z jednej listy poleceń w kodzie, więc zawsze się zgadzają. Polecenia, które coś wypisują (`list`, `project list`, `project status`, `mcp list`, `mcp check`, `docs list`, `plugin list`, `trash list`, `analyze`, `audit`, `git status`, `mcp backups`), przyjmują `--json` — jeden dokument JSON zamiast linii, dla skryptów i agentów. Podpowiadanie zna polecenia, podpolecenia i opcje każdego polecenia; w miejscu argumentu podpowiada pliki. Wersję pokazuje `agentbox --version` (także `agentbox version`) — działa nawet wtedy, gdy biblioteki nie da się otworzyć. Podczas pracy ze źródłami: `swift run agentbox --help` albo `.build/release/agentbox`.
 
 ## Folder biblioteki
 
@@ -231,6 +231,15 @@ agentbox mcp export context7 > context7.json
 agentbox mcp server edit context7 --file context7.json [--name context7-nowy]
 ```
 
+```bash
+agentbox mcp check [--json]
+agentbox mcp env <serwer> <klucz> [--var NAZWA]
+agentbox mcp backups [projekt] [--json]
+agentbox mcp restore <id>
+```
+
+`mcp check` sprawdza każdy serwer bez uruchamiania go: zmienne, do których się odwołuje, program w PATH, adres (także klucz w parametrze zapytania), przypisania i to, czy projekty są zsynchronizowane; błąd kończy polecenie kodem 1. `mcp env` przenosi wskazaną przez ciebie wartość zmiennej albo nagłówka z `mcp.json` do `~/.config/agentbox/mcp.env` (0600) — projekty dostają `${NAZWA}` — i wypisuje linię do dopisania w `~/.zshenv`. `mcp backups` i `mcp restore` to kopie plików MCP projektów sprzed każdej zmiany (20 na plik); po przywróceniu kolejna synchronizacja traktuje wpisy jako zmienione w projekcie. `mcp list --json` podaje nazwy zmiennych i nagłówków, nigdy wartości.
+
 Serwery projektu wybiera `project set <projekt> --servers …` (albo `--add-servers`, `--remove-servers`). `mcp sync` zatrzymuje się na wpisach zmienionych w projekcie, jak `sync project`. Wartości `--env` i `--headers` w `server add` są odwołaniami do zmiennych systemowych (`TOKEN=TOKEN` znaczy „weź zmienną `TOKEN`”). `mcp preview` wypisuje pliki tak, jak zostaną zapisane — łącznie z tokenami zapisanymi jako wartości lokalne — i zaczyna od ostrzeżenia o tym.
 
 `mcp import` to `Dodaj serwer → Wklej JSON…`: czyta JSON w formacie `mcpServers` (albo definicję jednego serwera) z pliku lub ze standardowego wejścia (`-`). Bez `--yes` wypisuje znalezione serwery i to, czy zastąpią istniejące; z `--yes` je zapisuje. `--servers` zawęża import do wybranych nazw; nazwa, której nie ma w pliku, przerywa import. Serwer o istniejącej nazwie jest zastępowany, ale zachowuje swoje tagi i włączenie. Wartość `${VAR}` staje się odwołaniem do zmiennej systemowej, każda inna — wartością lokalną w `mcp.json`.
@@ -297,6 +306,44 @@ agentbox snapshot restore <nazwa> [--yes]
 `snapshot` to snapshoty biblioteki — automatyczne kopie plików z metadanymi (`catalog.json`, `projects.local.json`, `selections.json`, `mcp.json`, `docs.json`) robione przed każdą ich zmianą. `snapshot restore` przywraca te pliki z wybranego snapshotu (najpierw zapisując snapshot bieżącego stanu); katalog `skills/` się nie zmienia. Bez `--yes` tylko informuje.
 
 Kopie nie są szyfrowane i nie opuszczają tego Maca — chroń folder biblioteki jak plik z hasłami.
+
+## Kosz
+
+```bash
+agentbox trash list [--json]
+agentbox trash restore <skill>
+agentbox trash empty [--yes]
+```
+
+`delete` przenosi skill do kosza na 7 dni. `trash restore` przywraca folder i wpis w katalogu (nazwa, tagi, źródło), bez przypisań do projektów; odmawia, gdy biblioteka ma już skill o tej nazwie. `trash empty` bez `--yes` tylko informuje.
+
+## Analiza i audyt
+
+```bash
+agentbox analyze [projekt] [--days 30] [--json]
+agentbox audit [skill...] [--json]
+```
+
+`analyze` wypisuje dla każdego projektu i Tego Maca przypisane skille, ich koszt w tokenach (opis ładowany w każdej sesji) i użycie z logów Claude Code z ostatnich dni, a na końcu nieużywane skille biblioteki. `audit` szuka w skillach groźnych wzorców; znalezisko krytyczne kończy polecenie kodem 1. `add` z Git i `update` dopisują wynik audytu same.
+
+## Git biblioteki
+
+```bash
+agentbox git init [adres]
+agentbox git push [--message "opis"]
+agentbox git pull
+agentbox git status [--json]
+```
+
+Do repozytorium trafiają tylko `skills/`, `catalog.json` i `docs.json`; `mcp.json`, projekty, wybory, backupy i kosz zostają na tym Macu. `pull` odmawia przy niezapisanych zmianach, robi snapshot i cofa się, gdy pobrana biblioteka jest nieczytelna. Po `pull` uruchom `agentbox sync all --dry-run`.
+
+## Wbudowany skill
+
+```bash
+agentbox builtin-skill [--replace]
+```
+
+Dodaje do biblioteki skill `agentbox` do zarządzania Agentboxem z rozmowy albo odświeża jego wcześniejszą wersję. Własnego skilla o tej nazwie nie nadpisze bez `--replace`.
 
 ## Eksport i import
 

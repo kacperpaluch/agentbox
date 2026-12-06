@@ -6,6 +6,25 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-06
+
+### Dodano
+
+- **Kosz**: usunięty skill trafia z wpisem w katalogu do kosza biblioteki na 7 dni. Przywracasz go w `Ustawienia → Backup i odzyskiwanie → Kosz` albo `agentbox trash restore <skill>`; `agentbox trash list` i `trash empty`.
+- **Kopie plików MCP**: przed każdą zmianą pliku MCP w projekcie jego poprzednia wersja trafia do `<biblioteka>/backups/mcp/` (20 na plik, 0600). `agentbox mcp backups [projekt]` i `agentbox mcp restore <id>`.
+- **Audyt skilli**: `agentbox audit [skill…]` szuka groźnych wzorców (skrypty z sieci uruchamiane od razu, ukryte znaki, czytanie kluczy, nadpisywanie instrukcji agenta). Dodanie i aktualizacja skilli z Git robią audyt same i ostrzegają w komunikacie.
+- **Token w zmiennej**: `agentbox mcp env <serwer> <klucz>` przenosi wskazaną wartość z `mcp.json` do `~/.config/agentbox/mcp.env` (0600); projekty dostają `${ZMIENNA}` zamiast tokenu.
+- **Analiza**: `agentbox analyze [projekt] [--days 30]` — ile tokenów zajmują skille w każdym projekcie i ile razy były użyte według logów Claude Code; lista nieużywanych skilli biblioteki.
+- **Kontrola MCP**: `agentbox mcp check` sprawdza zmienne, programy, adresy, przypisania i synchronizację serwerów bez ich uruchamiania.
+- **Przejmowanie identycznych wpisów MCP**: wpis w `.mcp.json` albo `opencode.json` identyczny z tym, co zapisałby Agentbox, jest przejmowany zamiast blokować synchronizację.
+- **Wbudowany skill `agentbox`**: `agentbox builtin-skill` dodaje skill do zarządzania Agentboxem z rozmowy.
+- **`--json`** w poleceniach, które coś wypisują: `list`, `project list`, `project status`, `mcp list`, `mcp check`, `docs list`, `plugin list`, `trash list`, `analyze`, `audit`, `git status`, `mcp backups`. `mcp list --json` nie zawiera wartości.
+- **Git biblioteki**: `agentbox git init|push|pull|status`. Do repozytorium trafiają tylko `skills/`, `catalog.json` i `docs.json`; projekty, wybory, `mcp.json` z tokenami, backupy i kosz zostają na tym Macu.
+
+### Zmieniono
+
+- Komunikaty o konflikcie wpisu MCP mówią „Agentbox” zamiast dawnej nazwy i podpowiadają, co zrobić.
+
 ## [0.53.0] - 2026-12-06
 
 ### Dodano
@@ -1206,7 +1225,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.53.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.54.0...HEAD
+[0.54.0]: https://github.com/kacperpaluch/agentbox/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/kacperpaluch/agentbox/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/kacperpaluch/agentbox/compare/v0.51.1...v0.52.0
 [0.51.1]: https://github.com/kacperpaluch/agentbox/compare/v0.51.0...v0.51.1

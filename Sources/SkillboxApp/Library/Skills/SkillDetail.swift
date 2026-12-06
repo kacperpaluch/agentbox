@@ -8,7 +8,7 @@ struct SkillDetail: View {
     /// The dialog names what the deletion will actually reach, instead of leaving the user to guess
     /// how far a library item spread.
     private var deleteWarning: String {
-        let base = "Skill zostanie usunięty z biblioteki i przypisań projektów. Zniknie z folderów projektów przy kolejnej synchronizacji."
+        let base = "Skill zostanie usunięty z biblioteki i przypisań projektów. Zniknie z folderów projektów przy kolejnej synchronizacji. Przez 7 dni przywrócisz go w Ustawieniach → Backup i odzyskiwanie → Kosz."
         guard let summary = usage?.summary else { return base }
         return "Używany przez: \(summary). " + base
     }

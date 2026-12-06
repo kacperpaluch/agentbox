@@ -10,6 +10,7 @@ extension AgentboxCommand {
         switch action {
         case "list":
             let definitions = try await service.libraryClaudePlugins()
+            if wantsJSON(args) { return try json(definitions) }
             guard !definitions.isEmpty else { return ["Biblioteka nie ma jeszcze definicji pluginów"] }
             var lines: [String] = []
             for definition in definitions {

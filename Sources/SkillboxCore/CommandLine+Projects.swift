@@ -5,6 +5,7 @@ extension AgentboxCommand {
         guard let action = rest.first else { throw UsageError(projectUsage) }
         switch action {
         case "list":
+            if wantsJSON(args) { return try json(try await service.listProjects()) }
             return try await service.listProjects().map { "\($0.name)\t\($0.path)\t\($0.tools.map(\.rawValue).joined(separator: ","))" }
         case "explain" where rest.count >= 2:
             guard let project = try await service.listProjects().first(where: { $0.name == rest[1] }) else { throw SkillboxError.projectNotFound(rest[1]) }
@@ -15,6 +16,18 @@ extension AgentboxCommand {
         case "status":
             let projects = try await service.listProjects()
             let names = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0.name) })
+            if wantsJSON(args) {
+                struct Row: Encodable { let project: String; let state: String; let added, outdated, removed: Int?; let reason: String? }
+                return try json(try await service.projectStatuses().map { status -> Row in
+                    let name = names[status.projectID] ?? status.projectID.uuidString
+                    switch status.state {
+                    case .synced: return Row(project: name, state: "synced", added: nil, outdated: nil, removed: nil, reason: nil)
+                    case .pending(let a, let o, let r): return Row(project: name, state: "pending", added: a, outdated: o, removed: r, reason: nil)
+                    case .blocked(let reason): return Row(project: name, state: "blocked", added: nil, outdated: nil, removed: nil, reason: reason)
+                    case .missing: return Row(project: name, state: "missing", added: nil, outdated: nil, removed: nil, reason: nil)
+                    }
+                })
+            }
             return try await service.projectStatuses().map { status in
                 let name = names[status.projectID] ?? status.projectID.uuidString
                 switch status.state {

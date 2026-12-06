@@ -591,6 +591,10 @@ public actor SkillboxStore {
         try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
+    /// A snapshot outside a save, for operations that change the library behind the store's back
+    /// (`agentbox git pull`).
+    public func takeSnapshot() throws { try snapshotLibrary() }
+
     private func snapshotLibrary() throws {
         // `selections.json` belongs here as much as the rest: since attachments moved out of
         // `projects.local.json` it is the only file saying which skills, servers, documents and

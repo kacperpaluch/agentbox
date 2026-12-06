@@ -79,7 +79,7 @@ struct SkillsPane: View {
             }
             Button("Anuluj", role: .cancel) {}
         } message: {
-            Text("Skille zostaną usunięte z biblioteki i przypisań projektów. Znikną z folderów projektów przy kolejnej synchronizacji.")
+            Text("Skille zostaną usunięte z biblioteki i przypisań projektów. Znikną z folderów projektów przy kolejnej synchronizacji. Przez 7 dni przywrócisz je w Ustawieniach → Backup i odzyskiwanie → Kosz.")
         }
     }
 

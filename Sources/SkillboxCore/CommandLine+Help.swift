@@ -30,13 +30,15 @@ extension AgentboxCommand {
         ("mcp", "serwery MCP"),
         ("docs", "dokumenty (AGENTS.md)"),
         ("plugin", "pluginy Claude Code"),
+        ("trash", "kosz usuniętych skilli"),
+        ("git", "Git biblioteki — skille i dokumenty na innym komputerze"),
         ("backup", "pełne backupy biblioteki"),
         ("snapshot", "snapshoty metadanych biblioteki"),
         ("library", "folder biblioteki")
     ]
 
     static let commands: [CommandSpec] = [
-        CommandSpec("list", "Skille w bibliotece: identyfikator, tagi, źródło"),
+        CommandSpec("list", "[--json]", "Skille w bibliotece: identyfikator, tagi, źródło"),
         CommandSpec("add", "<folder|git-url> [--path podfolder] [--branch main] [--id nazwa]", "Dodaje skill z dysku albo wszystkie skille z repozytorium Git"),
         CommandSpec("new", "<id> [--name x] [--description y] [--tags a,b] [--file plik|-]", "Tworzy skill w bibliotece"),
         CommandSpec("edit", "<skill> --file plik|-", "Zastępuje SKILL.md skilla lokalnego"),
@@ -45,17 +47,20 @@ extension AgentboxCommand {
         CommandSpec("tag", "<skill> <tag...>", "Zastępuje tagi skilla"),
         CommandSpec("tags", "[rename <stary> <nowy>]", "Tagi z liczbą użyć; rename zmienia nazwę wszędzie naraz"),
         CommandSpec("update", "<skill|--all> [--dry-run]", "Aktualizuje skille z Git (z --dry-run tylko pokazuje różnice)"),
-        CommandSpec("delete", "<skill...>", "Usuwa skille z biblioteki i ich przypisania"),
+        CommandSpec("delete", "<skill...>", "Usuwa skille z biblioteki i ich przypisania; skille są w koszu 7 dni"),
         CommandSpec("usage", "<skill>", "Gdzie skill faktycznie trafia"),
         CommandSpec("adopt-library", "[--yes]", "Dodaje do katalogu foldery skilli zapisane wprost w bibliotece"),
         CommandSpec("tools", "[set claude,codex,opencode,vibe] [--clean]", "Klienci używani na tym Macu; --clean usuwa z projektów pliki wyłączonych"),
         CommandSpec("refresh", "Aktualizacje skilli, pełny backup i synchronizacja wszystkich projektów"),
         CommandSpec("export", "<plik.zip> [--all] [--skills a,b] [--servers a,b] [--docs a,b] [--plugins a,b]", "Zapisuje wybrane skille, serwery MCP, dokumenty i pluginy do jednego pliku; wartości MCP wprost"),
         CommandSpec("import", "<plik.zip> [--skills a,b] [--servers a,b] [--docs a,b] [--plugins a,b] [--replace] [--dry-run]", "Dodaje zawartość pliku eksportu; to, co już jest w bibliotece, pomija, chyba że --replace"),
+        CommandSpec("analyze", "[projekt] [--days 30] [--json]", "Koszt kontekstu skilli w każdym projekcie i ich użycie z logów Claude Code"),
+        CommandSpec("audit", "[skill...] [--json]", "Szuka w skillach groźnych wzorców: skrypty z sieci, ukryte znaki, czytanie kluczy"),
+        CommandSpec("builtin-skill", "[--replace]", "Dodaje albo odświeża w bibliotece skill agentbox do pracy z Agentboxem z rozmowy"),
         CommandSpec("completion", "zsh", "Skrypt podpowiadania komend dla zsh"),
 
-        CommandSpec("project list", "Projekty: nazwa, folder, narzędzia"),
-        CommandSpec("project status", "Stan każdego projektu względem biblioteki"),
+        CommandSpec("project list", "[--json]", "Projekty: nazwa, folder, narzędzia"),
+        CommandSpec("project status", "[--json]", "Stan każdego projektu względem biblioteki"),
         CommandSpec("project explain", "<projekt>", "Co Agentbox wybrał dla projektu i dlaczego"),
         CommandSpec("project add", "<nazwa> <folder>", "Dodaje projekt z pustym wyborem"),
         CommandSpec("project set", "<projekt...> [--name x] [--path folder] [--gitignore on|off] \(selectionOptions) \(selectionChanges)", "Zmienia projekty; tylko podane opcje, kilka nazw to edycja zbiorcza"),
@@ -77,7 +82,11 @@ extension AgentboxCommand {
         CommandSpec("sync global", "[--skills a,b] [--docs id] [--no-doc] [--dry-run]", "Zapisuje wybór Tego Maca i synchronizuje katalogi użytkownika"),
         CommandSpec("global adopt-changes", "[--yes]", "Przejmuje do biblioteki skille zmienione w katalogach użytkownika"),
 
-        CommandSpec("mcp list", "Serwery MCP w bibliotece"),
+        CommandSpec("mcp list", "[--json]", "Serwery MCP w bibliotece; w JSON nazwy zmiennych, bez wartości"),
+        CommandSpec("mcp check", "[--json]", "Sprawdza zmienne, programy, adresy, przypisania i synchronizację serwerów, bez uruchamiania ich"),
+        CommandSpec("mcp env", "<serwer> <klucz> [--var NAZWA]", "Przenosi wskazaną wartość z mcp.json do ~/.config/agentbox/mcp.env; projekty dostają ${NAZWA}"),
+        CommandSpec("mcp backups", "[projekt] [--json]", "Kopie plików MCP sprzed zmian Agentboxa (20 na plik)"),
+        CommandSpec("mcp restore", "<id>", "Przywraca plik MCP z kopii; bieżąca wersja też trafia do kopii"),
         CommandSpec("mcp server add", "<nazwa> --command CMD [--args a,b] [--env K=ZMIENNA] | --url URL [--headers K=ZMIENNA] [--tags x,y]", "Dodaje serwer MCP"),
         CommandSpec("mcp server remove", "<nazwa...>", "Usuwa serwery i ich przypisania"),
         CommandSpec("mcp server enable", "<nazwa>", "Włącza serwer"),
@@ -91,7 +100,7 @@ extension AgentboxCommand {
         CommandSpec("mcp preview", "<projekt>", "Pliki MCP projektu tak, jak zostaną zapisane"),
         CommandSpec("mcp sync", "<projekt>", "Zapisuje wyłącznie pliki MCP projektu"),
 
-        CommandSpec("docs list", "Dokumenty w bibliotece"),
+        CommandSpec("docs list", "[--json]", "Dokumenty w bibliotece"),
         CommandSpec("docs show", "<id>", "Treść dokumentu"),
         CommandSpec("docs new", "<id> [--name x] [--tags a,b] [--file plik|-]", "Tworzy dokument"),
         CommandSpec("docs edit", "<id> [--name x] [--file plik|-]", "Zmienia nazwę lub treść dokumentu"),
@@ -101,7 +110,7 @@ extension AgentboxCommand {
         CommandSpec("docs preview", "<projekt>", "AGENTS.md projektu tak, jak zostanie zapisany"),
         CommandSpec("docs sync", "<projekt>", "Zapisuje wyłącznie dokumenty projektu"),
 
-        CommandSpec("plugin list", "Definicje pluginów i to, gdzie są wybrane"),
+        CommandSpec("plugin list", "[--json]", "Definicje pluginów i to, gdzie są wybrane"),
         CommandSpec("plugin add", "<nazwa> <plugin@marketplace> [--marketplace źródło] [--scope project|local]", "Dodaje definicję pluginu do biblioteki"),
         CommandSpec("plugin set", "<nazwa> [--name x] [--plugin p@m] [--marketplace źródło] [--scope project|local]", "Zmienia definicję pluginu"),
         CommandSpec("plugin remove", "<nazwa...>", "Usuwa definicje z biblioteki i wyborów"),
@@ -113,6 +122,13 @@ extension AgentboxCommand {
         CommandSpec("snapshot list", "Snapshoty metadanych biblioteki"),
         CommandSpec("snapshot restore", "<nazwa> [--yes]", "Przywraca metadane z snapshotu"),
 
+        CommandSpec("trash list", "[--json]", "Usunięte skille, które można przywrócić"),
+        CommandSpec("trash restore", "<skill>", "Przywraca skill z kosza do biblioteki, bez przypisań do projektów"),
+        CommandSpec("trash empty", "[--yes]", "Usuwa zawartość kosza na zawsze"),
+        CommandSpec("git status", "[--json]", "Stan repozytorium biblioteki"),
+        CommandSpec("git init", "[adres]", "Włącza Gita w bibliotece: tylko skills/, catalog.json i docs.json"),
+        CommandSpec("git push", "[--message tekst]", "Zapisuje zmiany biblioteki i wypycha je"),
+        CommandSpec("git pull", "Pobiera bibliotekę ze zdalnego repozytorium; najpierw snapshot"),
         CommandSpec("library", "Folder biblioteki i skąd się bierze"),
         CommandSpec("library move", "<folder>", "Przełącza na bibliotekę w folderze; pusty folder dostaje kopię obecnej")
     ]
@@ -154,7 +170,7 @@ extension AgentboxCommand {
         }.first
         guard let spec = matched else { return }
         let allowed = Set(spec.options)
-        let booleanFlags: Set<String> = ["--yes", "--dry-run", "--clean", "--replace", "--no-watch", "--no-doc", "--sync", "--all", "--overwrite", "--help"]
+        let booleanFlags: Set<String> = ["--yes", "--dry-run", "--clean", "--replace", "--no-watch", "--no-doc", "--sync", "--all", "--overwrite", "--help", "--json"]
         var index = 0
         while index < args.count {
             let arg = args[index]

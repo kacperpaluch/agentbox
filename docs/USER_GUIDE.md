@@ -92,6 +92,18 @@ Vibe obsługuje tylko streamable HTTP i nie przekazuje serwerom STDIO zmiennych 
 
 Importer przyjmuje zarówno mapę `mcpServers`, jak i pojedynczą definicję, na przykład obiekt zawierający `command`, `args` i `env`. W tym drugim przypadku wpisz nazwę serwera w polu nad przyciskiem „Analizuj” albo zaakceptuj nazwę zaproponowaną z argumentów; `env` nigdy nie jest wtedy traktowane jako osobny serwer. Jeśli macOS wstawi typograficzne cudzysłowy zamiast znaków JSON-a, Agentbox spróbuje je automatycznie poprawić podczas importu.
 
+### Token w zmiennej zamiast w pliku
+
+Domyślnie wartość wpisana w serwerze (np. klucz API) trafia jawnie do plików MCP projektów. `agentbox mcp env <serwer> <klucz>` przenosi wskazaną wartość do `~/.config/agentbox/mcp.env` (0600) i zostawia w bibliotece odwołanie, więc projekty dostają `${KLUCZ}`. Nazwę zmiennej zmienisz przez `--var NAZWA`. Nagłówek `Authorization` musi mieć postać `Bearer <token>`. Żeby klienci widzieli zmienną, dopisz do `~/.zshenv` linię, którą polecenie wypisze. Agentbox nie przenosi niczego sam: to ty decydujesz, co jest sekretem.
+
+### Sprawdzanie serwerów
+
+`agentbox mcp check` sprawdza każdy serwer bez uruchamiania go: czy ustawione są zmienne, do których się odwołuje, czy jego program jest w PATH, czy adres jest poprawny (i czy nie ma w nim klucza), czy jest gdzieś przypisany i czy projekty, które go używają, są zsynchronizowane. Błąd kończy polecenie kodem różnym od zera.
+
+### Wpis o tej samej nazwie w projekcie
+
+Jeśli projekt ma już wpis MCP o nazwie serwera z biblioteki i jest on identyczny z tym, co Agentbox by zapisał, synchronizacja go przejmuje bez zmiany pliku — od tej chwili zarządza nim Agentbox. Wpis inny niż w bibliotece nadal zatrzymuje synchronizację. W `config.toml` Codexa i Vibe wpis poza blokiem Agentboxa zawsze zatrzymuje synchronizację, bo przejęcie wymagałoby przepisania twojego tekstu.
+
 ### Dodawanie serwera
 
 `Biblioteka → MCP → Dodaj serwer` ma dwie drogi: `Ręcznie…` otwiera formularz serwera, a `Wklej JSON…` importer konfiguracji. Konfigurację z instrukcji serwera albo od asystenta AI wklej jako JSON — przed zapisem i tak przejdzie przez analizę, wybór serwerów i klasyfikację wartości. Wersje do 0.44.0 miały też kreator AI korzystający z OpenAI; został usunięty w 0.45.0. Klucz, który zapisał w pęku kluczy (usługa `Agentbox`, konto `openai-api-key`), nie jest już używany — usuniesz go w Pęku kluczy albo poleceniem `security delete-generic-password -s Agentbox -a openai-api-key`.
@@ -396,6 +408,14 @@ Projekt, w którym nic się nie zmieniło, jest pomijany — nic nie jest zapisy
 
 Ta część `Ustawienia → Backup i odzyskiwanie` dotyczy wyłącznie biblioteki: snapshotów metadanych i pełnego backupu lokalnego.
 
+### Kosz
+
+Usunięty skill nie znika od razu: jego folder razem z wpisem w katalogu (nazwa, tagi, źródło) trafia do `<biblioteka>/.agentbox-trash/` na 7 dni. `Ustawienia → Backup i odzyskiwanie → Kosz` pokazuje usunięte skille z przyciskiem `Przywróć`; przywrócony skill wraca bez przypisań do projektów, bo te usunięto świadomie. `Opróżnij kosz…` usuwa wszystko na zawsze, po potwierdzeniu. Po 7 dniach skill znika sam. Skilla nie da się przywrócić, gdy biblioteka ma już skill o tej nazwie — najpierw usuń albo zmień nazwę obecnego. W terminalu: `agentbox trash list`, `trash restore <skill>`, `trash empty --yes`.
+
+### Kopie plików MCP
+
+Zanim synchronizacja zmieni plik MCP klienta w projekcie (`.mcp.json`, `.codex/config.toml`, `opencode.json`, `.vibe/config.toml`), jego poprzednia wersja trafia do `<biblioteka>/backups/mcp/` — poza projektem, z uprawnieniami 0600, po 20 kopii na plik. `agentbox mcp backups [projekt]` je wypisuje, a `agentbox mcp restore <id>` przywraca wybraną (bieżąca wersja też dostaje kopię). Przywrócone wpisy różnią się od tego, co Agentbox zapisał ostatnio, więc kolejna synchronizacja zatrzyma się na nich jako na zmianach w projekcie; `sync project <projekt> --overwrite` zapisze znów wersję z biblioteki.
+
 ### Pełny backup lokalny
 
 Sekcja `Automatyzacja` pokazuje ostatnią udaną pełną kopię. Błąd automatycznego backupu pozostaje widoczny w tej sekcji i historii operacji z bieżącej sesji; nie wyświetla toastu ani okna. Kolejny udany automatyczny backup usuwa ostrzeżenie z sekcji, ale zachowuje wpis błędu w historii. Przy częstym przełączaniu okien kontrola jest ograniczona do jednej próby na pięć minut.
@@ -417,6 +437,20 @@ Plik przenosi rekordy w całości: tagi, źródła Git skilli (aktualizacje dale
 Plik zawiera wartości MCP, także tokeny, zwykłym tekstem i ma uprawnienia 0600. Przenieś go bezpośrednio (AirDrop, pendrive), nie przez chmurę ani czat, i usuń po imporcie. Import sprawdza cały plik przed zapisem: niepoprawny identyfikator, brak folderu skilla albo niedozwolone źródło Git odrzucają cały import. Zapis jest jedną operacją ze snapshotem — nieudany import zostawia bibliotekę bez zmian.
 
 W terminalu: `agentbox export <plik.zip> --all` albo z wyborem `--skills`, `--servers`, `--docs`, `--plugins`; `agentbox import <plik.zip> [--replace] [--dry-run]`.
+
+## Analiza użycia i audyt skilli
+
+`agentbox analyze [projekt] [--days 30]` pokazuje dla każdego projektu i dla Tego Maca, ile tokenów zajmują opisy przypisanych skilli w każdej sesji i ile razy każdy skill był użyty. Użycie pochodzi z logów Claude Code (`~/.claude/projects`): wywołania skilla przez agenta i polecenia `/skill` wpisane ręcznie, z sesji uruchomionych w folderze projektu. Na końcu jest lista skilli z biblioteki, których nikt nie użył — kandydaci do odpięcia albo usunięcia. Logi Codex i innych klientów nie są czytane.
+
+`agentbox audit [skill…]` szuka w plikach skilli groźnych wzorców: pobierania i uruchamiania skryptu z sieci (`curl … | sh`), dekodowania i uruchamiania ukrytego kodu, czytania kluczy SSH i haseł, poleceń nadpisujących instrukcje agenta, ukrytych znaków Unicode, `sudo`. Dodanie i aktualizacja skilli z Git robią audyt same i dopisują ostrzeżenie do komunikatu. Znalezisko to sygnał do przejrzenia, nie wyrok: skill o bezpieczeństwie może cytować te same polecenia.
+
+## Git biblioteki
+
+Skille i dokumenty mogą jechać za tobą na inny komputer przez Git. `agentbox git init <adres repozytorium>` zamienia folder biblioteki w repozytorium z `.gitignore`, który wpuszcza wyłącznie `skills/`, `catalog.json` i `docs.json`. Projekty i ich wybory opisują ten Mac, a `mcp.json` zawiera tokeny — zostają poza repozytorium, razem z backupami, snapshotami i koszem. `agentbox git push [--message tekst]` zapisuje zmiany i wypycha je; `agentbox git pull` pobiera je na drugim komputerze (odmawia, gdy biblioteka ma niezapisane zmiany, robi snapshot i cofa się, jeśli pobrana biblioteka jest nieczytelna). Pliki w projektach zmienia dopiero synchronizacja. `agentbox git status` mówi, co czeka na wysłanie. Repozytorium powinno być prywatne: skille mogą zawierać twoje notatki.
+
+## Zarządzanie z rozmowy
+
+`agentbox builtin-skill` dodaje do biblioteki skill `agentbox`, który uczy agenta obsługi tego CLI — wtedy wystarczy napisać „dodaj context7 do projektu X” albo „których skilli nie używam”. Przypisz go tam, gdzie chcesz z niego korzystać (np. do Tego Maca). Polecenie odświeża skill po aktualizacji Agentboxa; skilla o tej nazwie, którego nie dodał Agentbox, nie nadpisze bez `--replace`. Polecenia, które coś wypisują, przyjmują `--json` — skill korzysta z tego, żeby nie parsować tekstu.
 
 ## Pliki projektu i Git
 

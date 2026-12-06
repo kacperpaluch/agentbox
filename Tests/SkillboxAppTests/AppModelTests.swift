@@ -42,6 +42,24 @@ final class AppModelTests: XCTestCase {
         return folder
     }
 
+    // MARK: Trash
+
+    /// A deleted skill is listed in the trash and restoring it puts it back in the list the views
+    /// read, with the trash emptied — the reload after each action is what the view relies on.
+    func testDeletedSkillCanBeRestoredFromTheTrash() async throws {
+        let model = try await makeModel()
+        await model.addLocal(try makeSkill("notes"))
+        await model.deleteSkills(["notes"])
+        XCTAssertTrue(model.skills.isEmpty)
+        await model.loadTrash()
+        XCTAssertEqual(model.trashedSkills.map(\.skill.id), ["notes"])
+
+        await model.restoreTrashed(model.trashedSkills[0])
+        XCTAssertEqual(model.skills.map(\.id), ["notes"])
+        XCTAssertTrue(model.trashedSkills.isEmpty)
+        XCTAssertTrue(model.message.contains("Przywrócono skill notes"), model.message)
+    }
+
     // MARK: Export and import
 
     /// The import sheet sends only what is ticked; a ticked item the library has is replaced, and

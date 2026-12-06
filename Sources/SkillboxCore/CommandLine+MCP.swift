@@ -1,12 +1,41 @@
 import Foundation
 
 extension AgentboxCommand {
-    static func mcp(_ rest: [String], service: SkillboxService, args: [String]) async throws -> [String] {
+    static func mcp(_ rest: [String], service: SkillboxService, args: [String], home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws -> [String] {
         guard let action = rest.first else { throw UsageError(mcpUsage) }
         let config = try await service.mcpConfiguration()
         switch action {
         case "list":
+            if wantsJSON(args) { return try json(config.servers.map(ServerSummary.init)) }
             return config.servers.map { "server\t\($0.name)\t\($0.transport.rawValue)\t\(($0.tags ?? []).joined(separator: ","))" }
+        case "check":
+            let results = try await service.checkMCP()
+            if wantsJSON(args) { return try json(results) }
+            var lines: [String] = []
+            for result in results {
+                lines.append("\(result.hasErrors ? "✗" : result.problems.isEmpty ? "✓" : "!") \(result.server)")
+                lines += result.problems.map { "    \($0.severity == .error ? "✗" : "!") \($0.message)" }
+            }
+            let errors = results.filter(\.hasErrors).count
+            lines.append("Sprawdzono \(PolishNoun.server(results.count)): błędy w \(errors), ostrzeżenia w \(results.filter { !$0.hasErrors && !$0.problems.isEmpty }.count)")
+            guard errors == 0 else { throw PartialFailure(lines: lines, errorDescription: "\(PolishNoun.server(errors)) z błędami") }
+            return lines
+        case "env" where rest.count >= 3:
+            let moved = try await service.moveMCPValueToEnvironment(serverName: rest[1], key: rest[2], variable: option("--var", in: args), home: home)
+            return ["Przeniesiono \(rest[2]) serwera \(rest[1]) do zmiennej \(moved.variable) w \(moved.file.path) (0600).",
+                    "Projekty dostaną odwołanie ${\(moved.variable)} przy następnej synchronizacji.",
+                    "Żeby klienci widzieli zmienną, dodaj do ~/.zshenv: \(SkillboxService.mcpEnvironmentLoadLine(home: home))"]
+        case "backups":
+            let named = positionals(Array(rest.dropFirst()))
+            let project = named.isEmpty ? nil : try await resolve(named[0], service: service)
+            let backups = try await service.mcpBackups(projectPath: project?.path)
+            if wantsJSON(args) { return try json(backups) }
+            guard !backups.isEmpty else { return ["Brak kopii plików MCP."] }
+            return backups.map { "\($0.id)\t\($0.createdAt.formatted(date: .numeric, time: .shortened))\t\($0.file)" }
+        case "restore" where rest.count >= 2:
+            let backup = try await service.restoreMCPBackup(rest[1])
+            return ["Przywrócono \(backup.file) z kopii \(backup.createdAt.formatted(date: .numeric, time: .shortened)).",
+                    "Następna synchronizacja uzna przywrócone wpisy za zmienione w projekcie i zatrzyma się — nadpiszesz je przez sync project <projekt> --overwrite."]
         case "server" where rest.count >= 3 && rest[1] == "add":
             let name = rest[2]
             if let url = option("--url", in: args) {

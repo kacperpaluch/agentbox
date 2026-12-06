@@ -158,7 +158,7 @@ extension SkillboxService {
         }
         let local = try await store.configuration()
         guard let project = local.projects.first(where: { $0.id == projectID }) else { throw SkillboxError.projectNotFound(projectID.uuidString) }
-        try MCPRenderer.apply(previews: previews, project: URL(fileURLWithPath: project.path))
+        try MCPRenderer.apply(previews: previews, project: URL(fileURLWithPath: project.path), history: mcpHistoryDirectory)
         return previews
     }
 
@@ -330,7 +330,9 @@ enum MCPRenderer {
         return try codexMerged(file: file, servers: servers, previouslyManaged: previouslyManaged, secrets: secrets)
     }
 
-    static func apply(previews: [MCPPreview], project: URL) throws {
+    /// `history` receives the previous version of every client file this write changed, once the
+    /// whole write succeeded; `nil` keeps no history (the tests of the write itself).
+    static func apply(previews: [MCPPreview], project: URL, history: URL? = nil) throws {
         let fm = FileManager.default
         // Scratch copies for this write only; removed whether it succeeds or fails.
         let backup = SkillboxService.scratchDirectory()
@@ -377,6 +379,13 @@ enum MCPRenderer {
             // case where it has to outlive the call, so the path in the message points at it.
             if !report.succeeded { KeptScratch.keep(backup) }
             throw report.error(after: error, keeping: report.succeeded ? nil : backup.path)
+        }
+        guard let history else { return }
+        // Agentbox's own manifests are not the user's configuration and have no history.
+        for original in originals where original.existed && !original.file.path.contains("/.skillbox/") {
+            guard let saved = original.backup else { continue }
+            // The project write already succeeded; a full disk here must not report it as failed.
+            try? MCPHistory.record(previous: saved, of: original.file, in: history)
         }
     }
 
@@ -561,8 +570,16 @@ enum MCPRenderer {
         let desired = Set(servers.map(\.name))
         for old in previouslyManaged.subtracting(desired) { entries.removeValue(forKey: old) }
         for server in servers {
-            if entries[server.name] != nil && !previouslyManaged.contains(server.name) { throw SkillboxError.mcpConflict("\(server.name) istnieje i nie jest zarządzany przez Skillbox") }
-            entries[server.name] = try jsonServer(server, tool: tool, secrets: secrets)
+            let value = try jsonServer(server, tool: tool, secrets: secrets)
+            if let existing = entries[server.name], !previouslyManaged.contains(server.name) {
+                // An entry that already says exactly what Agentbox would write is taken over: the
+                // file does not change, and from now on the entry is managed. Only a different one
+                // is someone's own work and stops the synchronization.
+                guard let current = existing as? [String: Any], NSDictionary(dictionary: current).isEqual(to: value) else {
+                    throw SkillboxError.mcpConflict("\(server.name) jest już w pliku, nie jest zarządzany przez Agentbox i różni się od wersji z biblioteki — usuń ten wpis albo zmień nazwę serwera w bibliotece")
+                }
+            }
+            entries[server.name] = value
         }
     }
 
@@ -604,7 +621,7 @@ enum MCPRenderer {
         var existing = try SkillboxService.existingText(at: file)
         existing = strippedManagedBlock(existing)
         let ownedNames = Set(servers.map(\.name))
-        for name in ownedNames where !previouslyManaged.contains(name) && declaresCodexServer(existing, name: name) { throw SkillboxError.mcpConflict("\(name) istnieje w config.toml poza blokiem Skillbox") }
+        for name in ownedNames where !previouslyManaged.contains(name) && declaresCodexServer(existing, name: name) { throw SkillboxError.mcpConflict("\(name) istnieje w config.toml poza blokiem Agentboxa (# >>> skillbox managed MCP >>>) — usuń ten wpis albo zmień nazwę serwera w bibliotece") }
         // With nothing left to manage the block disappears entirely; a file that held only the
         // block is reported as "" and removed by the caller.
         guard !servers.isEmpty else { return existing.isEmpty ? "" : existing + "\n" }
@@ -665,7 +682,7 @@ enum MCPRenderer {
         }
         let declared = vibeServerNames(existing)
         for server in servers {
-            if declared.contains(server.name) && !previouslyManaged.contains(server.name) { throw SkillboxError.mcpConflict("\(server.name) istnieje w config.toml poza blokiem Skillbox") }
+            if declared.contains(server.name) && !previouslyManaged.contains(server.name) { throw SkillboxError.mcpConflict("\(server.name) istnieje w config.toml poza blokiem Agentboxa (# >>> skillbox managed MCP >>>) — usuń ten wpis albo zmień nazwę serwera w bibliotece") }
         }
         guard !servers.isEmpty else { return existing.isEmpty ? "" : existing + "\n" }
         var block = [start]

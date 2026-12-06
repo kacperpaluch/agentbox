@@ -11,6 +11,7 @@ struct BackupView: View {
     @State private var fullBackupToDelete: FullBackupInfo?
     @State private var snapshotToRestore: LibrarySnapshot?
     @State private var backupName = ""
+    @State private var confirmEmptyTrash = false
     @AppStorage("AgentboxAutoBackup") private var autoBackup = true
 
     fileprivate struct Entry: Identifiable {
@@ -49,6 +50,8 @@ struct BackupView: View {
 
                 LibraryTransferCard(model: model)
 
+                trashCard
+
                 VStack(alignment: .leading, spacing: Space.section - 2) {
                     HStack {
                         Label("Przywróć stan z…", systemImage: "clock.arrow.circlepath").font(.title2.bold())
@@ -74,7 +77,11 @@ struct BackupView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle(embedded ? "Ustawienia" : "Backup")
-        .task { await model.loadFullBackups(); await model.loadRecovery() }
+        .task { await model.loadFullBackups(); await model.loadRecovery(); await model.loadTrash() }
+        .confirmationDialog("Opróżnić kosz?", isPresented: $confirmEmptyTrash) {
+            Button("Usuń na zawsze", role: .destructive) { Task { await model.emptyTrash() } }
+            Button("Anuluj", role: .cancel) {}
+        } message: { Text("\(PolishNoun.skill(model.trashedSkills.count)) zostanie usuniętych na zawsze. Tego nie cofnie żaden snapshot.") }
         .confirmationDialog("Przywrócić pełny backup?", presenting: $fullBackupToRestore) { backup in
             Button("Przywróć wszystkie dane", role: .destructive) { Task { await model.restoreFullBackup(backup) } }
             Button("Anuluj", role: .cancel) {}
@@ -86,6 +93,40 @@ struct BackupView: View {
             Button("Przywróć bibliotekę", role: .destructive) { Task { await model.restoreLibrary(snapshotToRestore) } }
             Button("Anuluj", role: .cancel) {}
         } message: { _ in Text("Obecny stan zostanie zachowany jako nowy snapshot. Wrócą metadane biblioteki, w tym mcp.json z wartościami MCP (np. tokenami) z tamtej chwili. Katalog skills zostaje bez zmian.") }
+    }
+
+    /// Deleted skills, restorable for `trashRetentionDays`. Kept apart from the list above: a
+    /// restore here brings back one skill, not a point in time.
+    private var trashCard: some View {
+        GroupBox("Kosz") {
+            VStack(alignment: .leading, spacing: Space.section - 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Usunięte skille są tu przez \(SkillboxService.trashRetentionDays) dni. Przywrócony skill wraca z nazwą, tagami i źródłem, bez przypisań do projektów.").rowMetadata()
+                    Spacer()
+                    if !model.trashedSkills.isEmpty {
+                        Button("Opróżnij kosz…", role: .destructive) { confirmEmptyTrash = true }.buttonStyle(.bordered).disabled(model.isWorking)
+                    }
+                }
+                if model.trashedSkills.isEmpty {
+                    Text("Kosz jest pusty.").rowMetadata()
+                } else {
+                    ForEach(model.trashedSkills) { item in
+                        HStack {
+                            Image(systemName: item.problem == nil ? "text.book.closed" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(item.problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.skill.name).rowTitle()
+                                if let problem = item.problem { Text(problem).font(.caption).foregroundStyle(.orange).textSelection(.enabled) }
+                                else { Text("usunięty \(item.deletedAt, format: .relative(presentation: .named))").rowMetadata() }
+                            }
+                            Spacer()
+                            Button("Przywróć") { Task { await model.restoreTrashed(item) } }.buttonStyle(.bordered)
+                                .disabled(item.problem != nil || model.isWorking)
+                        }
+                    }
+                }
+            }.padding(Space.row).frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     @ViewBuilder private func row(_ entry: Entry) -> some View {

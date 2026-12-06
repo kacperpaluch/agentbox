@@ -213,7 +213,7 @@ extension SkillboxService {
                 if !ids.isEmpty { Self.removeIfEmpty(target.url); Self.removeIfEmpty(target.url.deletingLastPathComponent()) }
             }
             if !mcpPreviews.isEmpty {
-                try MCPRenderer.apply(previews: mcpPreviews, project: projectURL)
+                try MCPRenderer.apply(previews: mcpPreviews, project: projectURL, history: mcpHistoryDirectory)
                 removed += mcpPreviews.flatMap { preview in preview.removed.map { "\(URL(fileURLWithPath: preview.file).lastPathComponent): \($0)" } }
                 // `.codex` and `.vibe` may have held nothing but the file just removed.
                 for folder in mcpPreviews.filter({ !$0.removed.isEmpty }).map({ URL(fileURLWithPath: $0.file).deletingLastPathComponent() }) where folder.path != projectURL.path {
@@ -406,7 +406,7 @@ extension SkillboxService {
             }
             // Nothing to write, but manifests older than the content digests get them here —
             // otherwise an edit made in the project later could not be told from a library update.
-            try MCPRenderer.apply(previews: preview.mcp, project: projectURL)
+            try MCPRenderer.apply(previews: preview.mcp, project: projectURL, history: mcpHistoryDirectory)
             try DocsRenderer.apply(previews: preview.docs, project: projectURL)
             Self.removeLegacyBackupDirectories(projectURL)
             return (preview, true)

@@ -6,7 +6,7 @@ Agentbox nie uruchamia serwerów MCP, nie przeprowadza OAuth i nie zastępuje kl
 
 ## Dokumentacja
 
-- [Instrukcja użytkownika](docs/USER_GUIDE.md) — okno aplikacji, synchronizacja, wartości MCP, folder biblioteki, backup, odzyskiwanie oraz eksport i import wybranych elementów na inny komputer.
+- [Instrukcja użytkownika](docs/USER_GUIDE.md) — okno aplikacji, synchronizacja, wartości MCP, folder biblioteki, backup, kosz, odzyskiwanie, analiza użycia i audyt skilli, Git biblioteki oraz eksport i import wybranych elementów na inny komputer.
 - [Instrukcja CLI](docs/CLI.md) — wszystkie polecenia `agentbox`; to samo w skrócie daje `agentbox --help`.
 - [Changelog](CHANGELOG.md) — historia wydań.
 
@@ -40,3 +40,6 @@ swift test                  # testy
 - Podgląd i wynikowe pliki MCP projektów mogą zawierać jawne wartości. Agentbox dopisuje je do `.git/info/exclude` i zatrzymuje synchronizację, gdy plik z sekretem jest już śledzony przez Git.
 - Plik eksportu (`Ustawienia → Backup i odzyskiwanie → Eksport i import`, `agentbox export`) zawiera wartości MCP zwykłym tekstem; ma uprawnienia 0600 — przenieś go bezpośrednio i usuń po imporcie.
 - Usunięcie projektu nigdy nie usuwa jego folderu; sprzątanie obejmuje wyłącznie pozycje z manifestów Agentbox.
+- Usunięty skill trafia do kosza biblioteki na 7 dni, a poprzednia wersja każdego pliku MCP zmienianego w projekcie — do `backups/mcp/` (20 kopii na plik, 0600).
+- `agentbox mcp env <serwer> <klucz>` przenosi wskazany token z `mcp.json` do `~/.config/agentbox/mcp.env` (0600); projekty dostają wtedy `${ZMIENNA}` zamiast wartości. Agentbox nie robi tego sam — co jest sekretem, decydujesz ty.
+- Git biblioteki (`agentbox git …`) jest opcjonalny i obejmuje tylko `skills/`, `catalog.json` i `docs.json`. `mcp.json`, projekty, wybory i backupy nie trafiają do repozytorium.

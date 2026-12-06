@@ -51,6 +51,7 @@ public enum AgentboxCommand {
         let rest = Array(args.dropFirst())
         switch command {
         case "list":
+            if wantsJSON(args) { return try json(try await service.listSkills()) }
             return try await service.listSkills().map { "\($0.id)\t\($0.tags.joined(separator: ","))\t\($0.source.kind.rawValue)" }
         case "new" where rest.count >= 1:
             // `--file -` reads standard input, so a skill can be piped in from an editor or another
@@ -77,7 +78,7 @@ public enum AgentboxCommand {
                 let result = try await service.addGitCollection(url: value, subpath: subpath, branch: branch, id: id)
                 var lines = ["Dodano \(result.imported.count): \(result.imported.map(\.id).joined(separator: ", "))"]
                 if !result.skipped.isEmpty { lines.append("Pominięto \(result.skipped.count): " + result.skipped.map { "\($0.id) (\($0.reason))" }.joined(separator: "; ")) }
-                return lines
+                return lines + (await auditLines(result.imported.map(\.id), service: service))
             }
             return ["Dodano \(try await service.addLocal(path: value, id: id).id)"]
         case "tag":
@@ -96,7 +97,7 @@ public enum AgentboxCommand {
             let plan = try await service.previewSkillUpdates(ids: target == "--all" ? nil : [target])
             if args.contains("--dry-run") { return updatePreviewLines(plan) }
             let updated = try await service.applySkillUpdates(plan.updates)
-            let lines = updateLines(SkillUpdateResult(updated: updated, failed: plan.failed, unchanged: plan.unchanged))
+            let lines = updateLines(SkillUpdateResult(updated: updated, failed: plan.failed, unchanged: plan.unchanged)) + (await auditLines(updated.map(\.id), service: service))
             // A skill whose repository could not be reached was not updated; automation must see that.
             guard plan.failed.isEmpty else { throw PartialFailure(lines: lines, errorDescription: "nie udało się zaktualizować \(PolishNoun.skillGenitive(plan.failed.count))") }
             return lines
@@ -153,7 +154,7 @@ public enum AgentboxCommand {
         case "project": return try await project(rest, service: service, args: args)
         case "sync": return try await sync(rest, service: service, args: args, home: home, environment: environment)
         case "refresh": return try await refresh(service: service)
-        case "mcp": return try await mcp(rest, service: service, args: args)
+        case "mcp": return try await mcp(rest, service: service, args: args, home: home)
         case "docs": return try await docs(rest, service: service, args: args)
         case "plugin", "plugins": return try await plugin(rest, service: service, args: args)
         case "backup": return try await backup(rest, service: service, args: args)
@@ -161,6 +162,11 @@ public enum AgentboxCommand {
         case "library": return try await library(rest, service: service, home: home, environment: environment)
         case "export": return try await export(rest, service: service, args: args)
         case "import": return try await importExport(rest, service: service, args: args)
+        case "trash": return try await trash(rest, service: service, args: args)
+        case "analyze": return try await analyze(rest, service: service, args: args, home: home)
+        case "audit": return try await audit(rest, service: service, args: args)
+        case "git": return try await gitCommand(rest, service: service, args: args)
+        case "builtin-skill": return try await builtinSkill(service: service, args: args)
         case "completion" where rest == ["zsh"]: return [zshCompletion()]
         default: throw UsageError("Nieznana komenda: \(command)\n\n" + help)
         }

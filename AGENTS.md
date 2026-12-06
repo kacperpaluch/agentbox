@@ -65,7 +65,8 @@ Do not commit `.build/` or generated `dist/` artifacts. DMG files belong in GitH
 - When adding persisted fields, provide backward-compatible decoding through defaults, optionals, or an explicit migration.
 - Do not silently discard malformed or unknown user data.
 - Preserve atomic writes and create recovery snapshots before mutating library metadata.
-- The library has no Git backup. It was removed in 0.18.0; `backups/full/` plus `.agentbox-snapshots/` are the whole recovery story. Do not describe the library as backed up to a remote, and do not reintroduce one without deciding first what must stay out of it — `projects.local.json` describes this Mac only, and `mcp-secrets.json` holds unencrypted secrets.
+- Git for the library is opt-in (`agentbox git init|push|pull|status`, 0.54.0) and its `.gitignore` is an allow-list Agentbox writes: only `skills/`, `catalog.json` and `docs.json` are tracked. `projects.local.json` and `selections.json` describe this Mac, `mcp.json`/`mcp-secrets.json` hold tokens, and anything else in the folder (a hand-made `mcp.json.bak`) stays out by default. Do not widen the allow-list without deciding what the new file can expose. `git pull` refuses local changes, takes a snapshot first and resets if the result does not validate.
+- Recovery is `backups/full/`, `.agentbox-snapshots/`, `.agentbox-trash/` (deleted skills with their catalog records, 7 days) and `backups/mcp/` (the previous version of each client MCP file Agentbox replaced, 20 per file). A skill deletion moves the folder into the trash; do not reintroduce a removal that cannot be undone.
 
 ## Secrets and MCP safety
 
@@ -75,7 +76,8 @@ Do not commit `.build/` or generated `dist/` artifacts. DMG files belong in GitH
 - Imported MCP values are classified two ways today: a `${VAR}` value becomes a reference to a system variable, everything else is stored as a local value **inside `mcp.json`**. The separate "local secret" class was dropped in 0.18.0. Do not describe a third option that no longer exists, and do not move values into `mcp-secrets.json` automatically — an automatic decision about what is a secret is exactly what the removed classification existed to avoid.
 - Because `mcp.json` can therefore hold a token, it is treated as secret-bearing wherever it is written or copied: 0600 on the file, 0700 on `.agentbox-snapshots/` and `backups/`, and the same on every copy inside them. `Store.restrictIfSensitive` is the single place that decides this; new files that can hold user values belong on its list.
 - The operation history (`~/Library/Application Support/Agentbox/operation-log.json`, written by `OperationLogFile`) quotes error messages, which can quote configuration. It is 0600 in a 0700 folder and lives outside the library on purpose: a file written inside the watched library would wake the watcher, whose reload can record an entry and write it again.
-- Treat automatic secret detection as a suggestion, not an authoritative decision.
+- Treat automatic secret detection as a suggestion, not an authoritative decision. `agentbox mcp env <server> <key>` moves only the value the user names into `~/.config/agentbox/mcp.env` (0600 in 0700) and leaves a `${VAR}` reference; nothing converts values on its own.
+- `backups/mcp/` copies of project MCP files can hold tokens: 0600 files in 0700 folders, written by `MCPHistory`, never leaving this Mac.
 - Preserve manual MCP entries in project files. A naming conflict with an unmanaged entry must stop synchronization instead of overwriting it.
 - Generated project configurations may contain resolved secrets. Maintain `.git/info/exclude` protection and visible warnings, while remembering that already tracked files are not protected by exclude rules.
 
@@ -102,7 +104,8 @@ These rules exist because a review of 0.24.0 found the same mistake in a dozen p
 - Never delete directories that are not listed in an Agentbox manifest.
 - Never overwrite or remove work done in a project: a managed skill copy, MCP entry or `AGENTS.md` that holds neither what Agentbox last wrote nor what it would write now stops the synchronization, unless the user chose `--overwrite`. A new kind of managed file needs a recorded digest and the same check.
 - A project's skills go to `.claude/skills` and the shared `.agents/skills`; resolve folders through `SkillboxService.skillTargets`, never per client. Agentbox does not write a project's `CLAUDE.md`.
-- The rollback copy taken before a project write is transient: it lives in a temporary directory and is removed once the operation ends, successfully or not. Agentbox keeps no backup history inside project folders — the library is the source of truth and `unsyncProject` plus a re-sync reproduces any project state.
+- The rollback copy taken before a project write is transient: it lives in a temporary directory and is removed once the operation ends, successfully or not. Agentbox keeps no backup history inside project folders — the library is the source of truth and `unsyncProject` plus a re-sync reproduces any project state. After a successful write the previous client MCP files are copied to `<library>/backups/mcp/`, outside the project; `mcp restore` puts one back and the next sync treats it as changed in the project.
+- An unmanaged MCP entry identical to what Agentbox would write (JSON clients) is taken over instead of blocking; a different one still stops the sync. TOML clients keep the conflict, because taking over would mean rewriting the user's text outside the managed block.
 - Add a regression test whenever synchronization ownership, backup, rollback, or manifest behavior changes.
 
 ## Testing expectations

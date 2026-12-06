@@ -411,8 +411,8 @@ public actor SkillboxService {
         if let missing = ids.first(where: { id in !catalog.skills.contains(where: { $0.id == id }) }) {
             throw SkillboxError.skillNotFound(missing)
         }
-        var directories: [URL] = []
-        for id in ids { directories.append(try await skillDirectory(id)) }
+        var directories: [(skill: Skill, url: URL)] = []
+        for skill in catalog.skills where ids.contains(skill.id) { directories.append((skill, try await skillDirectory(skill.id))) }
         catalog.skills.removeAll { ids.contains($0.id) }
         // One pass over every place — projects, parent folders and this Mac alike. Before selections
         // lived in one map this needed two loops that had to be kept in step.
@@ -424,22 +424,28 @@ public actor SkillboxService {
         for key in projects.selections.keys {
             projects.selections[key]?.skillIDs.removeAll { ids.contains($0) }
         }
-        // The directories move aside first and are dropped only once the metadata write succeeded,
-        // so a failed save puts the library back exactly as it was.
-        let scratch = Self.scratchDirectory()
-        try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
+        // The directories move into a trash batch, each with its catalog record, so the deletion
+        // can be undone for `trashRetentionDays`. A failed save moves them back and drops the batch,
+        // leaving the library exactly as it was.
+        let batch = try newTrashBatch()
         var moved: [(from: URL, to: URL)] = []
         do {
-            for directory in directories where fm.fileExists(atPath: directory.path) {
-                let aside = scratch.appending(path: directory.lastPathComponent)
+            for (skill, directory) in directories where fm.fileExists(atPath: directory.path) {
+                let aside = try trashEntry(for: skill, in: batch)
                 try fm.moveItem(at: directory, to: aside)
                 moved.append((directory, aside))
             }
             try await store.save(catalog, projects)
         } catch {
-            throw Self.restoring(moved, after: error, scratch: scratch)
+            throw Self.restoring(moved, after: error, scratch: batch)
         }
-        try? fm.removeItem(at: scratch)
+        // Skills deleted without a folder on disk leave an entry with nothing to restore.
+        for (skill, directory) in directories where !moved.contains(where: { $0.from == directory }) {
+            try? fm.removeItem(at: batch.appending(path: skill.id))
+        }
+        if (try? fm.contentsOfDirectory(atPath: batch.path).isEmpty) == true { try? fm.removeItem(at: batch) }
+        // Expiry is housekeeping: failing to drop an old batch must not fail a deletion that succeeded.
+        try? purgeExpiredTrash()
     }
 
     @discardableResult

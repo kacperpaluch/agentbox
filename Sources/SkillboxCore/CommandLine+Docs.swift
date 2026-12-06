@@ -6,6 +6,7 @@ extension AgentboxCommand {
         switch action {
         case "list":
             let config = try await service.docsConfiguration()
+            if wantsJSON(args) { return try json(config.docs.sorted { $0.name < $1.name }) }
             return config.docs.sorted { $0.name < $1.name }.map { "\($0.id)\t\($0.tags.joined(separator: ","))\t\($0.content.count) znaków" }
         // The text alone, ready for `docs edit --file -`. Printing a line ends it with a newline, so
         // the document's own last one is left out and a round trip changes nothing.
