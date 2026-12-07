@@ -118,12 +118,12 @@ extension SkillboxService {
         let selected = (catalog.claudePlugins ?? []).filter { ids.contains($0.id) }
         guard !selected.isEmpty else { return }
         // Claude Code's CLI needs about 3.5 s per plugin even when it is already installed, and this
-        // runs for every project on every synchronization. The project's own settings files already
-        // say what it declares — the same answer `previewClaudePlugins` gives — so only a plugin that
-        // is genuinely missing costs a process. Fifty projects sharing one plugin used to spend three
-        // minutes reinstalling what was already there.
-        let installed = try claudePlugins(projectPath: projectPath)
-        let missing = selected.filter { !Self.isDeclared($0, among: installed) }
+        // runs for every project on every synchronization. The project's settings and Claude's own
+        // install record already answer the question — the same answer `previewClaudePlugins`
+        // gives — so only a plugin that is genuinely missing costs a process.
+        let declared = try claudePlugins(projectPath: projectPath)
+        let present = try installedClaudePlugins(projectPath: projectPath)
+        let missing = selected.filter { !Self.isReady($0, declared: declared, present: present) }
         guard !missing.isEmpty else { return }
         let project = URL(fileURLWithPath: projectPath).standardizedFileURL
         let snapshot = try FileRollback(files: Self.claudeSettingsFiles(project))
@@ -143,10 +143,41 @@ extension SkillboxService {
     public func previewClaudePlugins(projectPath: String, ids: [UUID]) async throws -> [ClaudePluginPreview] {
         let selected = (try await store.catalog().claudePlugins ?? []).filter { ids.contains($0.id) }
         guard !selected.isEmpty else { return [] }
-        let installed = try claudePlugins(projectPath: projectPath)
+        let declared = try claudePlugins(projectPath: projectPath)
+        let present = try installedClaudePlugins(projectPath: projectPath)
         return selected
-            .map { ClaudePluginPreview(id: $0.id, name: $0.name, plugin: $0.plugin, scope: $0.scope, isInstalled: Self.isDeclared($0, among: installed)) }
+            .map { ClaudePluginPreview(id: $0.id, name: $0.name, plugin: $0.plugin, scope: $0.scope, isInstalled: Self.isReady($0, declared: declared, present: present)) }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// A declaration in `settings.json` travels with the project (Git, another Mac, a copy), but the
+    /// plugin itself lives in Claude Code's cache on this Mac. Only both together are a working
+    /// plugin, so a declared one missing from the install record still goes to `claude plugin install`.
+    /// A plugin switched off in settings is left alone: installing it again could switch it back on.
+    static func isReady(_ definition: ClaudePluginDefinition, declared: [ClaudePlugin], present: [ClaudePlugin]) -> Bool {
+        guard isDeclared(definition, among: declared) else { return false }
+        return isDeclared(definition, among: present) || isDeclared(definition, among: declared.filter { !$0.enabled })
+    }
+
+    /// The plugins Claude Code recorded as installed for this project in
+    /// `~/.claude/plugins/installed_plugins.json`. No file means nothing is installed on this Mac.
+    func installedClaudePlugins(projectPath: String) throws -> [ClaudePlugin] {
+        let file = claudeHome.appending(path: ".claude/plugins/installed_plugins.json")
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        guard let root = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any],
+              let plugins = root["plugins"] as? [String: Any] else {
+            throw SkillboxError.invalidInput("\(file.path) ma nieznany format")
+        }
+        // Claude records the real path (/tmp is /private/tmp), so both sides are resolved.
+        let project = URL(fileURLWithPath: projectPath).resolvingSymlinksInPath().path
+        return plugins.flatMap { name, value -> [ClaudePlugin] in
+            ((value as? [[String: Any]]) ?? []).compactMap { entry in
+                guard let path = entry["projectPath"] as? String,
+                      URL(fileURLWithPath: path).resolvingSymlinksInPath().path == project,
+                      let scope = (entry["scope"] as? String).flatMap(ClaudePluginScope.init(rawValue:)) else { return nil }
+                return ClaudePlugin(id: name, scope: scope, enabled: true)
+            }
+        }
     }
 
     /// Claude Code keys its settings by `plugin@marketplace`, but a definition may name only the

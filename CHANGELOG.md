@@ -6,6 +6,12 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.54.2] - 2026-12-07
+
+### Poprawiono
+
+- Synchronizacja projektu instaluje plugin Claude także wtedy, gdy `.claude/settings.json` już go deklaruje, ale Claude Code nie zainstalował go na tym Macu (np. projekt sklonowany z Gita albo deklaracja wpisana przez inne narzędzie). Dotąd sama deklaracja wystarczała, żeby plugin uznać za zainstalowany, i `claude plugin install` nigdy się nie uruchamiało. Podgląd i plakietka projektu liczą taki plugin jako brakujący.
+
 ## [0.54.1] - 2026-12-06
 
 ### Poprawiono
@@ -1231,7 +1237,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.54.1...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.54.2...HEAD
+[0.54.2]: https://github.com/kacperpaluch/agentbox/compare/v0.54.1...v0.54.2
 [0.54.1]: https://github.com/kacperpaluch/agentbox/compare/v0.54.0...v0.54.1
 [0.54.0]: https://github.com/kacperpaluch/agentbox/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/kacperpaluch/agentbox/compare/v0.52.0...v0.53.0

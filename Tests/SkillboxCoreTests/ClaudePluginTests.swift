@@ -4,7 +4,15 @@ import XCTest
 final class ClaudePluginTests: AgentboxTestCase {
     private func makeService() throws -> (SkillboxService, URL) {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        return (try SkillboxService(root: root.appending(path: "data")), root)
+        return (try SkillboxService(root: root.appending(path: "data"), claudeHome: root), root)
+    }
+
+    /// What Claude Code writes after `claude plugin install --scope project` in `projectURL`.
+    private func recordInstall(_ plugin: String, in projectURL: URL, home: URL) throws {
+        let folder = home.appending(path: ".claude/plugins")
+        try makeFolder(folder)
+        let record: [String: Any] = ["version": 2, "plugins": [plugin: [["scope": "project", "projectPath": projectURL.path]]]]
+        try JSONSerialization.data(withJSONObject: record).write(to: folder.appending(path: "installed_plugins.json"))
     }
 
     private func makeFolder(_ url: URL) throws {
@@ -65,6 +73,7 @@ final class ClaudePluginTests: AgentboxTestCase {
         try makeFolder(projectURL.appending(path: ".claude"))
         let settings = projectURL.appending(path: ".claude/settings.json")
         try #"{"enabledPlugins":{"ghost@nowhere":true}}"#.write(to: settings, atomically: true, encoding: .utf8)
+        try recordInstall("ghost@nowhere", in: projectURL, home: root)
         let project = try await service.addProject(name: "project", path: projectURL.path, tools: [.claude])
         let definition = ClaudePluginDefinition(name: "ghost", marketplace: "", plugin: "ghost@nowhere")
         try await service.addLibraryClaudePlugin(definition)
@@ -188,6 +197,11 @@ final class ClaudePluginTests: AgentboxTestCase {
         try #"{"enabledPlugins": {"seo@vendor-seo": true}}"#
             .write(to: projectURL.appending(path: ".claude/settings.json"), atomically: true, encoding: .utf8)
 
+        // Declared (from Git, another Mac) but never installed here: still work for `claude plugin install`.
+        let declaredOnly = try await service.previewProjectSync(projectID: project.id)
+        XCTAssertEqual(declaredOnly.missingPlugins.map(\.name), ["seo"])
+
+        try recordInstall("seo@vendor-seo", in: projectURL, home: root)
         let applied = try await service.previewProjectSync(projectID: project.id)
         XCTAssertTrue(applied.missingPlugins.isEmpty)
         XCTAssertEqual(applied.plugins.map(\.isInstalled), [true])
@@ -209,6 +223,23 @@ final class ClaudePluginTests: AgentboxTestCase {
         let installed = [ClaudePlugin(id: "seo@vendor-seo", scope: .project, enabled: false)]
 
         XCTAssertTrue(SkillboxService.isDeclared(definition, among: installed))
+        XCTAssertTrue(SkillboxService.isReady(definition, declared: installed, present: []))
+        // Installed for this project but no longer declared: install again so the declaration returns.
+        XCTAssertFalse(SkillboxService.isReady(definition, declared: [], present: [ClaudePlugin(id: "seo@vendor-seo", scope: .project, enabled: true)]))
+    }
+
+    func testOnlyThisProjectsEntriesInClaudesInstallRecordCount() async throws {
+        let (service, root) = try makeService()
+        let projectURL = root.appending(path: "project")
+        try makeFolder(projectURL)
+        try recordInstall("seo@vendor-seo", in: root.appending(path: "other"), home: root)
+
+        let mine = try await service.installedClaudePlugins(projectPath: projectURL.path)
+        XCTAssertTrue(mine.isEmpty)
+
+        try recordInstall("seo@vendor-seo", in: projectURL, home: root)
+        let after = try await service.installedClaudePlugins(projectPath: projectURL.path)
+        XCTAssertEqual(after, [ClaudePlugin(id: "seo@vendor-seo", scope: .project, enabled: true)])
     }
 
     // MARK: Rollback

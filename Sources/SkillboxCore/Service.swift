@@ -3,8 +3,13 @@ import Foundation
 public actor SkillboxService {
     public let store: SkillboxStore
     private let fm = FileManager.default
+    /// Home whose `~/.claude/plugins` records what Claude Code really installed; tests pass a temporary one.
+    let claudeHome: URL
 
-    public init(root: URL? = nil) throws { store = try SkillboxStore(root: root) }
+    public init(root: URL? = nil, claudeHome: URL = FileManager.default.homeDirectoryForCurrentUser) throws {
+        store = try SkillboxStore(root: root)
+        self.claudeHome = claudeHome
+    }
 
     public static func isExistingLibrary(at url: URL) -> Bool {
         let fm = FileManager.default
