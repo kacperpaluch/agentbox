@@ -9,6 +9,8 @@ public struct MCPCheckResult: Codable, Hashable, Sendable {
     }
     public var server: String
     public var problems: [Problem]
+    /// What the server answered when started, after `--live`.
+    public var tools: MCPToolsReport?
     public var hasErrors: Bool { problems.contains { $0.severity == .error } }
 }
 
@@ -61,5 +63,22 @@ extension SkillboxService {
             results.append(MCPCheckResult(server: server.name, problems: problems))
         }
         return results
+    }
+}
+
+extension SkillboxService {
+    /// The live answers folded into the static results, one entry per server: a server that could
+    /// not be asked is an error, and a tool that changed since it was accepted is a warning.
+    public static func merging(live: [MCPToolsReport], into results: [MCPCheckResult]) -> [MCPCheckResult] {
+        results.map { result in
+            guard let report = live.first(where: { $0.server == result.server }) else { return result }
+            var merged = result
+            merged.tools = report
+            if let error = report.error { merged.problems.append(.init(severity: .error, message: "na żywo: \(error)")) }
+            if !report.changes.isEmpty {
+                merged.problems.append(.init(severity: .warning, message: "narzędzia zmieniły się od ostatniego przyjęcia: \(report.changes.joined(separator: ", "))"))
+            }
+            return merged
+        }
     }
 }

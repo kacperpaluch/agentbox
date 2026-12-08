@@ -93,13 +93,24 @@ public enum AgentboxCommand {
             let changed = try await service.renameTag(rest[1], to: rest[2])
             return ["Zmieniono \(rest[1]) na \(changed.name): skille \(changed.skills), serwery \(changed.servers), dokumenty \(changed.docs)"]
         case "update":
-            guard let target = rest.first else { throw UsageError(usage("update")) }
-            let plan = try await service.previewSkillUpdates(ids: target == "--all" ? nil : [target])
+            guard let target = positionals(rest).first ?? (args.contains("--all") ? "--all" : nil) else { throw UsageError(usage("update")) }
+            let plan = try await service.previewSkillUpdates(ids: target == "--all" ? nil : [target], overwrite: args.contains("--overwrite"))
             if args.contains("--dry-run") { return updatePreviewLines(plan) }
-            let updated = try await service.applySkillUpdates(plan.updates)
-            let lines = updateLines(SkillUpdateResult(updated: updated, failed: plan.failed, unchanged: plan.unchanged)) + (await auditLines(updated.map(\.id), service: service))
+            // A critical finding waits for an explicit `--accept-audit`, like the unticked box in the window.
+            let accepting = args.contains("--accept-audit")
+            let accepted = plan.updates.filter { accepting || !$0.isBlocked }
+            let updated = try await service.applySkillUpdates(accepted)
+            try await service.recordUpstream(plan.scans, markingNewAsSeen: true)
+            let blocked = accepting ? [] : plan.blocked
+            let lines = updateLines(SkillUpdateResult(updated: updated, failed: plan.failed, unchanged: plan.unchanged))
+                + accepted.filter(\.mergedLocalChanges).map { "  \($0.id): zachowano zmiany z biblioteki, scalone ze źródłem" }
+                + accepted.flatMap { auditFindingLines($0.findings) }
+                + blocked.map { "✗ \($0.id) — krytyczne znaleziska audytu: \($0.findings.filter { $0.severity == .critical }.count); przejrzyj: agentbox update \($0.id) --dry-run, przyjmij: --accept-audit" }
+                + upstreamLines(plan)
             // A skill whose repository could not be reached was not updated; automation must see that.
-            guard plan.failed.isEmpty else { throw PartialFailure(lines: lines, errorDescription: "nie udało się zaktualizować \(PolishNoun.skillGenitive(plan.failed.count))") }
+            guard plan.failed.isEmpty, blocked.isEmpty else {
+                throw PartialFailure(lines: lines, errorDescription: "nie zaktualizowano \(PolishNoun.skillGenitive(plan.failed.count + blocked.count))")
+            }
             return lines
         case "delete" where rest.count == 1:
             try await service.deleteSkill(skillID: rest[0])
@@ -132,10 +143,10 @@ public enum AgentboxCommand {
             guard !drifted.isEmpty else { return ["Żaden zarządzany skill nie zmienił się na Tym Macu"] }
             guard args.contains("--yes") else {
                 return ["Zmienione na Tym Macu: \(drifted.count)"]
-                    + drifted.map { "  \($0.skillID)\t\($0.tool.rawValue)\t\($0.path)\($0.isGitBacked ? "\t(z Git — zmień repozytorium źródłowe)" : "")" }
+                    + drifted.map { "  \($0.skillID)\t\($0.tool.rawValue)\t\($0.path)\($0.isGitBacked ? "\t(z Git — aktualizacja scali tę zmianę ze źródłem)" : "")" }
                     + ["Dodaj --yes, aby zastąpić kopie w bibliotece wersjami z Tego Maca."]
             }
-            let adopted = try await service.adoptSkillChanges(drifted.filter { !$0.isGitBacked })
+            let adopted = try await service.adoptSkillChanges(drifted)
             return ["Przejęto zmiany: \(adopted.map(\.id).joined(separator: ", "))"]
         case "global": throw UsageError(help(under: ["global"]))
         case "tools":
@@ -165,6 +176,7 @@ public enum AgentboxCommand {
         case "trash": return try await trash(rest, service: service, args: args)
         case "analyze": return try await analyze(rest, service: service, args: args, home: home)
         case "audit": return try await audit(rest, service: service, args: args)
+        case "lint": return try await lint(rest, service: service, args: args)
         case "git": return try await gitCommand(rest, service: service, args: args)
         case "builtin-skill": return try await builtinSkill(service: service, args: args)
         case "completion" where rest == ["zsh"]: return [zshCompletion()]

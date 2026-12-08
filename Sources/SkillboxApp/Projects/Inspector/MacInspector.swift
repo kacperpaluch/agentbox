@@ -42,10 +42,10 @@ struct MacInspector: View {
                                 }
                             }
                             ForEach(drifted) { item in
-                                Label("\(item.skillName) · \(item.tool.rawValue): zmiana w kopii, synchronizacja ją nadpisze\(item.isGitBacked ? " (skill z Git — zmień repozytorium źródłowe)" : "")", systemImage: "exclamationmark.triangle")
+                                Label("\(item.skillName) · \(item.tool.rawValue): zmiana w kopii, synchronizacja ją nadpisze", systemImage: "exclamationmark.triangle")
                                     .foregroundStyle(.orange).help(item.path)
                             }
-                            if drifted.contains(where: { !$0.isGitBacked }) {
+                            if !drifted.isEmpty {
                                 Button("Przejmij zmiany do biblioteki…") { confirmingAdopt = true }.disabled(model.isWorking)
                             }
                             ForEach(docPreviews, id: \.tool) { item in
@@ -75,7 +75,7 @@ struct MacInspector: View {
         }
         .confirmationDialog("Przejąć zmiany z Tego Maca do biblioteki?", isPresented: $confirmingAdopt) {
             Button("Przejmij zmiany", role: .destructive) {
-                Task { if !(await model.adoptGlobalChanges(drifted.filter { !$0.isGitBacked })) { error = model.message }; await refresh() }
+                Task { if !(await model.adoptGlobalChanges(drifted)) { error = model.message }; await refresh() }
             }
             Button("Anuluj", role: .cancel) {}
         } message: { Text("Kopie w bibliotece zostaną zastąpione wersjami z katalogów użytkownika. Projekty z tymi skillami dostaną zmianę przy synchronizacji.") }

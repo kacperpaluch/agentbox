@@ -24,10 +24,19 @@ enum ProcessRunner {
     }
 
     static func run(_ executable: String, _ arguments: [String], cwd: URL? = nil, timeout: TimeInterval = 120) throws -> String {
+        let result = try execute(executable, arguments, cwd: cwd, timeout: timeout)
+        let output = String(decoding: result.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard result.status == 0 else { throw SkillboxError.commandFailed(redacted(output)) }
+        return output
+    }
+
+    /// The exit status and raw output, for a program whose non-zero status is an answer rather than
+    /// a failure — `git merge-file` returns the number of conflicts.
+    static func execute(_ executable: String, _ arguments: [String], cwd: URL? = nil, environment: [String: String]? = nil, timeout: TimeInterval = 120) throws -> (status: Int32, output: Data) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments; process.currentDirectoryURL = cwd
-        process.environment = nonInteractiveEnvironment()
+        process.environment = environment ?? nonInteractiveEnvironment()
         process.standardInput = FileHandle.nullDevice
         let pipe = Pipe(); process.standardOutput = pipe; process.standardError = pipe
         let exited = DispatchSemaphore(value: 0)
@@ -51,9 +60,7 @@ enum ProcessRunner {
             throw SkillboxError.commandFailed("przekroczono limit \(Int(timeout)) s: \(redacted(([executable] + arguments).joined(separator: " ")))")
         }
         process.waitUntilExit()
-        let output = String(decoding: buffer.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard process.terminationStatus == 0 else { throw SkillboxError.commandFailed(redacted(output)) }
-        return output
+        return (process.terminationStatus, buffer.data)
     }
 
     /// The text with any password or token embedded in a URL masked.

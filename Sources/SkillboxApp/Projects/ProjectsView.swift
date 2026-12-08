@@ -81,6 +81,12 @@ struct ProjectsView: View {
             projectTable
         }
         .navigationTitle("Projekty")
+        // `Narzędzia → Synchronizuj wszystkie projekty…` from the menu bar, also when it opened this section.
+        .onChange(of: model.requestsSyncAll, initial: true) {
+            guard model.requestsSyncAll else { return }
+            model.requestsSyncAll = false
+            syncScope = SyncScope(ids: nil, title: "Synchronizacja wszystkich projektów")
+        }
         .inspector(isPresented: $showInspector) {
             inspector.inspectorColumnWidth(min: 330, ideal: 400, max: 560)
         }

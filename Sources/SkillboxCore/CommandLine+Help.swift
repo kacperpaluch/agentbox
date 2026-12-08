@@ -41,12 +41,12 @@ extension AgentboxCommand {
         CommandSpec("list", "[--json]", "Skille w bibliotece: identyfikator, tagi, źródło"),
         CommandSpec("add", "<folder|git-url> [--path podfolder] [--branch main] [--id nazwa]", "Dodaje skill z dysku albo wszystkie skille z repozytorium Git"),
         CommandSpec("new", "<id> [--name x] [--description y] [--tags a,b] [--file plik|-]", "Tworzy skill w bibliotece"),
-        CommandSpec("edit", "<skill> --file plik|-", "Zastępuje SKILL.md skilla lokalnego"),
-        CommandSpec("attach", "<skill> <plik|folder...> [--replace]", "Dodaje pliki i foldery do skilla lokalnego"),
+        CommandSpec("edit", "<skill> --file plik|-", "Zastępuje SKILL.md skilla; w skillu z Git aktualizacja scali zmianę ze źródłem"),
+        CommandSpec("attach", "<skill> <plik|folder...> [--replace]", "Dodaje pliki i foldery do skilla"),
         CommandSpec("files", "<skill>", "Pliki dodatkowe skilla: ścieżka, rozmiar, wykonywalność"),
         CommandSpec("tag", "<skill> <tag...>", "Zastępuje tagi skilla"),
         CommandSpec("tags", "[rename <stary> <nowy>]", "Tagi z liczbą użyć; rename zmienia nazwę wszędzie naraz"),
-        CommandSpec("update", "<skill|--all> [--dry-run]", "Aktualizuje skille z Git (z --dry-run tylko pokazuje różnice)"),
+        CommandSpec("update", "<skill|--all> [--dry-run] [--overwrite] [--accept-audit]", "Aktualizuje skille, scalając zmiany z biblioteki ze źródłem; --dry-run pokazuje różnice, audyt i nowe skille w repozytoriach"),
         CommandSpec("delete", "<skill...>", "Usuwa skille z biblioteki i ich przypisania; skille są w koszu 7 dni"),
         CommandSpec("usage", "<skill>", "Gdzie skill faktycznie trafia"),
         CommandSpec("adopt-library", "[--yes]", "Dodaje do katalogu foldery skilli zapisane wprost w bibliotece"),
@@ -54,8 +54,9 @@ extension AgentboxCommand {
         CommandSpec("refresh", "Aktualizacje skilli, pełny backup i synchronizacja wszystkich projektów"),
         CommandSpec("export", "<plik.zip> [--all] [--skills a,b] [--servers a,b] [--docs a,b] [--plugins a,b]", "Zapisuje wybrane skille, serwery MCP, dokumenty i pluginy do jednego pliku; wartości MCP wprost"),
         CommandSpec("import", "<plik.zip> [--skills a,b] [--servers a,b] [--docs a,b] [--plugins a,b] [--replace] [--dry-run]", "Dodaje zawartość pliku eksportu; to, co już jest w bibliotece, pomija, chyba że --replace"),
-        CommandSpec("analyze", "[projekt] [--days 30] [--json]", "Koszt kontekstu skilli w każdym projekcie i ich użycie z logów Claude Code"),
+        CommandSpec("analyze", "[projekt] [--days 30] [--json]", "Koszt kontekstu skilli, budżet listy Claude Code i użycie z logów Claude Code i Codex"),
         CommandSpec("audit", "[skill...] [--json]", "Szuka w skillach groźnych wzorców: skrypty z sieci, ukryte znaki, czytanie kluczy"),
+        CommandSpec("lint", "[skill...] [--json]", "Jakość SKILL.md: nazwa, opis i to, kiedy użyć, długość, ukryte pliki"),
         CommandSpec("builtin-skill", "[--replace]", "Dodaje albo odświeża w bibliotece skill agentbox do pracy z Agentboxem z rozmowy"),
         CommandSpec("completion", "zsh", "Skrypt podpowiadania komend dla zsh"),
 
@@ -83,7 +84,7 @@ extension AgentboxCommand {
         CommandSpec("global adopt-changes", "[--yes]", "Przejmuje do biblioteki skille zmienione w katalogach użytkownika"),
 
         CommandSpec("mcp list", "[--json]", "Serwery MCP w bibliotece; w JSON nazwy zmiennych, bez wartości"),
-        CommandSpec("mcp check", "[--json]", "Sprawdza zmienne, programy, adresy, przypisania i synchronizację serwerów, bez uruchamiania ich"),
+        CommandSpec("mcp check", "[--live] [--accept-tools] [--json]", "Sprawdza zmienne, programy, adresy i synchronizację; --live uruchamia serwery, liczy tokeny narzędzi i wykrywa ich zmiany"),
         CommandSpec("mcp env", "<serwer> <klucz> [--var NAZWA]", "Przenosi wskazaną wartość z mcp.json do ~/.config/agentbox/mcp.env; projekty dostają ${NAZWA}"),
         CommandSpec("mcp backups", "[projekt] [--json]", "Kopie plików MCP sprzed zmian Agentboxa (20 na plik)"),
         CommandSpec("mcp restore", "<id>", "Przywraca plik MCP z kopii; bieżąca wersja też trafia do kopii"),
@@ -170,7 +171,7 @@ extension AgentboxCommand {
         }.first
         guard let spec = matched else { return }
         let allowed = Set(spec.options)
-        let booleanFlags: Set<String> = ["--yes", "--dry-run", "--clean", "--replace", "--no-watch", "--no-doc", "--sync", "--all", "--overwrite", "--help", "--json"]
+        let booleanFlags: Set<String> = ["--yes", "--dry-run", "--clean", "--replace", "--no-watch", "--no-doc", "--sync", "--all", "--overwrite", "--help", "--json", "--accept-audit", "--live", "--accept-tools"]
         var index = 0
         while index < args.count {
             let arg = args[index]

@@ -19,9 +19,8 @@ public struct DriftedSkill: Identifiable, Hashable, Sendable {
     public var tool: Tool
     /// The project's copy — the one that would replace the library's.
     public var path: String
-    /// A Git-backed skill is replaced wholesale by `update`, so anything adopted into it would be
-    /// thrown away at the next update. Reported so the user learns why nothing can be taken from
-    /// here, but never adopted — the same rule the in-app editor already follows.
+    /// A skill from Git. Adopting into it is allowed since 0.55.0 — an update merges the adopted
+    /// edits with the source's changes — and the flag only lets the list say so.
     public var isGitBacked: Bool
     /// Both sides as they were when this was listed. Adoption compares them again before writing,
     /// so a library edited in the meantime is never overwritten by a stale proposal.
@@ -120,9 +119,6 @@ extension SkillboxService {
         for id in grouped.keys.sorted() {
             let sources = grouped[id] ?? []
             guard let index = catalog.skills.firstIndex(where: { $0.id == id }) else { throw SkillboxError.skillNotFound(id) }
-            guard catalog.skills[index].source.kind == .local else {
-                throw SkillboxError.invalidSkill("skill \(id) pochodzi z Git — wprowadź zmianę w repozytorium źródłowym, bo aktualizacja i tak zastąpi kopię w bibliotece")
-            }
             // Two projects that changed the same skill differently cannot both be right, and taking
             // whichever came last would silently throw the other away.
             guard Set(sources.map(\.projectDigest)).count == 1 else {

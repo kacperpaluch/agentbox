@@ -69,6 +69,7 @@ struct SettingsView: View {
                     Button("Usuń pliki wyłączonych narzędzi z projektów…") { cleaning = true }.disabled(model.isWorking)
                 }
             }.padding(8).frame(maxWidth: .infinity, alignment: .leading) }
+            LibraryGitCard(model: model)
             GroupBox("Folder biblioteki") { VStack(alignment: .leading, spacing: 12) {
                 Text(model.rootPath).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 HStack(alignment: .firstTextBaseline, spacing: Space.section) {

@@ -9,15 +9,20 @@ extension AgentboxCommand {
             if wantsJSON(args) { return try json(config.servers.map(ServerSummary.init)) }
             return config.servers.map { "server\t\($0.name)\t\($0.transport.rawValue)\t\(($0.tags ?? []).joined(separator: ","))" }
         case "check":
-            let results = try await service.checkMCP()
+            var results = try await service.checkMCP()
+            if args.contains("--live") || args.contains("--accept-tools") {
+                results = SkillboxService.merging(live: try await service.checkMCPLive(acceptingTools: args.contains("--accept-tools")), into: results)
+            }
             if wantsJSON(args) { return try json(results) }
             var lines: [String] = []
             for result in results {
-                lines.append("\(result.hasErrors ? "✗" : result.problems.isEmpty ? "✓" : "!") \(result.server)")
+                lines.append("\(result.hasErrors ? "✗" : result.problems.isEmpty ? "✓" : "!") \(result.server)" + (result.tools.map { "\tnarzędzia: \($0.tools.count), ~\($0.tokens) tokenów" } ?? ""))
                 lines += result.problems.map { "    \($0.severity == .error ? "✗" : "!") \($0.message)" }
             }
             let errors = results.filter(\.hasErrors).count
             lines.append("Sprawdzono \(PolishNoun.server(results.count)): błędy w \(errors), ostrzeżenia w \(results.filter { !$0.hasErrors && !$0.problems.isEmpty }.count)")
+            if let total = Optional(results.compactMap(\.tools).reduce(0) { $0 + $1.tokens }), total > 0 { lines.append("Definicje narzędzi: ~\(total) tokenów w każdej sesji, która ma wszystkie te serwery") }
+            if results.contains(where: { !($0.tools?.changes.isEmpty ?? true) }) { lines.append("Zmienione narzędzia przyjmiesz jako nowy stan: agentbox mcp check --accept-tools") }
             guard errors == 0 else { throw PartialFailure(lines: lines, errorDescription: "\(PolishNoun.server(errors)) z błędami") }
             return lines
         case "env" where rest.count >= 3:

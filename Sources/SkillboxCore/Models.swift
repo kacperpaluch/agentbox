@@ -197,9 +197,19 @@ public struct Catalog: Codable, Sendable {
     public var skills: [Skill] = []
     /// Optional for libraries created before 0.19.0.
     public var claudePlugins: [ClaudePluginDefinition]?
+    /// The skill folders each source repository held at the last import or update, so a check can
+    /// tell which ones are new. Optional for libraries written before 0.55.0.
+    public var upstream: [UpstreamRecord]?
     public var storedVersion = StoredVersion()
     public init() {}
-    enum CodingKeys: String, CodingKey { case version, skills, claudePlugins }
+    enum CodingKeys: String, CodingKey { case version, skills, claudePlugins, upstream }
+}
+
+public struct UpstreamRecord: Codable, Hashable, Sendable {
+    public var location: String
+    public var branch: String?
+    /// Folders relative to the repository, `.` for its root.
+    public var known: [String]
 }
 
 public struct ClaudePluginDefinition: Codable, Identifiable, Hashable, Sendable {

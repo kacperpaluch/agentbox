@@ -113,6 +113,9 @@ public actor SkillboxService {
             } catch { skipped.append(SkippedSkill(id: skillID, reason: error.localizedDescription)) }
         }
         guard !imported.isEmpty else { throw SkillboxError.invalidSkill(skipped.first?.reason ?? "nie zaimportowano żadnego skilla") }
+        // The whole repository, not only the folder asked for: its other skills were there at
+        // import and were left out on purpose, so a later check must not offer them as new.
+        Self.recordUpstream([UpstreamScan(location: input.url, branch: input.branch, paths: try Self.skillPaths(in: temp))], in: &catalog, markingNewAsSeen: true)
         let saved = catalog
         try await replacingLibrarySkills(copies) { try await self.store.save(saved) }
         return GitImportResult(imported: imported, skipped: skipped)
@@ -306,14 +309,11 @@ public actor SkillboxService {
     /// Adds scripts and other resources to a skill that lives in the library, and bumps
     /// `updatedAt` so projects holding the skill report as outdated.
     ///
-    /// Local skills only, for the reason `saveSkillMarkdown` gives: a Git update replaces the whole
-    /// directory. An existing name is refused unless `replacing` — the caller asks the user first.
+    /// Skills from Git too: an update merges added files with the source's changes. An existing
+    /// name is refused unless `replacing` — the caller asks the user first.
     public func addSkillFiles(skillID: String, files: [URL], replacing: Bool = false) async throws {
         var catalog = try await store.catalog()
         guard let index = catalog.skills.firstIndex(where: { $0.id == skillID }) else { throw SkillboxError.skillNotFound(skillID) }
-        guard catalog.skills[index].source.kind == .local else {
-            throw SkillboxError.invalidSkill("skille z Git są zastępowane przy aktualizacji, więc nie można dodawać do nich plików")
-        }
         guard Self.isSafeSkillID(skillID) else { throw SkillboxError.unsafePath(skillID) }
         guard !files.isEmpty else { return }
         let stage = Self.scratchDirectory()
@@ -363,9 +363,7 @@ public actor SkillboxService {
     public func saveSkillMarkdown(skillID: String, content: String) async throws {
         var catalog = try await store.catalog()
         guard let index = catalog.skills.firstIndex(where: { $0.id == skillID }) else { throw SkillboxError.skillNotFound(skillID) }
-        guard catalog.skills[index].source.kind == .local else {
-            throw SkillboxError.invalidSkill("skille z Git są zastępowane przy aktualizacji, więc nie można ich edytować w aplikacji")
-        }
+        // A skill from Git may be edited too: an update merges these edits with the source's changes.
         let directory = try await skillDirectory(skillID)
         let file = directory.appending(path: "SKILL.md")
         // Without `updatedAt` saved, projects never learn about the edit, so a failed catalog save
@@ -972,7 +970,7 @@ public actor SkillboxService {
     /// includes in its "Copy" button but not in the address bar. Comparing raw strings here made
     /// re-adding a repository with an equivalent-but-differently-typed URL look like a foreign
     /// source, which turned an ordinary re-import into a hard conflict.
-    private static func sameGitLocation(_ a: String, _ b: String) -> Bool {
+    static func sameGitLocation(_ a: String, _ b: String) -> Bool {
         func normalized(_ value: String) -> String {
             var trimmed = value.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             if trimmed.hasSuffix(".git") { trimmed = String(trimmed.dropLast(4)) }

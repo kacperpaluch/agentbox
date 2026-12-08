@@ -62,14 +62,17 @@ final class SkillUpdatePreviewTests: AgentboxTestCase {
         let broad = try await service.previewSkillUpdates()
         XCTAssertEqual(broad.unchanged, ["one", "two"])
 
+        // A named skill is compared byte by byte; the edit is the library's own, so only an
+        // explicit overwrite offers the source's version back.
         let named = try await service.previewSkillUpdates(ids: ["one"])
-        XCTAssertEqual(named.updates.map(\.id), ["one"], "wskazany skill porównuje bajty: \(named.failed)")
-        XCTAssertEqual(named.updates.first?.changes.first?.newText, "old one")
+        XCTAssertEqual(named.unchanged, ["one"], "zmiana w bibliotece zostaje: \(named.failed)")
+        let overwrite = try await service.previewSkillUpdates(ids: ["one"], overwrite: true)
+        XCTAssertEqual(overwrite.updates.first?.changes.first?.newText, "old one")
 
         try write("one/SKILL.md", "moved head")
         try commit()
-        let afterCommit = Set(try await service.previewSkillUpdates().updates.map(\.id))
-        XCTAssertEqual(afterCommit, ["one"], "nowy commit wraca do porównania zawartości")
+        let afterCommit = try await service.previewSkillUpdates()
+        XCTAssertEqual(afterCommit.overwritable, ["one"], "nowy commit wraca do porównania zawartości, a obie strony zmieniły tę samą linię")
     }
 
     func testUnrelatedCommitDoesNotOfferUpdatesOrCreateBackup() async throws {
@@ -178,26 +181,22 @@ final class SkillUpdatePreviewTests: AgentboxTestCase {
 }
 
 extension SkillUpdatePreviewTests {
-    /// The author moved every skill into another folder. `refresh` used to report only the first
-    /// skill, with the system's "file couldn't be opened"; it must name each one and change nothing.
+    /// The author moved every skill into another folder. That is no longer a failure to retry but a
+    /// decision about the library copies: each is named, nothing in the library changes, and the
+    /// command says how to remove them.
     func testRefreshNamesEverySkillWhoseFolderMovedInItsRepository() async throws {
         let service = try await imported()
-        let catalog = try Data(contentsOf: library.appending(path: "catalog.json"))
         try FileManager.default.createDirectory(at: repo.appending(path: "plugins"), withIntermediateDirectories: true)
         for name in ["one", "two"] { try FileManager.default.moveItem(at: repo.appending(path: name), to: repo.appending(path: "plugins/\(name)")) }
         try commit()
-        do {
-            _ = try await AgentboxCommand.run(["refresh"], service: service)
-            XCTFail("oczekiwano błędu")
-        } catch let failure as AgentboxCommand.PartialFailure {
-            for name in ["one", "two"] {
-                XCTAssertTrue(failure.lines.contains { $0.hasPrefix("✗ \(name) — ") && $0.contains("nie ma już folderu \(name)") }, failure.lines.joined(separator: "\n"))
-            }
-            XCTAssertEqual(failure.errorDescription, "nie udało się sprawdzić 2 skilli — nic nie zmieniono")
+        let plan = try await service.previewSkillUpdates()
+        XCTAssertEqual(plan.removedUpstream, ["one", "two"])
+        XCTAssertTrue(plan.failed.isEmpty)
+        let lines = try await AgentboxCommand.run(["update", "--all"], service: service)
+        for name in ["one", "two"] {
+            XCTAssertTrue(lines.contains { $0.hasPrefix("- \(name):") && $0.contains("agentbox delete \(name)") }, lines.joined(separator: "\n"))
         }
-        XCTAssertEqual(try Data(contentsOf: library.appending(path: "catalog.json")), catalog)
         XCTAssertEqual(try libraryText("one"), "old one")
-        let backups = try await service.fullBackups()
-        XCTAssertTrue(backups.isEmpty)
+        XCTAssertEqual(try libraryText("two"), "old two")
     }
 }

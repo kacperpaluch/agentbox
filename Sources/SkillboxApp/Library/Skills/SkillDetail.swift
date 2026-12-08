@@ -14,7 +14,6 @@ struct SkillDetail: View {
     }
     @State private var isEditing = false
     @State private var draft = ""
-    private var isEditable: Bool { skill.source.kind == .local }
     /// Files picked for this skill whose names it already has; they wait here for a confirmation.
     @State private var replacement: [URL] = []
     private var libraryDirectory: URL { URL(fileURLWithPath: model.rootPath).appending(path: "skills").appending(path: skill.id) }
@@ -26,6 +25,7 @@ struct SkillDetail: View {
             editorBar
             Divider()
             files
+            findings
             content
         }
         .confirmationDialog("Zastąpić istniejące pliki skilla?", isPresented: Binding(get: { !replacement.isEmpty }, set: { if !$0 { replacement = [] } })) {
@@ -67,13 +67,20 @@ struct SkillDetail: View {
         .padding(Space.page)
     }
 
-    /// The source as a link when it is a web address (a `git@` remote stays text), with copy in the context menu either way.
+    /// The source as a link when it is a web address (a `git@` remote stays text), with copy in the
+    /// context menu either way. A skill written here has no source besides its library folder, and a
+    /// folder that is gone is said to be gone rather than shown as if it were there.
     private var sourceLocation: some View {
         let location = skill.source.location
         let url = URL(string: location).flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil }
         return Group {
-            if let url { Link(location, destination: url).font(.caption).help("Otwórz w przeglądarce") }
-            else { Text(location).rowMetadata() }
+            switch skill.source.localState(skillsDirectory: libraryDirectory.deletingLastPathComponent()) {
+            case .library: Text("Napisany w Agentboxie").rowMetadata()
+            case .missing: Label("Źródło nie istnieje: \(location)", systemImage: "questionmark.folder").font(.caption).foregroundStyle(.orange)
+            default:
+                if let url { Link(location, destination: url).font(.caption).help("Otwórz w przeglądarce") }
+                else { Text(location).rowMetadata() }
+            }
         }
         .lineLimit(1)
         .contextMenu {
@@ -123,17 +130,14 @@ struct SkillDetail: View {
                 Button("Anuluj") { isEditing = false; draft = model.markdown }.buttonStyle(.bordered)
                 Spacer()
                 Text("Zapis oznacza projekty z tym skillem jako nieaktualne.").rowMetadata()
-            } else if isEditable {
+            } else {
                 Button { draft = model.markdown; isEditing = true } label: { Label("Edytuj SKILL.md", systemImage: "square.and.pencil") }.buttonStyle(.bordered)
                     .disabled(model.markdownSkillID != skill.id)
                 Button { addFiles() } label: { Label("Dodaj pliki…", systemImage: "doc.badge.plus") }.buttonStyle(.bordered)
                     .disabled(model.markdownSkillID != skill.id || model.isWorking)
                     .help("Skrypty i zasoby kopiowane do skilla. Folder trafia pod swoją nazwą, plik — obok SKILL.md.")
                 Spacer()
-            } else {
-                Label("Skill z Git — edycja w aplikacji jest wyłączona, bo aktualizacja zastąpiłaby zmiany.", systemImage: "lock")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
+                if skill.source.kind == .git { Text("Aktualizacja scali zmiany ze źródłem.").rowMetadata() }
             }
         }
         .padding(.horizontal, Space.section).padding(.vertical, Space.row)
@@ -171,6 +175,25 @@ struct SkillDetail: View {
                         }
                     }
                 }.frame(maxHeight: 110)
+            }
+            .padding(.horizontal, Space.section).padding(.vertical, Space.row)
+            Divider()
+        }
+    }
+
+    /// Quality remarks and audit findings, so the badge in the list has its explanation here.
+    @ViewBuilder private var findings: some View {
+        let overview = model.skillOverviews[skill.id]
+        if let overview, !overview.lint.isEmpty || !overview.audit.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(Array(overview.audit.enumerated()), id: \.offset) { _, finding in
+                    Label("\(finding.file):\(finding.line) — \(finding.rule)", systemImage: finding.severity == .critical ? "xmark.octagon" : "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(finding.severity == .critical ? .red : .orange).textSelection(.enabled)
+                }
+                ForEach(Array(overview.lint.enumerated()), id: \.offset) { _, finding in
+                    Label(finding.message, systemImage: finding.severity == .error ? "exclamationmark.circle" : "info.circle")
+                        .font(.caption).foregroundStyle(finding.severity == .error ? .orange : .secondary).textSelection(.enabled)
+                }
             }
             .padding(.horizontal, Space.section).padding(.vertical, Space.row)
             Divider()

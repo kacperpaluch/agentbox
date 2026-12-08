@@ -16,7 +16,9 @@ Pasek boczny ma trzy pozycje, odpowiadające dwóm pojęciom: rzeczom, które zb
 | `Projekty` | ten Mac, foldery nadrzędne i projekty w jednej tabeli; zaznaczony wiersz otwiera się w inspektorze po prawej |
 | `Ustawienia` | folder biblioteki, używane narzędzia, aktualizacje, CLI oraz `Backup i odzyskiwanie` |
 
-Liczba przy `Projekty` w pasku bocznym mówi, ile projektów czeka na synchronizację albo ma problem (pomarańczowa, gdy jest problem: brak folderu albo zablokowana synchronizacja). Szara liczba obok to nowe podfoldery w obserwowanych folderach.
+Menu `Narzędzia` w pasku menu przełącza sekcje (⌘1, ⌘2, ⌘3) i uruchamia najczęstsze akcje: `Sprawdź aktualizacje skilli` (⌘U), `Sprawdź stan projektów` (⌘R), `Synchronizuj wszystkie projekty…` (⌘⇧S), `Odśwież bibliotekę i zsynchronizuj projekty…` (⌘⇧R) i `Historia operacji` (⌘Y). Skróty używają tylko ⌘ i ⇧ — Option z literą wpisuje polskie znaki.
+
+Liczba przy `Biblioteka` w pasku bocznym to aktualizacje skilli i nowe skille w repozytoriach znalezione przy ostatnim sprawdzeniu. Liczba przy `Projekty` w pasku bocznym mówi, ile projektów czeka na synchronizację albo ma problem (pomarańczowa, gdy jest problem: brak folderu albo zablokowana synchronizacja). Szara liczba obok to nowe podfoldery w obserwowanych folderach.
 
 Wcześniej tych pozycji było osiem. `Skille`, `MCP` i `Dokumenty` to jedna biblioteka z trzema rodzajami wpisu, a domyślne ustawienia to konfiguracja projektów, nie osobny ekran. Backup i odzyskiwanie są częścią ustawień. Żadna funkcja nie zniknęła — zmieniła się tylko oś podziału.
 
@@ -56,7 +58,9 @@ Pusta biblioteka i pusta lista projektów same podpowiadają pierwszy krok: przy
 
 `Dodaj skill → Z folderu na dysku` kopiuje do biblioteki katalog z `SKILL.md`. `Z repozytorium Git` przyjmuje adres i opcjonalny podfolder; każdy znaleziony katalog z `SKILL.md` jest importowany osobno, a kilka adresów można wkleić naraz, po jednym w linii. Link GitHub do konkretnego folderu, np. `https://github.com/anthropics/skills/tree/main/skills/docx`, sam wskazuje repozytorium (`anthropics/skills`), branch (`main`) i podfolder (`skills/docx`).
 
-Lista skilli grupuje je po repozytorium — `właściciel/repo`, np. `anthropics/skills` albo `ChromeDevTools/chrome-devtools-mcp`, z wyszarzonym właścicielem — więc repozytoria o tej samej nazwie (np. kilka `skills`) są osobnymi grupami; skille lokalne mają wspólną grupę `Lokalne`. Strzałka przy nagłówku zwija grupę; Agentbox pamięta zwinięte grupy.
+Lista skilli to tabela pogrupowana po repozytorium — `właściciel/repo`, np. `anthropics/skills` albo `ChromeDevTools/chrome-devtools-mcp`, z wyszarzonym właścicielem — więc repozytoria o tej samej nazwie (np. kilka `skills`) są osobnymi grupami; skille lokalne mają wspólną grupę `Lokalne`. Strzałka przy nagłówku zwija grupę; Agentbox pamięta zwinięte grupy.
+
+Kolumny mówią o każdym skillu to, o co zwykle pytasz przed porządkami: `Projekty` — w ilu miejscach jest wybrany (Ten Mac liczy się jako jedno), `Użycie 30 dni` — ile razy użył go Claude Code albo Codex (te same logi co `agentbox analyze`, czytane co najwyżej raz na 10 minut), `Tokeny` — ile kosztuje jego opis w każdej sesji, i `Stan` — `Aktualizacja`, `Audyt N` (czerwony przy znalezisku krytycznym), `Uwagi N` z `agentbox lint` i `Brak źródła`. Kliknięcie nagłówka sortuje skille w grupach. Najedź na plakietkę, żeby zobaczyć szczegóły; pełna lista jest w szczegółach skilla, nad jego treścią.
 
 ### Wyszukiwanie i tagi
 
@@ -74,7 +78,13 @@ Każdy obraz aktualizacji jest weryfikowany kluczem EdDSA osadzonym w aplikacji.
 
 ## Podgląd aktualizacji skilli
 
-W `Biblioteka → Skille` kliknij `Sprawdź aktualizacje`. Agentbox pyta najpierw o głowę każdego repozytorium; te, które się nie ruszyły, nie są w ogóle pobierane. Pozostałe pobiera raz i porównuje zawartość poszczególnych skilli, więc commit dotyczący innego skilla albo README repozytorium nie oznacza aktualizacji niezmienionych skilli. Kopię biblioteczną zmienioną lokalnie, bez nowego commitu w źródle, pokazuje `Aktualizuj` przy konkretnym skillu.
+W `Biblioteka → Skille` kliknij `Sprawdź aktualizacje`. Agentbox pyta najpierw o głowę każdego repozytorium; te, które się nie ruszyły, nie są w ogóle pobierane. Pozostałe pobiera raz i porównuje zawartość poszczególnych skilli, więc commit dotyczący innego skilla albo README repozytorium nie oznacza aktualizacji niezmienionych skilli. To samo sprawdzenie okno robi samo co 12 godzin; liczba przy `Biblioteka` w pasku bocznym to znalezione aktualizacje i nowe skille w repozytoriach. Skrót: `Narzędzia → Sprawdź aktualizacje skilli` (⌘U).
+
+Skill z Git zmieniony w bibliotece — w aplikacji, przez `agentbox edit` albo przejęciem zmian z projektu — nie traci tych zmian przy aktualizacji. Agentbox pobiera rewizję, z której pochodzi kopia w bibliotece, i scala obie strony plik po pliku, jak `git merge`; taka aktualizacja ma w podglądzie plakietkę `Twoje zmiany zachowane`. Te same linie zmienione po obu stronach to konflikt: skill zostaje, jaki był, podgląd wymienia pliki, a `Zastąp wersją ze źródła…` porzuca zmiany z biblioteki i pokazuje wersję z repozytorium (CLI: `agentbox update <skill> --overwrite`).
+
+Podgląd pokazuje też wynik audytu nowej wersji, zanim trafi do biblioteki. Wersja ze znaleziskiem krytycznym ma plakietkę `Audyt: krytyczne` i nie jest zaznaczona — przyjmiesz ją, zaznaczając ją sam (CLI: `--accept-audit`).
+
+Pod aktualizacjami są zmiany w samych repozytoriach. `Nowe w repozytoriach` to skille dodane od ostatniego importu albo aktualizacji — `Dodaj` importuje jeden z nich; skille pominięte przy imporcie nie są tu pokazywane, a przyjęcie aktualizacji zapamiętuje pokazane jako widziane. `Usunięte w repozytoriach` to skille, których folderu repozytorium już nie ma — kopie w bibliotece działają, ale nie dostaną aktualizacji; `Usuń z biblioteki…` przenosi je do kosza. Repozytorium dodane przed 0.55.0 zaczyna być śledzone przy pierwszym sprawdzeniu i do tego czasu niczego tu nie zgłasza.
 
 Zaznacz aktualizacje do przyjęcia i rozwiń zmienione pliki. Podgląd obejmuje dodania, usunięcia, tekstowe różnice, pliki binarne, uprawnienia skryptów i względne dowiązania wewnątrz skilla. `.git`, `.DS_Store` oraz `__pycache__` nie są zasobami skilla — nie są też kopiowane przy imporcie, więc skill leżący w korzeniu repozytorium nie zabiera ze sobą jego `.git` (ani do biblioteki, ani do projektów). Folder wskazany przez dowiązanie symboliczne jest kopiowany do biblioteki w całości, a nie jako dowiązanie. Dowiązania wychodzące poza jego katalog i nieobsługiwane typy plików zatrzymują przygotowanie danego skilla z komunikatem.
 
@@ -98,7 +108,9 @@ Domyślnie wartość wpisana w serwerze (np. klucz API) trafia jawnie do plików
 
 ### Sprawdzanie serwerów
 
-`agentbox mcp check` sprawdza każdy serwer bez uruchamiania go: czy ustawione są zmienne, do których się odwołuje, czy jego program jest w PATH, czy adres jest poprawny (i czy nie ma w nim klucza), czy jest gdzieś przypisany i czy projekty, które go używają, są zsynchronizowane. Błąd kończy polecenie kodem różnym od zera.
+`Biblioteka → MCP → Sprawdź serwery` (CLI: `agentbox mcp check`) sprawdza każdy serwer bez uruchamiania go: czy ustawione są zmienne, do których się odwołuje, czy jego program jest w PATH, czy adres jest poprawny (i czy nie ma w nim klucza), czy jest gdzieś przypisany i czy projekty, które go używają, są zsynchronizowane. Wynik to ikona przy serwerze; najechanie kursorem pokazuje problemy. Okno sprawdza w środowisku powłoki logowania (`zsh -l`), czyli z `PATH` i zmiennymi, które widzą klienci uruchamiani z terminala. W CLI błąd kończy polecenie kodem różnym od zera.
+
+`Sprawdź na żywo` (CLI: `--live`) uruchamia serwery i pyta je o narzędzia: przy serwerze pojawia się liczba narzędzi i tokeny ich definicji, które klient ładuje w każdej sesji. Pierwsza odpowiedź jest zapamiętywana; jeśli serwer później doda, usunie albo zmieni opis narzędzia, sprawdzenie ostrzega. `Przyjmij obecne narzędzia serwerów` (CLI: `--accept-tools`) uznaje nowy stan. Serwer z logowaniem OAuth i serwer SSE są zgłaszane jako błąd sprawdzenia na żywo.
 
 ### Wpis o tej samej nazwie w projekcie
 
@@ -170,13 +182,13 @@ Folder, który nie spełnia któregoś warunku, zostaje na banerze z opisem prob
 
 Skille dodane z dysku i napisane w aplikacji można edytować bezpośrednio w aplikacji: wybierz skill i kliknij `Edytuj SKILL.md`. Zapis aktualizuje kopię w bibliotece i od razu oznacza wszystkie projekty z tym skillem jako nieaktualne, więc widać, gdzie trzeba uruchomić synchronizację.
 
-Skill to cały katalog, nie tylko `SKILL.md`: skrypty, szablony i dokumenty pomocnicze są kopiowane do projektów razem z nim, z zachowaniem uprawnień (w tym bitu wykonywalności). W oknie `Nowy skill` wybierasz je przyciskiem `Dodaj skrypty i pliki…`, a do istniejącego skilla lokalnego dodajesz przyciskiem `Dodaj pliki…`. Wybrany folder trafia do skilla pod swoją nazwą, np. `scripts/`; pojedynczy plik ląduje obok `SKILL.md`. Jeśli skill ma już plik lub folder o tej nazwie, Agentbox pyta przed zastąpieniem. `SKILL.md` nie da się podmienić tą drogą, a dowiązanie prowadzące poza skill zatrzymuje operację. Do skilli z Git plików dodać nie można — zastąpiłaby je aktualizacja.
+Skill to cały katalog, nie tylko `SKILL.md`: skrypty, szablony i dokumenty pomocnicze są kopiowane do projektów razem z nim, z zachowaniem uprawnień (w tym bitu wykonywalności). W oknie `Nowy skill` wybierasz je przyciskiem `Dodaj skrypty i pliki…`, a do istniejącego skilla lokalnego dodajesz przyciskiem `Dodaj pliki…`. Wybrany folder trafia do skilla pod swoją nazwą, np. `scripts/`; pojedynczy plik ląduje obok `SKILL.md`. Jeśli skill ma już plik lub folder o tej nazwie, Agentbox pyta przed zastąpieniem. `SKILL.md` nie da się podmienić tą drogą, a dowiązanie prowadzące poza skill zatrzymuje operację. To samo działa dla skilli z Git: aktualizacja scali dodane pliki ze zmianami źródła.
 
 Sekcja `Pliki dodatkowe` w szczegółach skilla wymienia wszystko, co skill niesie poza `SKILL.md`, z rozmiarem i oznaczeniem plików wykonywalnych — warto do niej zajrzeć przed przypisaniem cudzego skilla, bo to kod, który agent może uruchomić. `Pokaż w Finderze` otwiera katalog skilla w bibliotece; zmiany wprowadzone tam ręcznie (usunięcie lub edycja pliku) Agentbox wykrywa i oznacza projekty jako nieaktualne. Skill dodany z folderu na dysku jest przy `Aktualizuj` porównywany z tym folderem, więc pliki dodane tylko w bibliotece pojawią się w podglądzie jako usunięcia.
 
 Checkbox przy nagłówku grupy zaznacza wszystkie widoczne w niej skille. Po zaznaczeniu możesz dodać im wspólne tagi albo wybrać `Usuń`; Agentbox prosi o potwierdzenie, usuwa je z biblioteki i odłącza od przypisań projektów. Skille znikną z katalogów projektów przy ich następnej synchronizacji.
 
-Skille pochodzące z Git są tylko do odczytu. `Aktualizuj` zastępuje taki skill zawartością repozytorium, więc zmiana zrobiona w aplikacji zniknęłaby przy najbliższej aktualizacji. Aby zmienić taki skill, zmodyfikuj repozytorium źródłowe. Adres repozytorium pod nazwą skilla otwiera się kliknięciem, a prawym przyciskiem można go skopiować (`Kopiuj adres`).
+Skille pochodzące z Git też można edytować. Aktualizacja nie nadpisuje tych zmian, tylko scala je ze zmianami w repozytorium (zobacz [Podgląd aktualizacji skilli](#podgląd-aktualizacji-skilli)). Skill napisany w Agentboxie pokazuje pod nazwą `Napisany w Agentboxie`, a skill dodany z folderu, którego już nie ma — `Źródło nie istnieje`. Adres repozytorium pod nazwą skilla otwiera się kliknięciem, a prawym przyciskiem można go skopiować (`Kopiuj adres`).
 
 ### Pluginy Claude w projekcie
 
@@ -198,7 +210,7 @@ Jeżeli chcesz wykonać cały proces jednym kliknięciem, użyj `Narzędzia → 
 
 `⋯ → Przejmij z projektu…` pokazuje dwie rzeczy naraz i przenosi je do biblioteki jedną decyzją.
 
-**Zmienione w tym projekcie** to zarządzane skille, które zmieniły się w folderze projektu po ostatniej synchronizacji — czyli poprawki zrobione tam, gdzie pracujesz, z otwartym klientem. Przejęcie zastępuje kopię biblioteczną wersją z projektu i odznacza skill jako nowszy, więc pozostałe projekty dostaną tę poprawkę przy swojej synchronizacji, a projekt, z którego pochodzi, od razu jest zgodny z biblioteką. Agentbox pokazuje tu wyłącznie sytuację jednoznaczną: jeśli kopia w bibliotece też się zmieniła — w aplikacji, w terminalu albo bezpośrednio w edytorze — nie da się rozstrzygnąć automatycznie, która wersja jest właściwa; taka zmiana nie jest na liście, ale nadal zatrzymuje synchronizację (zobacz niżej). Jeśli biblioteka albo projekt zmieni się po otwarciu listy, przejęcie odmówi zapisu i poprosi o odświeżenie. Nieudane przejęcie przywraca wszystkie katalogi i metadane biblioteki. Dwa projekty, które zmieniły ten sam skill inaczej, zatrzymują operację z nazwami obu — wybierz jeden z nich. Skill pochodzący z Git jest wypisany, ale nieaktywny: `Aktualizuj` i tak zastąpiłoby kopię biblioteczną zawartością repozytorium, więc zmianę trzeba wprowadzić w źródle. To samo w terminalu daje `agentbox project adopt-changes <nazwa> [--yes]`.
+**Zmienione w tym projekcie** to zarządzane skille, które zmieniły się w folderze projektu po ostatniej synchronizacji — czyli poprawki zrobione tam, gdzie pracujesz, z otwartym klientem. Przejęcie zastępuje kopię biblioteczną wersją z projektu i odznacza skill jako nowszy, więc pozostałe projekty dostaną tę poprawkę przy swojej synchronizacji, a projekt, z którego pochodzi, od razu jest zgodny z biblioteką. Agentbox pokazuje tu wyłącznie sytuację jednoznaczną: jeśli kopia w bibliotece też się zmieniła — w aplikacji, w terminalu albo bezpośrednio w edytorze — nie da się rozstrzygnąć automatycznie, która wersja jest właściwa; taka zmiana nie jest na liście, ale nadal zatrzymuje synchronizację (zobacz niżej). Jeśli biblioteka albo projekt zmieni się po otwarciu listy, przejęcie odmówi zapisu i poprosi o odświeżenie. Nieudane przejęcie przywraca wszystkie katalogi i metadane biblioteki. Dwa projekty, które zmieniły ten sam skill inaczej, zatrzymują operację z nazwami obu — wybierz jeden z nich. Skill pochodzący z Git ma plakietkę `z Git`: przejęta zmiana zostaje przy aktualizacji, scalona ze zmianami w repozytorium. To samo w terminalu daje `agentbox project adopt-changes <nazwa> [--yes]`.
 
 **Nieznane bibliotece** to ręcznie napisane katalogi ze `SKILL.md`, których biblioteka jeszcze nie ma.
 
@@ -293,7 +305,7 @@ Plik w projekcie (`AGENTS.md`, `CLAUDE.md`) nadal działa obok niego — klienci
 
 Zaznacz wiersz `Ten Mac`, a w inspektorze skille i dokument. Kolumna `Stan` pokazuje, czy katalogi użytkownika odpowiadają wyborowi. `Podgląd` w inspektorze na bieżąco pokazuje planowane dodania, aktualizacje i usunięcia, `Zapisz` zapamiętuje wybór w `selections.json` pod kluczem `global`, a `Synchronizuj` (albo `Zapisz i synchronizuj`) zapisuje zmiany na dysku. Odznaczenie skilla usuwa go z katalogu użytkownika przy kolejnej synchronizacji — również tutaj usuwane są wyłącznie katalogi z manifestu Agentbox.
 
-Skill poprawiony wprost w katalogu użytkownika, np. w `~/.claude/skills/<skill>`, synchronizacja zastąpiłaby wersją z biblioteki. Dlatego `Podgląd` wymienia go jako zmianę w kopii, a przycisk `Przejmij zmiany do biblioteki…` (po potwierdzeniu) kopiuje tę wersję do biblioteki — tak jak `Przejmij z projektu…` w projekcie. W CLI: `agentbox global adopt-changes` wypisuje takie skille, a z `--yes` je przejmuje; `agentbox sync global --dry-run` dopisuje ostrzeżenie `!` przy każdym z nich. Skilla z Git nie da się przejąć — zmianę trzeba wprowadzić w repozytorium źródłowym. Klient, którego kopie już odpowiadają bibliotece, nie jest przepisywany przy synchronizacji.
+Skill poprawiony wprost w katalogu użytkownika, np. w `~/.claude/skills/<skill>`, synchronizacja zastąpiłaby wersją z biblioteki. Dlatego `Podgląd` wymienia go jako zmianę w kopii, a przycisk `Przejmij zmiany do biblioteki…` (po potwierdzeniu) kopiuje tę wersję do biblioteki — tak jak `Przejmij z projektu…` w projekcie. W CLI: `agentbox global adopt-changes` wypisuje takie skille, a z `--yes` je przejmuje; `agentbox sync global --dry-run` dopisuje ostrzeżenie `!` przy każdym z nich. Skill z Git też można przejąć — aktualizacja scali tę zmianę ze źródłem. Klient, którego kopie już odpowiadają bibliotece, nie jest przepisywany przy synchronizacji.
 
 ### Używane narzędzia
 
@@ -365,7 +377,7 @@ Obce skille i ręczne wpisy MCP nie są przejmowane przez Agentbox. Konflikt naz
 
 ## Historia operacji i błędy
 
-`Narzędzia → Historia operacji` pokazuje 100 ostatnich sukcesów i błędów, także z poprzednich uruchomień. Komunikat może zniknąć z dolnej części okna, ale pozostaje w historii; przycisk przy wpisie kopiuje go razem z datą, a `Kopiuj wszystko` całą listę — do zgłoszenia problemu albo notatki.
+`Narzędzia → Historia operacji` (⌘Y) w pasku menu pokazuje 100 ostatnich sukcesów i błędów, także z poprzednich uruchomień. Komunikat może zniknąć z dolnej części okna, ale pozostaje w historii; przycisk przy wpisie kopiuje go razem z datą, a `Kopiuj wszystko` całą listę — do zgłoszenia problemu albo notatki.
 
 Historia jest zapisywana w `~/Library/Application Support/Agentbox/operation-log.json` z uprawnieniami 0600 (folder 0700), poza folderem biblioteki. Komunikaty mogą zawierać ścieżki i fragmenty konfiguracji — sprawdź je, zanim wkleisz je komuś. Plik, którego nie da się odczytać, zostaje odłożony obok z dopiskiem `damaged`, a nie nadpisany.
 
@@ -414,7 +426,7 @@ Usunięty skill nie znika od razu: jego folder razem z wpisem w katalogu (nazwa,
 
 ### Kopie plików MCP
 
-Zanim synchronizacja zmieni plik MCP klienta w projekcie (`.mcp.json`, `.codex/config.toml`, `opencode.json`, `.vibe/config.toml`), jego poprzednia wersja trafia do `<biblioteka>/backups/mcp/` — poza projektem, z uprawnieniami 0600, po 20 kopii na plik. `agentbox mcp backups [projekt]` je wypisuje, a `agentbox mcp restore <id>` przywraca wybraną (bieżąca wersja też dostaje kopię). Przywrócone wpisy różnią się od tego, co Agentbox zapisał ostatnio, więc kolejna synchronizacja zatrzyma się na nich jako na zmianach w projekcie; `sync project <projekt> --overwrite` zapisze znów wersję z biblioteki.
+Zanim synchronizacja zmieni plik MCP klienta w projekcie (`.mcp.json`, `.codex/config.toml`, `opencode.json`, `.vibe/config.toml`), jego poprzednia wersja trafia do `<biblioteka>/backups/mcp/` — poza projektem, z uprawnieniami 0600, po 20 kopii na plik. `Ustawienia → Backup i odzyskiwanie → Kopie plików MCP w projektach` (CLI: `agentbox mcp backups [projekt]`) je wypisuje, a `Przywróć…` (`agentbox mcp restore <id>`) przywraca wybraną (bieżąca wersja też dostaje kopię). Przywrócone wpisy różnią się od tego, co Agentbox zapisał ostatnio, więc kolejna synchronizacja zatrzyma się na nich jako na zmianach w projekcie; `sync project <projekt> --overwrite` zapisze znów wersję z biblioteki.
 
 ### Pełny backup lokalny
 
@@ -440,13 +452,17 @@ W terminalu: `agentbox export <plik.zip> --all` albo z wyborem `--skills`, `--se
 
 ## Analiza użycia i audyt skilli
 
-`agentbox analyze [projekt] [--days 30]` pokazuje dla każdego projektu i dla Tego Maca, ile tokenów zajmują opisy przypisanych skilli w każdej sesji i ile razy każdy skill był użyty. Użycie pochodzi z logów Claude Code (`~/.claude/projects`): wywołania skilla przez agenta i polecenia `/skill` wpisane ręcznie, z sesji uruchomionych w folderze projektu. Na końcu jest lista skilli z biblioteki, których nikt nie użył — kandydaci do odpięcia albo usunięcia. Logi Codex i innych klientów nie są czytane.
+`agentbox analyze [projekt] [--days 30]` pokazuje dla każdego projektu i dla Tego Maca, ile tokenów zajmują opisy przypisanych skilli w każdej sesji i ile razy każdy skill był użyty. Użycie pochodzi z logów Claude Code (`~/.claude/projects`): wywołania skilla przez agenta i polecenia `/skill` wpisane ręcznie, z sesji uruchomionych w folderze projektu. Liczą się też odczyty `…/<skill>/SKILL.md` z logów Codexa (`~/.codex/sessions`) — Codex nie ma narzędzia do skilli, więc przeczytanie pliku jest użyciem. Logi OpenCode i Vibe nie są czytane. Na końcu jest lista skilli z biblioteki, których nikt nie użył — kandydaci do odpięcia albo usunięcia. Te same liczby są w kolumnie `Użycie 30 dni` w `Biblioteka → Skille`.
 
-`agentbox audit [skill…]` szuka w plikach skilli groźnych wzorców: pobierania i uruchamiania skryptu z sieci (`curl … | sh`), dekodowania i uruchamiania ukrytego kodu, czytania kluczy SSH i haseł, poleceń nadpisujących instrukcje agenta, ukrytych znaków Unicode, `sudo`. Dodanie i aktualizacja skilli z Git robią audyt same i dopisują ostrzeżenie do komunikatu. Znalezisko to sygnał do przejrzenia, nie wyrok: skill o bezpieczeństwie może cytować te same polecenia.
+Przy każdym miejscu `analyze` podaje też, ile znaków zajmuje lista skilli, którą Claude Code pokazuje modelowi w sesji (skille Tego Maca i projektu: nazwa i opis, każdy opis do 1536 znaków), wobec jego budżetu — `skillListingBudgetFraction` z `~/.claude/settings.json`, domyślnie 1% okna kontekstu (8000 znaków przy oknie 200K). Ponad budżetem Claude Code zostawia najrzadziej używanym skillom same nazwy, więc model rzadziej sięga po nie sam; `analyze` to zaznacza.
+
+`agentbox lint [skill…]` sprawdza, czy skill jest dobrze napisany: czy ma `name` i `description`, czy opis nie jest za krótki, za długi albo ucinany przez Claude Code, czy mówi, kiedy użyć skilla („Use when…”, „Użyj, gdy…”), czy treść nie jest za długa i czy w folderze nie ma ukrytych plików. Te same uwagi są w kolumnie `Stan` i w szczegółach skilla.
+
+`agentbox audit [skill…]` szuka w plikach skilli groźnych wzorców: pobierania i uruchamiania skryptu z sieci (`curl … | sh`), dekodowania i uruchamiania ukrytego kodu, czytania kluczy SSH i haseł, poleceń nadpisujących instrukcje agenta, ukrytych znaków Unicode, `sudo`. Dodanie skilli z Git robi audyt samo i dopisuje ostrzeżenie do komunikatu; aktualizacja sprawdza nową wersję w podglądzie, zanim ją przyjmiesz. Znalezisko to sygnał do przejrzenia, nie wyrok: skill o bezpieczeństwie może cytować te same polecenia.
 
 ## Git biblioteki
 
-Skille i dokumenty mogą jechać za tobą na inny komputer przez Git. `agentbox git init <adres repozytorium>` zamienia folder biblioteki w repozytorium z `.gitignore`, który wpuszcza wyłącznie `skills/`, `catalog.json` i `docs.json`. Projekty i ich wybory opisują ten Mac, a `mcp.json` zawiera tokeny — zostają poza repozytorium, razem z backupami, snapshotami i koszem. `agentbox git push [--message tekst]` zapisuje zmiany i wypycha je; `agentbox git pull` pobiera je na drugim komputerze (odmawia, gdy biblioteka ma niezapisane zmiany, robi snapshot i cofa się, jeśli pobrana biblioteka jest nieczytelna). Pliki w projektach zmienia dopiero synchronizacja. `agentbox git status` mówi, co czeka na wysłanie. Repozytorium powinno być prywatne: skille mogą zawierać twoje notatki.
+Skille i dokumenty mogą jechać za tobą na inny komputer przez Git. `agentbox git init <adres repozytorium>` zamienia folder biblioteki w repozytorium z `.gitignore`, który wpuszcza wyłącznie `skills/`, `catalog.json` i `docs.json`. Projekty i ich wybory opisują ten Mac, a `mcp.json` zawiera tokeny — zostają poza repozytorium, razem z backupami, snapshotami i koszem. `agentbox git push [--message tekst]` zapisuje zmiany i wypycha je; `agentbox git pull` pobiera je na drugim komputerze (odmawia, gdy biblioteka ma niezapisane zmiany, robi snapshot i cofa się, jeśli pobrana biblioteka jest nieczytelna). Pliki w projektach zmienia dopiero synchronizacja. `agentbox git status` mówi, co czeka na wysłanie. To samo jest w `Ustawienia → Ogólne → Git biblioteki`: `Włącz Git` z adresem, `Zapisz i wypchnij` z opcjonalnym opisem i `Pobierz…`. Repozytorium powinno być prywatne: skille mogą zawierać twoje notatki.
 
 ## Zarządzanie z rozmowy
 

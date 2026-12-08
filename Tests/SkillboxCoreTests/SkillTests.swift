@@ -73,18 +73,41 @@ final class SkillTests: AgentboxTestCase {
         let skillsAfterReimport = try await service.listSkills()
         XCTAssertEqual(skillsAfterReimport.map(\.id), ["root-skill"])
     }
-    func testGitSkillCannotBeEditedInPlace() async throws {
+    /// A Git skill edited in the library keeps the edit across an update: a change to other lines
+    /// is merged, a change to the same lines is a conflict that leaves the library alone until the
+    /// user takes the source's version with `overwrite`.
+    func testGitSkillEditIsMergedOnUpdateAndAConflictNeedsOverwrite() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let repo = root.appending(path: "repo-skill")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        try "z repozytorium".write(to: repo.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
-        try runGit(["init"], in: repo); try runGit(["add", "."], in: repo)
-        try runGit(["-c", "user.name=Test", "-c", "user.email=t@example.com", "commit", "-m", "init"], in: repo)
+        let file = repo.appending(path: "SKILL.md")
+        try "pierwsza\nz repozytorium\nostatnia\n".write(to: file, atomically: true, encoding: .utf8)
+        func commit() throws { try runGit(["add", "."], in: repo); try runGit(["-c", "user.name=Test", "-c", "user.email=t@example.com", "commit", "-m", "c"], in: repo) }
+        try runGit(["init"], in: repo); try commit()
         let service = try SkillboxService(root: root.appending(path: "data"))
         _ = try await service.addGitCollection(url: repo.absoluteURL.absoluteString)
-        await XCTAssertThrowsErrorAsync(try await service.saveSkillMarkdown(skillID: "repo-skill", content: "podmiana"))
-        let unchanged = try await service.skillMarkdown(skillID: "repo-skill")
-        XCTAssertEqual(unchanged, "z repozytorium")
+        try await service.saveSkillMarkdown(skillID: "repo-skill", content: "PIERWSZA\nz repozytorium\nostatnia\n")
+
+        // The source has not moved: the edit is the library's own and nothing is offered.
+        let quiet = try await service.previewSkillUpdates(ids: ["repo-skill"])
+        XCTAssertEqual(quiet.unchanged, ["repo-skill"])
+
+        try "pierwsza\nz repozytorium\nOSTATNIA\n".write(to: file, atomically: true, encoding: .utf8); try commit()
+        let merged = try await service.previewSkillUpdates()
+        XCTAssertEqual(merged.updates.first?.mergedLocalChanges, true, "\(merged.failed)")
+        _ = try await service.applySkillUpdates(merged.updates)
+        let afterMerge = try await service.skillMarkdown(skillID: "repo-skill")
+        XCTAssertEqual(afterMerge, "PIERWSZA\nz repozytorium\nOSTATNIA\n")
+
+        try "Pierwsza ze źródła\nz repozytorium\nOSTATNIA\n".write(to: file, atomically: true, encoding: .utf8); try commit()
+        let clash = try await service.previewSkillUpdates()
+        XCTAssertTrue(clash.updates.isEmpty)
+        XCTAssertEqual(clash.overwritable, ["repo-skill"])
+        XCTAssertTrue(clash.failed.first?.reason.contains("SKILL.md") == true, "\(clash.failed)")
+        let forced = try await service.previewSkillUpdates(ids: ["repo-skill"], overwrite: true)
+        _ = try await service.applySkillUpdates(forced.updates)
+        let overwritten = try await service.skillMarkdown(skillID: "repo-skill")
+        XCTAssertEqual(overwritten, "Pierwsza ze źródła\nz repozytorium\nOSTATNIA\n")
     }
 
     /// Forty skills coming from eight repositories used to mean forty clones and forty catalog

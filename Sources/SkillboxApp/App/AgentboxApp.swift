@@ -15,6 +15,9 @@ import Sparkle
     }
     var body: some Scene {
         WindowGroup { ContentView(updater: updaterController.updater) }.defaultSize(width: 1100, height: 720)
-            .commands { CommandGroup(after: .appInfo) { CheckForUpdatesView(updater: updaterController.updater) } }
+            .commands {
+                CommandGroup(after: .appInfo) { CheckForUpdatesView(updater: updaterController.updater) }
+                ToolsCommands()
+            }
     }
 }

@@ -23,6 +23,7 @@ struct SkillsPane: View {
     }
     @State private var showBatchTags = false
     @State private var confirmBatchDelete = false
+    @State private var sortOrder = [KeyPathComparator(\SkillTableRow.name)]
     var tags: [String] { Array(Set(model.skills.flatMap(\.tags))).sorted() }
     var filtered: [Skill] {
         model.skills
@@ -178,45 +179,66 @@ struct SkillsPane: View {
         }
     }
 
+    /// Rows of the table: a header per repository with its skills under it, each group sorted by
+    /// the column the user picked. Collapsing a group leaves its rows out.
+    private var tableGroups: [(header: SkillTableRow, rows: [SkillTableRow])] {
+        groups.map { group in
+            let rows = group.skills.map { SkillTableRow(skill: $0, in: group, overview: model.skillOverviews[$0.id], usage: model.skillUsage[$0.id]) }
+            return (SkillTableRow(group: group), rows.sorted(using: sortOrder))
+        }
+    }
+
     private var skillList: some View {
-        // Native selection: arrow keys and VoiceOver move through skills, which a tap gesture never allowed.
-        // A flat list with header rows, not `DisclosureGroup`s: those made the outline expand every
-        // group at once after a change of grouping, and it drew rows in the wrong places — a skill
-        // twice, a header over a skill. Collapsing a group simply leaves its rows out.
-        List(selection: $selected) {
-            ForEach(groups) { group in
-                groupHeader(group).selectionDisabled()
-                if isExpanded(group.name) {
-                    ForEach(group.items) { item in
-                        SkillRow(skill: item.skill, updateAvailable: model.updateAvailable.contains(item.skill.id), matchedInContent: !search.isEmpty && !libraryNameMatches(name: item.skill.name, id: item.skill.id, tags: item.skill.tags, search: search))
-                            .padding(.leading, Space.section + Space.tight)
-                            .tag(item.skill.id)
-                    }
+        // A table, like `Projekty`: one line per skill and sortable columns for where it goes, how
+        // often it is used and what it costs. Two-line rows showed eleven of seventy skills.
+        Table(of: SkillTableRow.self, selection: $selected, sortOrder: $sortOrder) {
+            TableColumn("Skill", value: \.name) { row in
+                if let skill = row.skill {
+                    SkillNameCell(skill: skill, matchedInContent: !search.isEmpty && !libraryNameMatches(name: skill.name, id: skill.id, tags: skill.tags, search: search))
+                } else { groupHeader(row.group) }
+            }
+            .width(min: 180, ideal: 260)
+            TableColumn("Projekty", value: \.places) { row in
+                if row.skill != nil { Text(row.places == 0 ? "—" : "\(row.places)").monospacedDigit().foregroundStyle(row.places == 0 ? .tertiary : .primary) }
+            }
+            .width(min: 54, ideal: 64)
+            TableColumn("Użycie 30 dni", value: \.uses) { row in
+                if row.skill != nil { Text(row.uses == 0 ? "—" : "\(row.uses)").monospacedDigit().foregroundStyle(row.uses == 0 ? .tertiary : .primary) }
+            }
+            .width(min: 70, ideal: 88)
+            TableColumn("Tokeny", value: \.tokens) { row in
+                if row.skill != nil { Text("\(row.tokens)").monospacedDigit().foregroundStyle(.secondary) }
+            }
+            .width(min: 50, ideal: 58)
+            TableColumn("Stan", value: \.issues) { row in
+                if let skill = row.skill { SkillStateCell(skill: skill, updateAvailable: model.updateAvailable.contains(skill.id), overview: model.skillOverviews[skill.id], skillsDirectory: skillsDirectory) }
+            }
+            .width(min: 110, ideal: 150)
+        } rows: {
+            ForEach(tableGroups, id: \.header.id) { entry in
+                DisclosureTableRow(entry.header, isExpanded: expansion(entry.header.group.name)) {
+                    ForEach(entry.rows) { TableRow($0) }
                 }
             }
         }
         .onDeleteCommand { if !checked.isEmpty { confirmBatchDelete = true } }
     }
 
+    private var skillsDirectory: URL { URL(fileURLWithPath: model.rootPath).appending(path: "skills") }
+    private func expansion(_ name: String) -> Binding<Bool> {
+        Binding(get: { isExpanded(name) }, set: { open in if open { collapsed.remove(name) } else { collapsed.insert(name) } })
+    }
+
     private func groupHeader(_ group: SkillGroup) -> some View {
-        let expanded = isExpanded(group.name)
-        return HStack(spacing: Space.tight + 2) {
-            Button { toggle(group.name) } label: {
-                Image(systemName: "chevron.right").rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 12)
-            }
-            .buttonStyle(.plain).foregroundStyle(.secondary)
-            .disabled(!search.isEmpty)
-            .accessibilityLabel(expanded ? "Zwiń grupę \(group.name)" : "Rozwiń grupę \(group.name)")
+        HStack(spacing: Space.tight + 2) {
             Toggle("Zaznacz grupę \(group.name)", isOn: groupCheckBinding(group.skills)).labelsHidden().toggleStyle(.checkbox)
                 .help("Zaznacz całą grupę")
             Image(systemName: "shippingbox").foregroundStyle(.tint)
             groupTitle(group.name)
             Text("\(group.skills.count)").rowMetadata()
-            Spacer()
             let updates = group.skills.count { model.updateAvailable.contains($0.id) }
             if updates > 0 { MetaBadge(text: "\(updates) aktualizacji", tint: .orange) }
         }
-        .id(group.id)
     }
 
     /// `owner/repo` with the owner dimmed, so `anthropics/skills` reads as a repository called
@@ -231,6 +253,5 @@ struct SkillsPane: View {
 
     private func groupCheckBinding(_ skills: [Skill]) -> Binding<Bool> { let ids = Set(skills.map(\.id)); return Binding(get: { !ids.isEmpty && ids.isSubset(of: checked) }, set: { if $0 { selected = checked.union(ids) } else { selected = checked.subtracting(ids) } }) }
     private func isExpanded(_ name: String) -> Bool { !search.isEmpty || !collapsed.contains(name) }
-    private func toggle(_ name: String) { if collapsed.contains(name) { collapsed.remove(name) } else { collapsed.insert(name) } }
     private func chooseSkill() { let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; if panel.runModal() == .OK, let url = panel.url { Task { await model.addLocal(url) } } }
 }

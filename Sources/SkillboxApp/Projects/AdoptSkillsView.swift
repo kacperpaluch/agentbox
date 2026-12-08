@@ -12,9 +12,7 @@ struct AdoptSkillsView: View {
     @State private var error = ""
     /// A failed "Przejmij" keeps the sheet open with its reason, next to a freshly read list.
     @State private var adoptError = ""
-    /// Git-backed skills are listed so the user learns why they cannot be taken, but they are not
-    /// selectable — `adoptSkillChanges` refuses them for the same reason.
-    private var selectable: Int { (candidates?.count ?? 0) + (drifted?.filter { !$0.isGitBacked }.count ?? 0) }
+    private var selectable: Int { (candidates?.count ?? 0) + (drifted?.count ?? 0) }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Przejmij z projektu").font(.title2.bold())
@@ -32,14 +30,13 @@ struct AdoptSkillsView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack(spacing: 6) {
                                             Text(item.skillID).fontWeight(.medium)
-                                            if item.isGitBacked { MetaBadge(text: "z Git", tint: .orange) }
+                                            if item.isGitBacked { MetaBadge(text: "z Git") }
                                         }
-                                        Text(item.isGitBacked
-                                             ? "Skill pochodzi z repozytorium — zmianę trzeba wprowadzić w źródle, bo aktualizacja i tak zastąpi kopię w bibliotece."
-                                             : "Wersja z projektu zastąpi kopię w bibliotece; pozostałe projekty dostaną ją przy swojej synchronizacji.")
-                                            .font(.caption).foregroundStyle(item.isGitBacked ? .orange : .secondary)
+                                        Text("Wersja z projektu zastąpi kopię w bibliotece; pozostałe projekty dostaną ją przy swojej synchronizacji."
+                                             + (item.isGitBacked ? " Aktualizacja z repozytorium scali tę zmianę ze źródłem." : ""))
+                                            .font(.caption).foregroundStyle(.secondary)
                                     }
-                                }.toggleStyle(.checkbox).disabled(item.isGitBacked)
+                                }.toggleStyle(.checkbox)
                             }
                         }
                     }
@@ -61,7 +58,7 @@ struct AdoptSkillsView: View {
                 if selectable > 0 {
                     Button("Zaznacz wszystkie") {
                         selected = Set((candidates ?? []).map(\.id))
-                        selectedChanges = Set((drifted ?? []).filter { !$0.isGitBacked }.map(\.id))
+                        selectedChanges = Set((drifted ?? []).map(\.id))
                     }
                     Button("Wyczyść") { selected.removeAll(); selectedChanges.removeAll() }
                 }

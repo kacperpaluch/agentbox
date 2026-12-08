@@ -131,13 +131,14 @@ final class AdoptionTests: AgentboxTestCase {
         XCTAssertTrue(remaining.isEmpty)
     }
 
-    /// `update` replaces a Git skill wholesale, so anything adopted into it would disappear at the
-    /// next update. Refusing is the same answer the in-app editor gives.
-    func testGitBackedSkillIsReportedButNotAdopted() async throws {
+    /// Since 0.55.0 an update merges the library's own edits with the source's, so a change made in
+    /// a project can be taken into a Git skill too — and survives the next update.
+    func testGitBackedSkillChangeIsAdoptedAndKeptByTheNextUpdate() async throws {
         let (service, root) = try makeLibrary()
         let repo = root.appending(path: "repo")
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        try "---\nname: repo-skill\ndescription: Demo\n---\nz repo\n".write(to: repo.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
+        let original = "---\nname: repo-skill\ndescription: Demo\n---\nz repo\n\nkoniec\n"
+        try original.write(to: repo.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
         try runGit(["init"], in: repo)
         try runGit(["-c", "user.name=Test", "-c", "user.email=test@example.com", "add", "."], in: repo)
         try runGit(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "init"], in: repo)
@@ -146,11 +147,20 @@ final class AdoptionTests: AgentboxTestCase {
         let id = try XCTUnwrap(imported.first).id
         let project = try await addProject(service, root: root, name: "app", skills: [id])
         _ = try await service.syncProjectTransaction(projectID: project.id)
-        try "---\nname: repo-skill\ndescription: Demo\n---\nlokalna poprawka\n".write(to: projectCopy(root, project: "app", skill: id), atomically: true, encoding: .utf8)
+        try original.replacingOccurrences(of: "z repo", with: "lokalna poprawka").write(to: projectCopy(root, project: "app", skill: id), atomically: true, encoding: .utf8)
 
         let drifted = try await service.driftedSkills()
-        XCTAssertEqual(drifted.first?.isGitBacked, true, "użytkownik musi zobaczyć, dlaczego nie da się tego przejąć")
-        await XCTAssertThrowsErrorAsync(try await service.adoptSkillChanges(drifted))
+        XCTAssertEqual(drifted.first?.isGitBacked, true)
+        _ = try await service.adoptSkillChanges(drifted)
+
+        try original.replacingOccurrences(of: "koniec", with: "nowy koniec").write(to: repo.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
+        try runGit(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-am", "upstream"], in: repo)
+        let plan = try await service.previewSkillUpdates()
+        let update = try XCTUnwrap(plan.updates.first, "\(plan.failed)")
+        XCTAssertTrue(update.mergedLocalChanges)
+        _ = try await service.applySkillUpdates(plan.updates)
+        let text = try await service.skillMarkdown(skillID: id)
+        XCTAssertTrue(text.contains("lokalna poprawka") && text.contains("nowy koniec"), text)
     }
 
     /// A skill edited straight in the library folder keeps its `updatedAt`. It used to look like a

@@ -92,10 +92,10 @@ extension AgentboxCommand {
             guard !drifted.isEmpty else { return ["Żaden zarządzany skill nie zmienił się w \(project.name)"] }
             guard args.contains("--yes") else {
                 return ["Zmienione w \(project.name): \(drifted.count)"]
-                    + drifted.map { "  \($0.skillID)\t\($0.tool.rawValue)\($0.isGitBacked ? "\t(z Git — zmień repozytorium źródłowe)" : "")" }
+                    + drifted.map { "  \($0.skillID)\t\($0.tool.rawValue)\($0.isGitBacked ? "\t(z Git — aktualizacja scali tę zmianę ze źródłem)" : "")" }
                     + ["Dodaj --yes, aby zastąpić kopie w bibliotece wersjami z projektu."]
             }
-            let adopted = try await service.adoptSkillChanges(drifted.filter { !$0.isGitBacked })
+            let adopted = try await service.adoptSkillChanges(drifted)
             return ["Przejęto zmiany: \(adopted.map(\.id).joined(separator: ", "))"]
         case "unsync" where rest.count >= 2:
             let project = try await resolve(rest[1], service: service)

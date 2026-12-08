@@ -11,7 +11,7 @@ final class ListIdentityTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "AgentboxCollapsedSkillGroups")
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let model = AppModel(root: root.appending(path: "library"), startsAutomatically: false)
+        let model = AppModel(root: root.appending(path: "library"), startsAutomatically: false, userHome: root.appending(path: "home"))
         await model.reload()
         model.skills = [Skill(id: "miodkuj", name: "miodkuj", source: SkillSource(kind: .git, location: "https://github.com/example/miodkuj"))]
         let host = NSHostingView(rootView: SkillsPane(model: model, showGit: .constant(false), search: "", selectedTag: "").frame(width: 900, height: 500))
@@ -39,7 +39,7 @@ final class ListIdentityTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "AgentboxCollapsedSkillGroups")
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let model = AppModel(root: root.appending(path: "library"), startsAutomatically: false)
+        let model = AppModel(root: root.appending(path: "library"), startsAutomatically: false, userHome: root.appending(path: "home"))
         await model.reload()
         model.skills = ["alpha", "beta"].map { Skill(id: $0, name: $0, source: SkillSource(kind: .git, location: "https://github.com/example/repo-\($0)")) }
         model.selection = "alpha"

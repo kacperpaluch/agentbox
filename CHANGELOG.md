@@ -6,6 +6,31 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-08
+
+### Dodano
+
+- **Tabela skilli**: lista w `Biblioteka → Skille` ma kolumny `Projekty`, `Użycie 30 dni`, `Tokeny` i `Stan` (aktualizacja, audyt, uwagi, brak źródła), sortowane kliknięciem nagłówka. Wiersz ma jedną linię; „bez tagów” zniknęło. Szczegóły skilla wymieniają znaleziska audytu i uwagi.
+- **Aktualizacja zachowuje zmiany z biblioteki**: skill z Git zmieniony w bibliotece (w aplikacji, `agentbox edit`, przejęciem z projektu) jest przy aktualizacji scalany ze zmianami źródła plik po pliku, jak `git merge`. Te same linie zmienione po obu stronach to konflikt: skill zostaje bez zmian, a `agentbox update <skill> --overwrite` albo przycisk `Zastąp wersją ze źródła…` bierze wersję ze źródła.
+- **Audyt przed przyjęciem aktualizacji**: podgląd aktualizacji pokazuje znaleziska audytu nowej wersji. Wersja z krytycznym znaleziskiem nie jest domyślnie zaznaczona, a `agentbox update` i `refresh` ją pomijają, dopóki nie podasz `--accept-audit`.
+- **Nowe i usunięte skille w repozytoriach**: sprawdzenie aktualizacji wymienia skille dodane do repozytorium od ostatniego importu lub aktualizacji (`Dodaj` w podglądzie, `agentbox add <repo> --path <folder>`) oraz skille, których folderu repozytorium już nie ma (`Usuń z biblioteki…`, `agentbox delete`). Przeniesiony folder nie jest już błędem, który zatrzymuje `refresh`.
+- **`agentbox lint [skill…]`**: brak nazwy lub opisu, opis za krótki, za długi albo ucinany przez Claude Code (1536 znaków), opis bez „kiedy użyć”, treść ponad 500 linii lub ok. 5000 tokenów, ukryte pliki.
+- **`analyze`**: liczy też użycie skilli z logów Codexa (`~/.codex/sessions`) i porównuje listę skilli, którą Claude Code dostaje w sesji, z jego budżetem (`skillListingBudgetFraction`, domyślnie 1% okna).
+- **`agentbox mcp check --live`**: uruchamia serwery STDIO i pyta serwery HTTP o narzędzia, liczy tokeny ich definicji i ostrzega, gdy serwer zmienił narzędzia od ostatniego przyjęcia (`--accept-tools`). W oknie: `Biblioteka → MCP → Sprawdź serwery`, ze stanem przy każdym serwerze.
+- **Menu `Narzędzia`** w pasku menu: Biblioteka ⌘1, Projekty ⌘2, Ustawienia ⌘3, Sprawdź aktualizacje skilli ⌘U, Sprawdź stan projektów ⌘R, Synchronizuj wszystkie projekty ⌘⇧S, Odśwież bibliotekę i zsynchronizuj projekty ⌘⇧R, Historia operacji ⌘Y.
+- **Odznaka przy `Biblioteka`** z liczbą aktualizacji i nowych skilli w repozytoriach; okno sprawdza aktualizacje samo co 12 godzin.
+- **Git biblioteki i kopie MCP w oknie**: `Ustawienia → Ogólne → Git biblioteki` (włączenie, zapis z wypchnięciem, pobranie) i `Ustawienia → Backup i odzyskiwanie → Kopie plików MCP w projektach` (przywracanie).
+
+### Zmieniono
+
+- Skille z Git można edytować w aplikacji, dodawać do nich pliki i przejmować do nich zmiany z projektów i z Tego Maca — aktualizacja scali je ze źródłem.
+- Skill napisany w Agentboxie pokazuje „Napisany w Agentboxie” zamiast ścieżki własnego folderu w bibliotece; skill, którego folder źródłowy zniknął, mówi „Źródło nie istnieje”, a jego aktualizacja zgłasza to wprost.
+- `Odśwież bibliotekę i zsynchronizuj projekty` i `Historia operacji` przeniesiono z nieopisanego `⋯` w pasku narzędzi do menu `Narzędzia`.
+
+### Poprawiono
+
+- `agentbox audit` dla biblioteki z kilkudziesięcioma skillami trwał około dwóch minut; teraz poniżej sekundy, z tym samym wynikiem.
+
 ## [0.54.2] - 2026-12-07
 
 ### Poprawiono
@@ -1237,7 +1262,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.54.2...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.55.0...HEAD
+[0.55.0]: https://github.com/kacperpaluch/agentbox/compare/v0.54.2...v0.55.0
 [0.54.2]: https://github.com/kacperpaluch/agentbox/compare/v0.54.1...v0.54.2
 [0.54.1]: https://github.com/kacperpaluch/agentbox/compare/v0.54.0...v0.54.1
 [0.54.0]: https://github.com/kacperpaluch/agentbox/compare/v0.53.0...v0.54.0

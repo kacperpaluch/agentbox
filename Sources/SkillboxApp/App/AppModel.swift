@@ -16,6 +16,22 @@ import SkillboxCore
     private var progressHandler: SyncProgressHandler { { value in await MainActor.run { self.progress = value } } }
     var updateAvailable = Set<String>()
     var hasCheckedUpdates = false
+    /// Which sidebar section is open; the menu bar switches it too.
+    var section: SectionKind? = .library
+    var showsHistory = false
+    /// Set by the menu bar; `Projekty` opens its preview of all projects and clears it.
+    var requestsSyncAll = false
+    /// Places, cost, quality and audit per skill — the columns of the skill list.
+    var skillOverviews: [String: SkillOverview] = [:]
+    /// Uses in the last 30 days per skill, from the clients' session logs.
+    var skillUsage: [String: SkillUsage] = [:]
+    private var usageLoadedAt = Date.distantPast
+    /// Skills the source repositories added since they were last recorded, from the last check.
+    var upstreamPending: [UpstreamSkill] = []
+    /// The last `Sprawdź serwery`, per server name.
+    var mcpCheck: [String: MCPCheckResult] = [:]
+    var gitStatus: LibraryGitStatus?
+    var mcpBackups: [MCPBackup] = []
     var updateReview: SkillUpdatePlan?
     var reviewIncludesSync = false
     var automaticBackupError: String?
@@ -117,7 +133,7 @@ import SkillboxCore
             if let problem = loadedHistory.problem { operationLog.insert(OperationLogEntry(kind: .error, text: problem), at: 0) }
         }
         if let replacedChoice { record(.success, "Folder biblioteki bierze się teraz tylko z ~/.config/agentbox/root (\(rootPath)); okno używało wcześniej \(replacedChoice)") }
-        if startsAutomatically { startWatchingLibrary(); Task { await reload(); await createFullBackupIfDue() } }
+        if startsAutomatically { startWatchingLibrary(); Task { await reload(); await createFullBackupIfDue(); await checkUpdatesInBackgroundIfDue() } }
     }
 
     private func startWatchingLibrary() {
@@ -164,6 +180,9 @@ import SkillboxCore
         } catch { reportError(error) }
         do { unregisteredSkills = try await service?.unregisteredSkills() ?? [] } catch { reportError(error) }
         do { skillTexts = try await service?.skillSearchTexts(reusing: skillTexts) ?? [:] } catch { reportError(error) }
+        do { skillOverviews = try await service?.skillOverviews() ?? [:] } catch { reportError(error) }
+        // Uses come from seconds of log reading; the statuses below must not wait for them.
+        Task { await loadSkillInsights() }
         await scanRoots()
         await loadStatuses()
         generation += 1
@@ -191,6 +210,7 @@ import SkillboxCore
             await scanRoots()
         }
         await createFullBackupIfDue()
+        await checkUpdatesInBackgroundIfDue()
     }
 
     /// The full local backup used to be something the user had to remember to click — the one
@@ -296,13 +316,14 @@ import SkillboxCore
     func update(_ id: String) async { await prepareUpdateReview(ids: [id]) }
     func updateAllAvailable() async { await prepareUpdateReview(ids: updateAvailable.sorted()) }
 
-    func prepareUpdateReview(ids: [String]? = nil, synchronizing: Bool = false) async {
+    /// `overwrite` drops the library's own edits of the named skills — the answer to a conflict.
+    func prepareUpdateReview(ids: [String]? = nil, synchronizing: Bool = false, overwrite: Bool = false) async {
         isWorking = true
         defer { isWorking = false }
         do {
             guard let service else { throw SkillboxError.commandFailed("Brak usługi") }
-            let plan = try await service.previewSkillUpdates(ids: ids)
-            if ids == nil { updateAvailable = Set(plan.updates.map(\.id)) }
+            let plan = try await service.previewSkillUpdates(ids: ids, overwrite: overwrite)
+            if ids == nil { updateAvailable = Set(plan.updates.map(\.id)); upstreamPending = plan.newUpstream }
             else { updateAvailable.subtract(plan.unchanged); updateAvailable.formUnion(plan.updates.map(\.id)) }
             hasCheckedUpdates = true
             reviewIncludesSync = synchronizing
@@ -324,8 +345,11 @@ import SkillboxCore
             let updated = try await service.applySkillUpdates(accepted, applicationVersion: AppVersion.short)
             updateAvailable.subtract(updated.map(\.id))
             updateAvailable.subtract(plan.unchanged)
+            // What the sheet showed as new in the repositories has been seen, as `agentbox update` records it.
+            try await service.recordUpstream(plan.scans, markingNewAsSeen: true)
+            upstreamPending.removeAll { plan.newUpstream.contains($0) }
             let postponed = plan.updates.count - updated.count
-            let summary = "Zaktualizowano \(PolishNoun.skill(updated.count))" + (postponed > 0 ? ", odłożono \(postponed)" : "") + (await auditNote(updated.map(\.id)))
+            let summary = "Zaktualizowano \(PolishNoun.skill(updated.count))" + (postponed > 0 ? ", odłożono \(postponed)" : "")
             if synchronizing {
                 // Its own entry only here, before a step that can still fail: a failed
                 // synchronization must not hide that the library has already changed.
@@ -806,6 +830,88 @@ import SkillboxCore
     }
     /// The action's result is recorded before `reload()`: a reload that fails reports its own error,
     /// and must not turn that error into the text of the success entry.
+    // MARK: Skill insights, upstream, MCP check, library Git
+
+    /// The skill list's usage column. It reads the clients' session logs, which run to gigabytes, so
+    /// it is read again at most every ten minutes and off the service actor; the other columns
+    /// follow each reload.
+    func loadSkillInsights(now: Date = .now) async {
+        guard now.timeIntervalSince(usageLoadedAt) > 600 else { return }
+        usageLoadedAt = now
+        let ids = skills.map(\.id), home = userHome
+        do { skillUsage = try await Task.detached { try SkillboxService.usageCounts(ids: ids, home: home) }.value }
+        catch { reportError(error) }
+    }
+
+    /// A quiet check for skill updates every twelve hours, so the badge at `Biblioteka` is there
+    /// without anyone remembering to click. It fetches nothing it would not fetch on a click and
+    /// writes only the first record of a repository's skills.
+    func checkUpdatesInBackgroundIfDue(now: Date = .now) async {
+        let key = "AgentboxLastSkillUpdateCheck"
+        guard let service, !isWorking, now.timeIntervalSince(UserDefaults.standard.object(forKey: key) as? Date ?? .distantPast) > 12 * 3600 else { return }
+        UserDefaults.standard.set(now, forKey: key)
+        do {
+            let plan = try await service.previewSkillUpdates()
+            updateAvailable = Set(plan.updates.map(\.id))
+            upstreamPending = plan.newUpstream
+            hasCheckedUpdates = true
+            try await service.recordUpstream(plan.scans, markingNewAsSeen: false)
+            if !plan.failed.isEmpty { record(.error, "Automatyczne sprawdzenie aktualizacji: " + plan.failed.map { "\($0.id): \($0.reason)" }.joined(separator: "; ")) }
+        } catch { record(.error, "Automatyczne sprawdzenie aktualizacji: \(error.localizedDescription)") }
+    }
+
+    /// Imports one skill a source repository added — the same as `agentbox add <repo> --path <folder>`.
+    @discardableResult
+    func addUpstream(_ item: UpstreamSkill) async -> Bool {
+        await performing {
+            let result = try await self.requireService().addGitCollection(url: item.location, subpath: item.path == "." ? nil : item.path, branch: item.branch)
+            self.upstreamPending.removeAll { $0 == item }
+            self.message = "Dodano \(result.imported.map(\.id).joined(separator: ", "))" + (await self.auditNote(result.imported.map(\.id)))
+        }
+    }
+
+    /// Static checks always; `live` also starts the servers and asks for their tools. Run in the
+    /// environment of a login shell: a window opened from Finder has neither Homebrew's `PATH` nor
+    /// the variables the clients see when started from a terminal.
+    @discardableResult
+    func checkMCPServers(live: Bool, acceptingTools: Bool = false) async -> Bool {
+        await performing {
+            let service = try self.requireService()
+            let environment = try await Task.detached { try SkillboxService.loginShellEnvironment() }.value
+            var results = try await service.checkMCP(environment: environment)
+            if live { results = SkillboxService.merging(live: try await service.checkMCPLive(environment: environment, acceptingTools: acceptingTools), into: results) }
+            self.mcpCheck = Dictionary(results.map { ($0.server, $0) }, uniquingKeysWith: { a, _ in a })
+            let errors = results.filter(\.hasErrors).count, warnings = results.filter { !$0.hasErrors && !$0.problems.isEmpty }.count
+            self.message = "Sprawdzono \(PolishNoun.server(results.count)): błędy w \(errors), ostrzeżenia w \(warnings)" + (acceptingTools ? "; przyjęto obecne narzędzia" : "")
+        }
+    }
+
+    func loadGitStatus() async { do { gitStatus = try await service?.libraryGitStatus() } catch { reportError(error) } }
+    @discardableResult
+    func initGit(remote: String) async -> Bool {
+        let created = await performing { try await self.requireService().initLibraryGit(remote: remote.isEmpty ? nil : remote); self.message = "Biblioteka jest repozytorium Git: skills/, catalog.json i docs.json" }
+        await loadGitStatus(); return created
+    }
+    @discardableResult
+    func pushGit(message text: String) async -> Bool {
+        let pushed = await performing {
+            let committed = try await self.requireService().pushLibraryGit(message: text.isEmpty ? nil : text)
+            self.message = committed ? "Zapisano zmiany i wypchnięto bibliotekę" : "Brak nowych zmian; wypchnięto wcześniejsze commity"
+        }
+        await loadGitStatus(); return pushed
+    }
+    @discardableResult
+    func pullGit() async -> Bool {
+        let pulled = await performing { try await self.requireService().pullLibraryGit(); self.message = "Pobrano bibliotekę. Pliki w projektach zmieni synchronizacja." }
+        await loadGitStatus(); return pulled
+    }
+
+    func loadMCPBackups() async { do { mcpBackups = try await service?.mcpBackups() ?? [] } catch { reportError(error) } }
+    func restoreMCPBackup(_ backup: MCPBackup) async {
+        await perform { let restored = try await self.requireService().restoreMCPBackup(backup.id); self.message = "Przywrócono \(restored.file). Następna synchronizacja zatrzyma się na tych wpisach; nadpiszesz je z --overwrite." }
+        await loadMCPBackups()
+    }
+
     private func perform(_ action: @escaping @MainActor () async throws -> Void) async { isWorking = true; defer { isWorking = false }; do { try await action(); if !message.isEmpty { record(.success, message) }; await reload() } catch { await reload(); reportError(error) } }
     /// `perform` for an action a sheet stays open for. The result says whether it succeeded, so a
     /// form can show the reason next to the field that caused it instead of dismissing and leaving

@@ -23,7 +23,7 @@ final class AppModelTests: XCTestCase {
 
     /// A model on a library of its own. The real one must never be touched by a test.
     private func makeModel() async throws -> AppModel {
-        let model = AppModel(root: root.appending(path: "library"), startsAutomatically: false)
+        let model = AppModel(root: root.appending(path: "library"), startsAutomatically: false, userHome: root.appending(path: "home"))
         await model.reload()
         XCTAssertNil(model.serviceError)
         return model
@@ -75,7 +75,7 @@ final class AppModelTests: XCTestCase {
         let failed = await model.exportLibrary(LibraryTransferSelection(skills: ["brak"]), to: root.appending(path: "x.zip"))
         XCTAssertFalse(failed)
 
-        let other = AppModel(root: root.appending(path: "druga"), startsAutomatically: false)
+        let other = AppModel(root: root.appending(path: "druga"), startsAutomatically: false, userHome: root.appending(path: "home"))
         await other.reload()
         await other.addLocal(try makeSkill("notes", content: "lokalna"))
         let inspected = await other.inspectLibraryExport(file)
@@ -778,7 +778,7 @@ final class AppModelTests: XCTestCase {
     func testMovingAnUnavailableLibraryDoesNotCreateAnEmptyOne() async throws {
         let blocked = root.appending(path: "plik-zamiast-folderu")
         try "x".write(to: blocked, atomically: true, encoding: .utf8)
-        let model = AppModel(root: blocked, startsAutomatically: false)
+        let model = AppModel(root: blocked, startsAutomatically: false, userHome: root.appending(path: "home"))
         XCTAssertNotNil(model.serviceError)
         let target = try makeProjectFolder("nowa-biblioteka")
 
@@ -796,7 +796,7 @@ final class AppModelTests: XCTestCase {
         let library = root.appending(path: "z-env")
         setenv("SKILLBOX_HOME", library.path, 1)
         defer { unsetenv("SKILLBOX_HOME") }
-        let model = AppModel(startsAutomatically: false)
+        let model = AppModel(startsAutomatically: false, userHome: root.appending(path: "home"))
         XCTAssertEqual(model.rootPath, library.path)
         XCTAssertNil(model.historyFile, "historia zostaje w pamięci")
         XCTAssertNotNil(model.service)
@@ -829,14 +829,14 @@ final class AppModelTests: XCTestCase {
     /// texts can quote configuration.
     func testOperationHistorySurvivesARestartAndIsPrivate() async throws {
         let history = root.appending(path: "historia/operation-log.json")
-        let first = AppModel(root: root.appending(path: "library"), startsAutomatically: false, historyFile: history)
+        let first = AppModel(root: root.appending(path: "library"), startsAutomatically: false, historyFile: history, userHome: root.appending(path: "home"))
         await first.reload()
         await first.saveTags("nie-ma-takiego", text: "x")
         XCTAssertEqual(first.operationLog.first?.kind, .error)
 
         let attributes = try FileManager.default.attributesOfItem(atPath: history.path)
         XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
-        let second = AppModel(root: root.appending(path: "library"), startsAutomatically: false, historyFile: history)
+        let second = AppModel(root: root.appending(path: "library"), startsAutomatically: false, historyFile: history, userHome: root.appending(path: "home"))
         XCTAssertEqual(second.operationLog.first?.text, first.operationLog.first?.text, "historia wraca po ponownym uruchomieniu")
     }
 
@@ -847,7 +847,7 @@ final class AppModelTests: XCTestCase {
         let history = folder.appending(path: "operation-log.json")
         try "{ zepsuty".write(to: history, atomically: true, encoding: .utf8)
 
-        let model = AppModel(root: root.appending(path: "library"), startsAutomatically: false, historyFile: history)
+        let model = AppModel(root: root.appending(path: "library"), startsAutomatically: false, historyFile: history, userHome: root.appending(path: "home"))
 
         XCTAssertEqual(model.operationLog.first?.kind, .error)
         let kept = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.contains("damaged") }

@@ -82,8 +82,9 @@ extension AgentboxCommand {
     static func updatePreviewLines(_ plan: SkillUpdatePlan) -> [String] {
         var lines = ["Podgląd aktualizacji — nic nie zapisano. Treść plików może zawierać prywatne dane."]
         for update in plan.updates {
-            lines.append("\(update.skill.name) → \(update.revision ?? "wersja lokalna")")
+            lines.append("\(update.skill.name) → \(update.revision ?? "wersja lokalna")\(update.mergedLocalChanges ? " (zmiany z biblioteki scalone ze źródłem)" : "")")
             lines.append("Projekty: \(update.usage.projects.joined(separator: ", "))")
+            lines += auditFindingLines(update.findings)
             for change in update.changes {
                 lines.append("  \(change.kind): \(change.path) \(change.note)")
                 if change.oldText != nil || change.newText != nil {
@@ -93,9 +94,20 @@ extension AgentboxCommand {
                 }
             }
         }
-        return lines + plan.unchanged.map { "Bez zmian: \($0)" } + plan.failed.map { "✗ \($0.id): \($0.reason)" }
+        return lines + plan.unchanged.map { "Bez zmian: \($0)" } + plan.failed.map { "✗ \($0.id): \($0.reason)" } + upstreamLines(plan)
     }
 
+    /// What the audit found in a version about to be written, one line per finding.
+    static func auditFindingLines(_ findings: [AuditFinding]) -> [String] {
+        findings.map { "  \($0.severity == .critical ? "✗" : "!") audyt \($0.skill)/\($0.file):\($0.line) \($0.rule)" }
+    }
+
+    /// Skills the source repositories added or dropped since the last import or update.
+    static func upstreamLines(_ plan: SkillUpdatePlan) -> [String] {
+        plan.newUpstream.map { item in
+            "+ nowy w \(item.repository): \(item.path) — dodasz: agentbox add \(item.location)" + (item.path == "." ? "" : " --path \(item.path)") + (item.branch.map { " --branch \($0)" } ?? "")
+        } + plan.removedUpstream.map { "- \($0): repozytorium nie ma już tego folderu — usuniesz: agentbox delete \($0)" }
+    }
 
     static func docState(_ preview: GlobalDocPreview) -> String {
         if let added = preview.added.first { return "+\(added)" + (preview.removed.first.map { " (zamiast \($0))" } ?? "") }
@@ -112,7 +124,10 @@ extension AgentboxCommand {
             throw PartialFailure(lines: lines + plan.failed.map { "✗ \($0.id) — \($0.reason)" }, errorDescription: "nie udało się sprawdzić \(PolishNoun.skillGenitive(plan.failed.count)) — nic nie zmieniono")
         }
         lines.append("2/3 Pełny backup przed aktualizacją i przyjęcie sprawdzonych wersji…")
-        let updated = try await service.applySkillUpdates(plan.updates)
+        // A version the audit flags is left for `agentbox update <skill>`, where it is looked at.
+        lines += plan.blocked.map { "! \($0.id) — pominięto: krytyczne znaleziska audytu (agentbox update \($0.id) --dry-run)" }
+        let updated = try await service.applySkillUpdates(plan.updates.filter { !$0.isBlocked })
+        try await service.recordUpstream(plan.scans, markingNewAsSeen: true)
         let updates = updated.map(\.id)
         let backupName: String
         if updated.isEmpty { backupName = try await service.createFullBackup(applicationVersion: "CLI").name }
@@ -121,6 +136,7 @@ extension AgentboxCommand {
             backupName = backup.name
         }
         lines += updateLines(SkillUpdateResult(updated: updated, unchanged: plan.unchanged))
+        lines += upstreamLines(plan)
         lines.append("Utworzono \(backupName)")
         lines.append("3/3 Synchronizacja projektów…")
         let outcomes = try await service.syncAllProjectsTransactions()

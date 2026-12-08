@@ -348,4 +348,13 @@ final class CommandLineParityTests: AgentboxTestCase {
         let replaced = try await run(["import", file.path, "--replace"], target)
         XCTAssertEqual(Set(replaced), ["~ skill notes (zastąpiony)", "~ serwer MCP alpha (zastąpiony)"])
     }
+
+    /// The window's new actions reach the terminal: the update review's audit tick and overwrite,
+    /// `Sprawdź serwery` live and its acceptance, and the quality remarks behind the table's badge.
+    func testNewWindowActionsHaveTheirOptionsInTheCLI() throws {
+        for args in [["update", "--all", "--overwrite", "--accept-audit"], ["mcp", "check", "--live", "--accept-tools", "--json"], ["lint", "notes", "--json"]] {
+            XCTAssertNoThrow(try AgentboxCommand.rejectUnknownOptions(in: args), args.joined(separator: " "))
+        }
+        XCTAssertTrue(AgentboxCommand.zshCompletion().contains("'lint'"))
+    }
 }

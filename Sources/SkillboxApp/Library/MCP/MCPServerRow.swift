@@ -5,6 +5,8 @@ import SkillboxCore
 /// used. Counts of arguments and variables said nothing — "0 argumentów" for every HTTP server.
 struct MCPServerRow: View {
     let server: MCPServer
+    /// The last `Sprawdź serwery` for this server, if one ran in this session.
+    var check: MCPCheckResult?
     let usageKey: AnyHashable
     let usage: () async -> UsageReport
     let onDetails: () -> Void
@@ -26,6 +28,15 @@ struct MCPServerRow: View {
                 }
             }
             Spacer()
+            if let check {
+                HStack(spacing: Space.tight) {
+                    if let tools = check.tools, tools.error == nil { Text("\(tools.tools.count) narz. · ~\(tools.tokens) tok.").rowMetadata().monospacedDigit() }
+                    Image(systemName: check.hasErrors ? "xmark.circle.fill" : check.problems.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(check.hasErrors ? .red : check.problems.isEmpty ? .green : .orange)
+                }
+                .help(check.problems.isEmpty ? "Bez problemów" : check.problems.map(\.message).joined(separator: "\n"))
+                .accessibilityLabel(check.problems.isEmpty ? "Bez problemów" : check.problems.map(\.message).joined(separator: ", "))
+            }
             RowMenu {
                 Button("Szczegóły…", action: onDetails)
                 Button("Duplikuj…", action: onDuplicate)

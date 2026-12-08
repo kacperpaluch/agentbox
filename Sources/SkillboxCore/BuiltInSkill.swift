@@ -47,12 +47,14 @@ enum BuiltInSkill {
     | Dodać serwer MCP | `agentbox mcp server add <nazwa> --command CMD --args a,b` albo `--url URL`; JSON: `agentbox mcp import - --yes` |
     | Przypisać / odpiąć | `agentbox project set <projekt…> --add-skills a --remove-servers b …`; dokument: `--docs <id>` |
     | Zsynchronizować | `agentbox sync project <projekt> --dry-run`, potem bez; wszystko: `agentbox sync all` |
-    | Zaktualizować skille z Git | `agentbox update --all --dry-run`, potem `agentbox update --all` |
+    | Zaktualizować skille z Git | `agentbox update --all --dry-run`, potem `agentbox update --all`; krytyczny audyt: `--accept-audit` tylko na prośbę |
+    | Nowe skille w repozytoriach | linie `+ nowy w …` z `update --all --dry-run` — dodaje `agentbox add <repo> --path <folder>` |
     | Usunąć skill | `agentbox delete <skill…>` — trafia do kosza na 7 dni |
     | Przywrócić usunięty skill | `agentbox trash list`, `agentbox trash restore <skill>` |
     | Których skilli nie używam / ile kosztują | `agentbox analyze [projekt] [--days 30]` |
     | Czy skill jest bezpieczny | `agentbox audit [skill…]` |
-    | Czy serwery MCP działają | `agentbox mcp check` |
+    | Czy skill jest dobrze napisany | `agentbox lint [skill…]` |
+    | Czy serwery MCP działają / ile kosztują ich narzędzia | `agentbox mcp check`, na żywo: `agentbox mcp check --live` |
     | Token z `mcp.json` do zmiennej | `agentbox mcp env <serwer> <KLUCZ> [--var NAZWA]` — tylko wskazany przez użytkownika |
     | Cofnąć zmianę pliku MCP w projekcie | `agentbox mcp backups [projekt]`, `agentbox mcp restore <id>` |
     | Biblioteka na innym komputerze | `agentbox git status`, `git init <adres>`, `git push`, `git pull` |
@@ -61,6 +63,7 @@ enum BuiltInSkill {
     ## Błędy
 
     - Skill zmieniony w projekcie: `agentbox project adopt-changes <projekt>` albo, na prośbę, `sync project <projekt> --overwrite`.
+    - Konflikt przy aktualizacji (zmiany w bibliotece i w źródle w tych samych liniach): pokaż pliki; `agentbox update <skill> --overwrite` porzuca zmiany z biblioteki — tylko na prośbę.
     - Wpis MCP o tej samej nazwie w projekcie: identyczny Agentbox przejmuje sam; inny — zapytaj, czy usunąć wpis, czy zmienić nazwę serwera.
     - Nieznana nazwa: polecenie niczego nie zmieniło — sprawdź właściwą w liście.
 

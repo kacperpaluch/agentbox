@@ -47,7 +47,7 @@ struct MCPPane: View {
             } else {
                 List(selection: $selected) {
                     ForEach(filtered) { server in
-                        MCPServerRow(server: server, usageKey: AnyHashable([AnyHashable(server.id), AnyHashable(server.tags), AnyHashable(model.selections)]), usage: { await model.usage(ofServer: server.id) }, onDetails: { editingServer = server }, onDuplicate: { serverToDuplicate = server }, onDelete: { serverToDelete = server })
+                        MCPServerRow(server: server, check: model.mcpCheck[server.name], usageKey: AnyHashable([AnyHashable(server.id), AnyHashable(server.tags), AnyHashable(model.selections)]), usage: { await model.usage(ofServer: server.id) }, onDetails: { editingServer = server }, onDuplicate: { serverToDuplicate = server }, onDelete: { serverToDelete = server })
                             .tag(server.id)
                     }
                 }
@@ -107,6 +107,18 @@ struct MCPPane: View {
                 Button("Odznacz") { selected.removeAll() }.buttonStyle(.bordered)
             }
             Spacer()
+            Menu {
+                Button("Sprawdź konfigurację") { Task { await model.checkMCPServers(live: false) } }
+                Button("Sprawdź na żywo") { Task { await model.checkMCPServers(live: true) } }
+                if model.mcpCheck.values.contains(where: { !($0.tools?.changes.isEmpty ?? true) }) {
+                    Divider()
+                    Button("Przyjmij obecne narzędzia serwerów") { Task { await model.checkMCPServers(live: true, acceptingTools: true) } }
+                }
+            } label: { Label("Sprawdź serwery", systemImage: "stethoscope") } primaryAction: { Task { await model.checkMCPServers(live: false) } }
+            .menuStyle(.borderedButton)
+            .fixedSize()
+            .disabled(model.mcp.servers.isEmpty || model.isWorking)
+            .help("Zmienne, programy, adresy i synchronizacja. „Na żywo” uruchamia serwery i liczy tokeny ich narzędzi.")
             Text(filtered.count == model.mcp.servers.count ? PolishNoun.server(model.mcp.servers.count) : "\(filtered.count) z \(model.mcp.servers.count)").rowMetadata()
         }
     }

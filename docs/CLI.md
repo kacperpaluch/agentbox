@@ -11,7 +11,7 @@ agentbox project set --help     # składnia jednego polecenia
 source <(agentbox completion zsh)   # podpowiadanie w zsh — dopisz do ~/.zshrc po compinit
 ```
 
-Pomoc, `--help` i podpowiadanie zsh powstają z jednej listy poleceń w kodzie, więc zawsze się zgadzają. Polecenia, które coś wypisują (`list`, `project list`, `project status`, `mcp list`, `mcp check`, `docs list`, `plugin list`, `trash list`, `analyze`, `audit`, `git status`, `mcp backups`), przyjmują `--json` — jeden dokument JSON zamiast linii, dla skryptów i agentów. Podpowiadanie zna polecenia, podpolecenia i opcje każdego polecenia; w miejscu argumentu podpowiada pliki. Wersję pokazuje `agentbox --version` (także `agentbox version`) — działa nawet wtedy, gdy biblioteki nie da się otworzyć. Podczas pracy ze źródłami: `swift run agentbox --help` albo `.build/release/agentbox`.
+Pomoc, `--help` i podpowiadanie zsh powstają z jednej listy poleceń w kodzie, więc zawsze się zgadzają. Polecenia, które coś wypisują (`list`, `project list`, `project status`, `mcp list`, `mcp check`, `docs list`, `plugin list`, `trash list`, `analyze`, `audit`, `lint`, `git status`, `mcp backups`), przyjmują `--json` — jeden dokument JSON zamiast linii, dla skryptów i agentów. Podpowiadanie zna polecenia, podpolecenia i opcje każdego polecenia; w miejscu argumentu podpowiada pliki. Wersję pokazuje `agentbox --version` (także `agentbox version`) — działa nawet wtedy, gdy biblioteki nie da się otworzyć. Podczas pracy ze źródłami: `swift run agentbox --help` albo `.build/release/agentbox`.
 
 ## Folder biblioteki
 
@@ -36,8 +36,8 @@ agentbox add https://github.com/user/repo.git [--path skills] [--branch main] [-
 agentbox tag nazwa-skilla seo audit
 agentbox tags
 agentbox tags rename stary nowy
-agentbox update nazwa-skilla
-agentbox update --all
+agentbox update nazwa-skilla [--overwrite]
+agentbox update --all [--dry-run] [--accept-audit]
 agentbox attach nazwa-skilla ./scripts ./szablon.txt [--replace]
 agentbox files nazwa-skilla
 agentbox delete nazwa-skilla [inny-skill ...]
@@ -47,17 +47,23 @@ agentbox adopt-library [--yes]
 
 `new` tworzy skill prosto w bibliotece z podanej treści. `--file` wskazuje plik, a `--file -` czyta standardowe wejście, więc skill można podać potokiem. Bez `--file` powstaje krótki szkic do uzupełnienia. Treść zaczynająca się od bloku `---` jest zapisywana bez zmian; w pozostałych przypadkach Agentbox dopisuje nagłówek YAML z `--name` i `--description`.
 
-`edit` zastępuje `SKILL.md` skilla lokalnego treścią z `--file` (albo standardowego wejścia przy `--file -`) — to samo, co `Edytuj` w szczegółach skilla. Projekty z tym skillem od razu pokazują go jako nieaktualny. Skilla z Git nie da się tak edytować, bo `update` i tak zastąpiłby zmianę zawartością repozytorium.
+`edit` zastępuje `SKILL.md` skilla treścią z `--file` (albo standardowego wejścia przy `--file -`) — to samo, co `Edytuj` w szczegółach skilla. Projekty z tym skillem od razu pokazują go jako nieaktualny. W skillu z Git zmiana zostaje przy aktualizacji: `update` scala ją ze zmianami źródła.
 
-`attach` kopiuje pliki i foldery do skilla lokalnego: folder pod swoją nazwą, plik obok `SKILL.md`, z zachowaniem uprawnień. Istniejąca nazwa jest odrzucana bez `--replace`; `SKILL.md` nie można podmienić tą drogą. `files` wypisuje pliki dodatkowe skilla: ścieżkę, rozmiar w bajtach i `x` dla pliku wykonywalnego.
+`attach` kopiuje pliki i foldery do skilla: folder pod swoją nazwą, plik obok `SKILL.md`, z zachowaniem uprawnień. Istniejąca nazwa jest odrzucana bez `--replace`; `SKILL.md` nie można podmienić tą drogą. `files` wypisuje pliki dodatkowe skilla: ścieżkę, rozmiar w bajtach i `x` dla pliku wykonywalnego.
 
-`add` kopiuje lokalny skill albo importuje wszystkie znalezione `SKILL.md` z Git. Skill z dysku dostaje identyfikator z pola `name` w nagłówku `SKILL.md`; gdy go brak albo nie nadaje się na identyfikator — z nazwy folderu. `--id` ma pierwszeństwo. `tag` zastępuje listę tagów wskazanego skilla. `tags` wypisuje każdy tag z liczbą skilli, serwerów MCP i dokumentów, które go używają; `tags rename` zmienia nazwę tagu wszędzie naraz — w katalogu skilli, serwerów i dokumentów — a nazwa, która już istnieje, łączy oba tagi. `update` działa dla skilli pochodzących z Git. `delete` usuwa skill (albo kilka naraz, jak zaznaczenie wielu w aplikacji) z biblioteki i jego bezpośrednie przypisania do projektów — tak samo jak `Usuń` w szczegółach skilla; nie rusza katalogu źródłowego ani repozytorium. Skille znikają z folderów projektów przy kolejnej synchronizacji.
+`add` kopiuje lokalny skill albo importuje wszystkie znalezione `SKILL.md` z Git. Skill z dysku dostaje identyfikator z pola `name` w nagłówku `SKILL.md`; gdy go brak albo nie nadaje się na identyfikator — z nazwy folderu. `--id` ma pierwszeństwo. `tag` zastępuje listę tagów wskazanego skilla. `tags` wypisuje każdy tag z liczbą skilli, serwerów MCP i dokumentów, które go używają; `tags rename` zmienia nazwę tagu wszędzie naraz — w katalogu skilli, serwerów i dokumentów — a nazwa, która już istnieje, łączy oba tagi. `update` działa dla skilli pochodzących z Git i skilli dodanych z folderu, który nadal istnieje; skill napisany w Agentboxie nie ma skąd się aktualizować, a skill, którego folder źródłowy zniknął, zgłasza `źródło nie istnieje`. `delete` usuwa skill (albo kilka naraz, jak zaznaczenie wielu w aplikacji) z biblioteki i jego bezpośrednie przypisania do projektów — tak samo jak `Usuń` w szczegółach skilla; nie rusza katalogu źródłowego ani repozytorium. Skille znikają z folderów projektów przy kolejnej synchronizacji.
 
 `adopt-library` wylicza foldery z `SKILL.md` leżące w `skills/` biblioteki, których nie ma w katalogu — np. skill zapisany tam bezpośrednio przez asystenta AI — a z `--yes` dodaje do katalogu wszystkie, które się do tego nadają. Identyfikatorem jest nazwa folderu; folder z niepoprawną nazwą, z polem `name` innym niż nazwa folderu albo będący dowiązaniem symbolicznym jest wypisany z powodem (`✗`) i pominięty, a polecenie kończy się wtedy kodem błędu 1.
 
 `agentbox update --all` pyta najpierw `git ls-remote` o głowę każdego repozytorium i pomija te, które odpowiadają zapisanym rewizjom. Pozostałe pobiera (po jednym klonie na repozytorium i branch), porównuje właściwe katalogi i aktualizuje tylko te, których zawartość się zmieniła. `agentbox update <skill>` zawsze pobiera źródło i porównuje bajty, więc widzi też kopię biblioteczną zmienioną lokalnie bez nowego commitu. Lokalne skille można odświeżyć przez `agentbox update <skill>`. Przed przyjęciem zmian powstaje pełny backup. Błąd pobrania jest wypisany przy danym skillu; poprawnie przygotowane aktualizacje są zapisywane razem, z rollbackiem katalogów przy nieudanym zapisie. Jeśli któregoś skilla nie udało się zaktualizować, polecenie kończy się kodem błędu 1, więc skrypt nie weźmie częściowego przebiegu za sukces. Aktualizacja nie zmienia projektów.
 
-`agentbox update --all --dry-run` oraz `agentbox update <skill> --dry-run` wypisują zmienione pliki, różnice tekstowe, zmiany uprawnień i informacje o zasobach binarnych. Nic nie zapisują. Podgląd może zawierać prywatną treść plików. Uruchomienie aktualizacji osobnym poleceniem sprawdza źródła ponownie — do zatwierdzania dokładnie obejrzanej wersji w jednym przebiegu służy okno aktualizacji w GUI.
+Kopia w bibliotece zmieniona od ostatniej aktualizacji (`edit`, `attach`, przejęcie zmian z projektu, edycja w folderze) nie jest nadpisywana. Agentbox pobiera rewizję, z której pochodzi ta kopia, i scala obie strony plik po pliku jak `git merge`: plik zmieniony tylko po jednej stronie bierze tę stronę, plik tekstowy zmieniony po obu — łączy linie. Te same linie zmienione po obu stronach, plik binarny albo usunięcie przeciw zmianie to konflikt: skill zostaje bez zmian, a komunikat wymienia pliki. `--overwrite` bierze wtedy wersję ze źródła i porzuca zmiany z biblioteki. Bez nowego commitu w źródle zmiana w bibliotece po prostu zostaje — `update <skill> --overwrite` przywraca wersję z repozytorium.
+
+Audyt sprawdza wersję, która ma trafić do biblioteki, zanim trafi. Krytyczne znalezisko (`✗`) zatrzymuje aktualizację tego skilla — polecenie kończy się kodem 1 i podpowiada `--accept-audit`, które przyjmuje ją mimo to. `refresh` takie skille pomija z ostrzeżeniem.
+
+Sprawdzenie mówi też, co zmieniło się w repozytoriach poza skillami biblioteki. `+ nowy w <repozytorium>: <folder>` to skill dodany od ostatniego importu lub aktualizacji z podanym poleceniem `agentbox add … --path …`; skille, które przy imporcie pominięto, nie są nowe. `update` bez `--dry-run` zapamiętuje pokazane jako widziane. `- <skill>: repozytorium nie ma już tego folderu` to skill, który autor przeniósł albo usunął — kopia w bibliotece działa dalej; usuniesz ją `agentbox delete`. Repozytorium dodane przed 0.55.0 zaczyna być śledzone przy pierwszej aktualizacji i do tego czasu nic nie zgłasza.
+
+`agentbox update --all --dry-run` oraz `agentbox update <skill> --dry-run` wypisują zmienione pliki, znaleziska audytu, różnice tekstowe, zmiany uprawnień i informacje o zasobach binarnych. Nic nie zapisują. Podgląd może zawierać prywatną treść plików. Uruchomienie aktualizacji osobnym poleceniem sprawdza źródła ponownie — do zatwierdzania dokładnie obejrzanej wersji w jednym przebiegu służy okno aktualizacji w GUI.
 
 `agentbox project explain <nazwa>` wypisuje wynik wyboru Agentbox, stany i ścieżki docelowe. Obejmuje też projekty zablokowane przez konflikt: problem nie ukrywa przypisań.
 
@@ -232,13 +238,13 @@ agentbox mcp server edit context7 --file context7.json [--name context7-nowy]
 ```
 
 ```bash
-agentbox mcp check [--json]
+agentbox mcp check [--live] [--accept-tools] [--json]
 agentbox mcp env <serwer> <klucz> [--var NAZWA]
 agentbox mcp backups [projekt] [--json]
 agentbox mcp restore <id>
 ```
 
-`mcp check` sprawdza każdy serwer bez uruchamiania go: zmienne, do których się odwołuje, program w PATH, adres (także klucz w parametrze zapytania), przypisania i to, czy projekty są zsynchronizowane; błąd kończy polecenie kodem 1. `mcp env` przenosi wskazaną przez ciebie wartość zmiennej albo nagłówka z `mcp.json` do `~/.config/agentbox/mcp.env` (0600) — projekty dostają `${NAZWA}` — i wypisuje linię do dopisania w `~/.zshenv`. `mcp backups` i `mcp restore` to kopie plików MCP projektów sprzed każdej zmiany (20 na plik); po przywróceniu kolejna synchronizacja traktuje wpisy jako zmienione w projekcie. `mcp list --json` podaje nazwy zmiennych i nagłówków, nigdy wartości.
+`mcp check` sprawdza każdy serwer bez uruchamiania go: zmienne, do których się odwołuje, program w PATH, adres (także klucz w parametrze zapytania), przypisania i to, czy projekty są zsynchronizowane; błąd kończy polecenie kodem 1. `--live` dodatkowo uruchamia każdy włączony serwer STDIO i łączy się z każdym serwerem HTTP (`initialize`, `tools/list`, do 30 s na serwer), podaje liczbę narzędzi i tokeny ich definicji, które klient ładuje w każdej sesji. Pierwsza odpowiedź serwera jest zapamiętywana w `mcp-tools.json` w bibliotece (poza Gitem); kolejne są z nią porównywane, a dodane, usunięte i zmienione narzędzia (`+`, `-`, `~`) dają ostrzeżenie — serwer, który po cichu zmienia opis narzędzia, przestaje przechodzić niezauważony. `--accept-tools` zapisuje obecny stan jako nowy punkt odniesienia. Serwer, który wymaga logowania OAuth, i serwer SSE są zgłaszane jako błąd sprawdzenia na żywo — logowanie przeprowadza klient. `mcp env` przenosi wskazaną przez ciebie wartość zmiennej albo nagłówka z `mcp.json` do `~/.config/agentbox/mcp.env` (0600) — projekty dostają `${NAZWA}` — i wypisuje linię do dopisania w `~/.zshenv`. `mcp backups` i `mcp restore` to kopie plików MCP projektów sprzed każdej zmiany (20 na plik); po przywróceniu kolejna synchronizacja traktuje wpisy jako zmienione w projekcie. `mcp list --json` podaje nazwy zmiennych i nagłówków, nigdy wartości.
 
 Serwery projektu wybiera `project set <projekt> --servers …` (albo `--add-servers`, `--remove-servers`). `mcp sync` zatrzymuje się na wpisach zmienionych w projekcie, jak `sync project`. Wartości `--env` i `--headers` w `server add` są odwołaniami do zmiennych systemowych (`TOKEN=TOKEN` znaczy „weź zmienną `TOKEN`”). `mcp preview` wypisuje pliki tak, jak zostaną zapisane — łącznie z tokenami zapisanymi jako wartości lokalne — i zaczyna od ostrzeżenia o tym.
 
@@ -322,9 +328,14 @@ agentbox trash empty [--yes]
 ```bash
 agentbox analyze [projekt] [--days 30] [--json]
 agentbox audit [skill...] [--json]
+agentbox lint [skill...] [--json]
 ```
 
-`analyze` wypisuje dla każdego projektu i Tego Maca przypisane skille, ich koszt w tokenach (opis ładowany w każdej sesji) i użycie z logów Claude Code z ostatnich dni, a na końcu nieużywane skille biblioteki. `audit` szuka w skillach groźnych wzorców; znalezisko krytyczne kończy polecenie kodem 1. `add` z Git i `update` dopisują wynik audytu same.
+`analyze` wypisuje dla każdego projektu i Tego Maca przypisane skille, ich koszt w tokenach (opis ładowany w każdej sesji) i użycie z ostatnich dni, a na końcu nieużywane skille biblioteki. Użycie pochodzi z logów Claude Code (`~/.claude/projects`: wywołanie skilla albo `/skill`) i Codexa (`~/.codex/sessions`: odczyt `…/<skill>/SKILL.md`). Kolumna `lista Claude Code` to znaki, które Claude Code pokazuje modelowi jako listę skilli w sesji w tym miejscu — skille Tego Maca i projektu, nazwa i opis, każdy opis do 1536 znaków — wobec jego budżetu: `skillListingBudgetFraction` z `~/.claude/settings.json` (domyślnie 1% okna kontekstu), liczony przy oknie 200K i czterech znakach na token. Ponad budżetem Claude Code odbiera opisy najrzadziej używanym skillom; `analyze` to zaznacza.
+
+`audit` szuka w skillach groźnych wzorców; znalezisko krytyczne kończy polecenie kodem 1. `add` z Git dopisuje wynik audytu sam, a `update` sprawdza nową wersję przed przyjęciem.
+
+`lint` sprawdza jakość `SKILL.md`: brak `name` albo `description`, pusta treść (błędy, kod 1), opis krótszy niż 50 znaków, dłuższy niż 1024 albo ucinany przez Claude Code (ponad 1536 znaków z `when_to_use`), opis bez frazy „kiedy użyć” („Use when…”, „Użyj, gdy…”), treść ponad 500 linii albo ok. 5000 tokenów, ukryte pliki w folderze skilla (ostrzeżenia).
 
 ## Git biblioteki
 

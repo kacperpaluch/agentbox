@@ -60,9 +60,12 @@ extension AgentboxCommand {
             guard !places.isEmpty else { throw SkillboxError.projectNotFound(name) }
         }
         if wantsJSON(args) { return try json(places) }
-        var lines = ["Użycie z ostatnich \(days) dni (logi Claude Code). Koszt: tokeny opisów ładowane w każdej sesji."]
+        var lines = ["Użycie z ostatnich \(days) dni (logi Claude Code i Codex). Koszt: tokeny opisów ładowane w każdej sesji."]
         for place in places where !place.skills.isEmpty {
-            lines.append("\(place.place)\t\(PolishNoun.skill(place.skills.count))\t~\(place.tokens) tokenów\tnieużywane: \(place.unused.count)")
+            lines.append("\(place.place)\t\(PolishNoun.skill(place.skills.count))\t~\(place.tokens) tokenów\tnieużywane: \(place.unused.count)\tlista Claude Code: \(place.listingCharacters)/\(place.listingLimit) znaków")
+            if place.isOverListingLimit {
+                lines.append("  ! lista skilli przekracza budżet Claude Code — najrzadziej używane stracą opisy; odepnij nieużywane albo podnieś skillListingBudgetFraction w ~/.claude/settings.json")
+            }
             lines += place.skills.map { "  \($0.skill)\t~\($0.tokens)\tużyć: \($0.usage.count)\tostatnio: \(shortDate($0.usage.lastUsed))" }
         }
         let library = try await service.skillUsage(home: home, days: days)
@@ -79,6 +82,18 @@ extension AgentboxCommand {
         let lines = findings.map { "\($0.severity == .critical ? "✗" : "!") \($0.skill)/\($0.file):\($0.line)\t\($0.rule)\n    \($0.excerpt)" }
         let critical = findings.filter { $0.severity == .critical }.count
         guard critical == 0 else { throw PartialFailure(lines: lines, errorDescription: "krytyczne znaleziska: \(critical) — przejrzyj te skille przed użyciem") }
+        return lines
+    }
+
+    static func lint(_ rest: [String], service: SkillboxService, args: [String]) async throws -> [String] {
+        let ids = positionals(rest)
+        let findings = try await service.lintSkills(ids: ids.isEmpty ? nil : ids)
+        if wantsJSON(args) { return try json(findings) }
+        guard !findings.isEmpty else { return ["Lint nie znalazł problemów."] }
+        let lines = findings.map { "\($0.severity == .error ? "✗" : "!") \($0.skill)\t\($0.rule): \($0.message)" }
+            + ["Skille z uwagami: \(Set(findings.map(\.skill)).count)"]
+        let errors = findings.filter { $0.severity == .error }.count
+        guard errors == 0 else { throw PartialFailure(lines: lines, errorDescription: "błędy: \(errors)") }
         return lines
     }
 
