@@ -108,9 +108,9 @@ extension AgentboxCommand {
                 let removed = try await service.unsyncProject(id: project.id)
                 lines.append("Usunięto z folderu projektu: \(PolishNoun.item(removed.count))")
             }
-            try await service.deleteProject(id: project.id)
+            let plugins = try await service.deleteProject(id: project.id)
             lines.append("Usunięto projekt \(project.name) z Agentbox" + (args.contains("--clean") ? "" : "; pliki w jego folderze zostały bez zmian"))
-            return lines
+            return try pluginRemovalLines(plugins, after: lines)
         case "remove-missing":
             guard args.contains("--yes") else {
                 let missing = try await service.projectsWithoutFolder()

@@ -39,9 +39,8 @@ extension AgentboxCommand {
                 let usage = try await service.usage(ofPlugin: definition.id)
                 lines.append("Usunięto definicję \(definition.name)" + (usage.summary.map { " — była wybrana przez: \($0)" } ?? ""))
             }
-            try await service.deleteLibraryClaudePlugins(ids: definitions.map(\.id))
-            // Claude Code owns what is already installed; Agentbox only stops asking for it.
-            return lines + ["Pluginy zainstalowane wcześniej zostają w projektach."]
+            let removal = try await service.deleteLibraryClaudePlugins(ids: definitions.map(\.id))
+            return try pluginRemovalLines(removal, after: lines)
         case "update":
             var ids: [UUID]?
             if rest.count > 1 {
@@ -64,6 +63,15 @@ extension AgentboxCommand {
             throw SkillboxError.skillNotFound("plugin \(name)")
         }
         return match
+    }
+
+    /// What `project remove` and `plugin remove` uninstalled. The removal itself already happened, so
+    /// a plugin Claude Code refused to remove is a partial failure, not an error that hides it.
+    static func pluginRemovalLines(_ removal: ClaudePluginRemoval, after lines: [String]) throws -> [String] {
+        let result = lines + removal.removed.map { "Odinstalowano plugin \($0.plugin) z projektu \($0.project)" }
+            + removal.failed.map { "✗ \($0.project) — \($0.reason)" }
+        guard removal.failed.isEmpty else { throw PartialFailure(lines: result, errorDescription: "nie odinstalowano pluginów w: \(Set(removal.failed.map(\.project)).sorted().joined(separator: ", "))") }
+        return result
     }
 
     static func pluginScope(_ value: String?) throws -> ClaudePluginScope {

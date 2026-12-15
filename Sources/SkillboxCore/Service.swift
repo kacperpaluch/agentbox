@@ -5,10 +5,13 @@ public actor SkillboxService {
     private let fm = FileManager.default
     /// Home whose `~/.claude/plugins` records what Claude Code really installed; tests pass a temporary one.
     let claudeHome: URL
+    /// The `claude` executable to run instead of searching for it; tests pass a stand-in.
+    let claudeOverride: String?
 
-    public init(root: URL? = nil, claudeHome: URL = FileManager.default.homeDirectoryForCurrentUser) throws {
+    public init(root: URL? = nil, claudeHome: URL = FileManager.default.homeDirectoryForCurrentUser, claude: String? = nil) throws {
         store = try SkillboxStore(root: root)
         self.claudeHome = claudeHome
+        self.claudeOverride = claude
     }
 
     public static func isExistingLibrary(at url: URL) -> Bool {
@@ -538,11 +541,15 @@ public actor SkillboxService {
         Array(Set(tags.map { $0.lowercased() }.filter { !$0.isEmpty })).sorted()
     }
 
-    public func deleteProject(id: UUID) async throws { try await deleteProjects(ids: [id]) }
+    @discardableResult
+    public func deleteProject(id: UUID) async throws -> ClaudePluginRemoval { try await deleteProjects(ids: [id]) }
 
     /// Several projects in one save, so a selection removed together is one recovery snapshot. Every
-    /// id is checked before anything changes.
-    public func deleteProjects(ids: [UUID]) async throws {
+    /// id is checked before anything changes. The library plugins a project selected are uninstalled
+    /// first, while its folder is still there; one Claude Code refuses to remove is reported in the
+    /// result and the project is removed anyway.
+    @discardableResult
+    public func deleteProjects(ids: [UUID]) async throws -> ClaudePluginRemoval {
         var config = try await store.configuration()
         var roots = config.roots
         for id in ids {
@@ -554,10 +561,16 @@ public actor SkillboxService {
             }
         }
         let removing = Set(ids)
+        var result = ClaudePluginRemoval()
+        let definitions = try await store.catalog().claudePlugins ?? []
+        for project in config.projects where removing.contains(project.id) {
+            uninstallClaudePlugins(definitions, project: project, selected: config.selections[project.id.uuidString]?.claudePluginIDs ?? [], into: &result)
+        }
         config.projects.removeAll { removing.contains($0.id) }
         if roots != config.roots { config.projectRoots = roots }
         for id in removing { config.selections.removeValue(forKey: id.uuidString) }
         try await store.save(config)
+        return result
     }
 
     /// Forgets every project whose folder is gone from disk, in one save. Existence is checked here,

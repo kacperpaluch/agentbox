@@ -415,7 +415,7 @@ import SkillboxCore
             self.message = lines.isEmpty ? "Żaden wybrany plugin nie jest zainstalowany w projektach" : (["Zaktualizowano pluginy (uruchom Claude Code ponownie):"] + lines).joined(separator: "\n")
         }
     }
-    func deleteLibraryClaudePlugins(_ ids: Set<UUID>) async { await perform { try await self.requireService().deleteLibraryClaudePlugins(ids: Array(ids)); self.message = "Usunięto \(PolishNoun.plugin(ids.count)) z biblioteki" } }
+    func deleteLibraryClaudePlugins(_ ids: Set<UUID>) async { await perform { let plugins = try await self.requireService().deleteLibraryClaudePlugins(ids: Array(ids)); try self.report(plugins, "Usunięto \(PolishNoun.plugin(ids.count)) z biblioteki") } }
     @discardableResult
     func addProject(_ project: Project, selection: AttachmentSelection) async -> Bool { await performing { _ = try await self.requireService().addProject(project, selection: selection); self.message = "Dodano projekt" } }
     /// Name and folder only; everything else about the project stays as it is stored.
@@ -536,11 +536,11 @@ import SkillboxCore
         await perform {
             if removingFiles {
                 let removed = try await self.requireService().unsyncProject(id: project.id)
-                try await self.requireService().deleteProject(id: project.id)
-                self.message = "Usunięto projekt \(project.name) i \(PolishNoun.item(removed.count)) z jego folderu"
+                let plugins = try await self.requireService().deleteProject(id: project.id)
+                try self.report(plugins, "Usunięto projekt \(project.name) i \(PolishNoun.item(removed.count)) z jego folderu")
             } else {
-                try await self.requireService().deleteProject(id: project.id)
-                self.message = "Usunięto projekt \(project.name) z Agentbox; pliki w jego folderze zostały bez zmian"
+                let plugins = try await self.requireService().deleteProject(id: project.id)
+                try self.report(plugins, "Usunięto projekt \(project.name) z Agentbox; pliki w jego folderze zostały bez zmian")
             }
         }
     }
@@ -552,9 +552,19 @@ import SkillboxCore
             let service = try self.requireService()
             var removed = 0
             if removingFiles { for project in projects { removed += try await service.unsyncProject(id: project.id).count } }
-            try await service.deleteProjects(ids: projects.map(\.id))
-            self.message = removingFiles ? "Usunięto \(PolishNoun.project(projects.count)) i \(PolishNoun.item(removed)) z ich folderów" : "Usunięto z Agentbox: \(PolishNoun.project(projects.count)); pliki w ich folderach zostały bez zmian"
+            let plugins = try await service.deleteProjects(ids: projects.map(\.id))
+            try self.report(plugins, removingFiles ? "Usunięto \(PolishNoun.project(projects.count)) i \(PolishNoun.item(removed)) z ich folderów" : "Usunięto z Agentbox: \(PolishNoun.project(projects.count)); pliki w ich folderach zostały bez zmian")
         }
+    }
+    /// The removal already happened, so it is recorded as done; a plugin Claude Code refused to
+    /// uninstall is then the error the user sees, as in `cleanDisabledTools`.
+    private func report(_ plugins: ClaudePluginRemoval, _ done: String) throws {
+        let message = done + (plugins.removed.isEmpty ? "" : "; odinstalowano pluginy: \(plugins.removed.map(\.plugin).joined(separator: ", "))")
+        guard plugins.failed.isEmpty else {
+            record(.success, message)
+            throw SkillboxError.commandFailed("Nie odinstalowano pluginów — " + plugins.failed.map { "\($0.project): \($0.reason)" }.joined(separator: "; "))
+        }
+        self.message = message
     }
     /// Read from disk, not from the last status check: what a synchronization is about to leave out.
     func projectsWithoutFolder(in ids: Set<UUID>?) async -> [Project] {

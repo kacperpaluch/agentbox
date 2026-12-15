@@ -68,7 +68,7 @@ extension AgentboxCommand {
         CommandSpec("project adopt", "<projekt> [--yes]", "Kopiuje do biblioteki niezarządzane skille z projektu"),
         CommandSpec("project adopt-changes", "<projekt> [--yes]", "Przejmuje do biblioteki zarządzane skille zmienione w projekcie"),
         CommandSpec("project unsync", "<projekt>", "Usuwa z folderu projektu pliki zapisane przez Agentbox"),
-        CommandSpec("project remove", "<projekt> [--clean]", "Usuwa projekt z Agentbox; --clean najpierw sprząta pliki"),
+        CommandSpec("project remove", "<projekt> [--clean]", "Usuwa projekt z Agentbox i odinstalowuje jego pluginy; --clean najpierw sprząta pliki"),
         CommandSpec("project remove-missing", "[--yes]", "Usuwa z Agentbox projekty, których folderu nie ma"),
         CommandSpec("project root-add", "<nazwa> <folder> \(selectionOptions) [--gitignore on|off] [--folders a,b] [--no-watch]", "Tworzy folder-grupę; wybór kopiuje się do każdego dodanego projektu"),
         CommandSpec("project root-set", "<folder> [--name x] [--watch on|off]", "Zmienia nazwę folderu i obserwowanie nowych podfolderów"),
@@ -114,7 +114,7 @@ extension AgentboxCommand {
         CommandSpec("plugin list", "[--json]", "Definicje pluginów i to, gdzie są wybrane"),
         CommandSpec("plugin add", "<nazwa> <plugin@marketplace> [--marketplace źródło] [--scope project|local]", "Dodaje definicję pluginu do biblioteki"),
         CommandSpec("plugin set", "<nazwa> [--name x] [--plugin p@m] [--marketplace źródło] [--scope project|local]", "Zmienia definicję pluginu"),
-        CommandSpec("plugin remove", "<nazwa...>", "Usuwa definicje z biblioteki i wyborów"),
+        CommandSpec("plugin remove", "<nazwa...>", "Usuwa definicje z biblioteki i wyborów, odinstalowując je z projektów"),
         CommandSpec("plugin update", "[nazwa...]", "Aktualizuje zainstalowane pluginy w projektach (claude plugin update)"),
 
         CommandSpec("backup list", "Pełne backupy biblioteki"),

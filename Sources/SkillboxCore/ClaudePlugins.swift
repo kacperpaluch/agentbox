@@ -29,6 +29,14 @@ public struct ClaudePluginPreview: Hashable, Sendable, Identifiable {
     }
 }
 
+/// What leaving a project or a library definition uninstalled through Claude Code, and where it
+/// could not. A failure is reported here instead of thrown: a plugin Claude Code refuses to remove
+/// must not keep a project in Agentbox.
+public struct ClaudePluginRemoval: Sendable {
+    public var removed: [(project: String, plugin: String)] = []
+    public var failed: [(project: String, reason: String)] = []
+}
+
 /// One installed copy of a library plugin: the project it is installed in and the id Claude Code recorded.
 struct ClaudePluginUpdate: Hashable, Sendable {
     var project: String
@@ -38,7 +46,8 @@ struct ClaudePluginUpdate: Hashable, Sendable {
 }
 
 extension SkillboxService {
-    private static func claudeExecutable() throws -> String {
+    func claudeExecutable() throws -> String {
+        if let claudeOverride { return claudeOverride }
         let fm = FileManager.default
         // An application launched from Finder inherits only /usr/bin:/bin:/usr/sbin:/sbin, so the
         // per-user install locations are searched explicitly rather than through PATH.
@@ -74,17 +83,24 @@ extension SkillboxService {
         try await store.save(catalog)
     }
 
-    /// Removes the definition and every selection pointing at it. Plugins already installed by
-    /// Claude Code stay where they are — Agentbox only stops asking for them — which is why the
-    /// project panel keeps its own `Usuń` for what is actually on disk.
-    public func deleteLibraryClaudePlugin(id: UUID) async throws { try await deleteLibraryClaudePlugins(ids: [id]) }
+    /// Removes the definition and every selection pointing at it, and first uninstalls it from the
+    /// projects that chose it. A plugin installed by hand stays: only a selected one is removed.
+    @discardableResult
+    public func deleteLibraryClaudePlugin(id: UUID) async throws -> ClaudePluginRemoval { try await deleteLibraryClaudePlugins(ids: [id]) }
 
     /// Every id is checked first, so a stale selection removes nothing.
-    public func deleteLibraryClaudePlugins(ids: [UUID]) async throws {
+    @discardableResult
+    public func deleteLibraryClaudePlugins(ids: [UUID]) async throws -> ClaudePluginRemoval {
         let removed = Set(ids)
         var catalog = try await store.catalog()
         var values = catalog.claudePlugins ?? []
         if let missing = removed.first(where: { id in !values.contains { $0.id == id } }) { throw SkillboxError.skillNotFound(missing.uuidString) }
+        var result = ClaudePluginRemoval()
+        let configuration = try await store.configuration()
+        for project in configuration.projects.sorted(by: { $0.name < $1.name }) {
+            uninstallClaudePlugins(values.filter { removed.contains($0.id) }, project: project,
+                                   selected: configuration.selections[project.id.uuidString]?.claudePluginIDs ?? [], into: &result)
+        }
         values.removeAll { removed.contains($0.id) }
         catalog.claudePlugins = values
         var config = try await store.configuration()
@@ -96,6 +112,7 @@ extension SkillboxService {
         // One write for both files: a definition that vanished from the catalog while a project
         // still pointed at it would be a selection nothing can resolve.
         try await store.save(catalog, config)
+        return result
     }
 
     /// A definition is only useful if Claude Code can act on it, so the identifier is checked here
@@ -116,15 +133,19 @@ extension SkillboxService {
         return stored
     }
 
-    /// Installs a project's selected plugins as one step. Claude Code writes its own
-    /// `.claude/settings.json`, which the sync backup does not cover, so the two settings files are
-    /// snapshotted here and put back if any plugin fails: a half-applied selection would otherwise
-    /// survive a rolled-back synchronization. The CLI's own cache keeps the downloaded plugin, and
-    /// installing again is idempotent, so a retry after the cause is fixed costs nothing.
-    public func installLibraryClaudePlugins(projectPath: String, ids: [UUID]) async throws {
-        let catalog = try await store.catalog()
-        let selected = (catalog.claudePlugins ?? []).filter { ids.contains($0.id) }
-        guard !selected.isEmpty else { return }
+    /// Brings a project's plugins in line with its selection: uninstalls the library plugins chosen
+    /// at the last synchronization and unticked since, then installs the missing ones. Claude Code
+    /// writes its own `.claude/settings.json`, which the sync backup does not cover, so the two
+    /// settings files are snapshotted here and put back if any plugin fails: a half-applied selection
+    /// would otherwise survive a rolled-back synchronization. The CLI's own cache keeps the
+    /// downloaded plugin, and installing again is idempotent, so a retry costs nothing.
+    public func applyLibraryClaudePlugins(projectPath: String, ids: [UUID]) async throws {
+        let definitions = try await store.catalog().claudePlugins ?? []
+        let selected = definitions.filter { ids.contains($0.id) }
+        let project = URL(fileURLWithPath: projectPath).standardizedFileURL
+        let recorded = try Self.pluginManifest(project)
+        let dropped = definitions.filter { recorded.contains($0.id) && !ids.contains($0.id) }
+        guard !selected.isEmpty || !dropped.isEmpty || !recorded.isEmpty else { return }
         // Claude Code's CLI needs about 3.5 s per plugin even when it is already installed, and this
         // runs for every project on every synchronization. The project's settings and Claude's own
         // install record already answer the question — the same answer `previewClaudePlugins`
@@ -132,18 +153,71 @@ extension SkillboxService {
         let declared = try claudePlugins(projectPath: projectPath)
         let present = try installedClaudePlugins(projectPath: projectPath)
         let missing = selected.filter { !Self.isReady($0, declared: declared, present: present) }
-        guard !missing.isEmpty else { return }
-        let project = URL(fileURLWithPath: projectPath).standardizedFileURL
-        let snapshot = try FileRollback(files: Self.claudeSettingsFiles(project))
-        try snapshot.perform {
-            for item in missing {
-                try installClaudePlugin(projectPath: projectPath, marketplace: item.marketplace, plugin: item.plugin, scope: item.scope)
+        // The id and scope Claude Code recorded, not the definition's spelling.
+        let unwanted = present.filter { entry in dropped.contains { Self.isDeclared($0, among: [entry]) } }
+        if !missing.isEmpty || !unwanted.isEmpty {
+            let snapshot = try FileRollback(files: Self.claudeSettingsFiles(project))
+            try snapshot.perform {
+                for entry in unwanted { try uninstallClaudePlugin(project: project, plugin: entry.id, scope: entry.scope) }
+                for item in missing {
+                    try installClaudePlugin(projectPath: projectPath, marketplace: item.marketplace, plugin: item.plugin, scope: item.scope)
+                }
             }
         }
+        try Self.writePluginManifest(selected.map(\.id), project: project)
+    }
+
+    /// Uninstalls `candidates` from one project where Claude Code recorded them, limited to those the
+    /// project selected or Agentbox installed there (its plugin manifest). A plugin installed by hand
+    /// is never among them. Errors go to `result`, and the project is skipped when its folder is gone,
+    /// because `claude plugin uninstall --scope project` has to run inside it.
+    func uninstallClaudePlugins(_ candidates: [ClaudePluginDefinition], project: Project, selected: [UUID], into result: inout ClaudePluginRemoval) {
+        guard Self.projectFolderExists(project.path) else { return }
+        let url = URL(fileURLWithPath: project.path).standardizedFileURL
+        do {
+            let recorded = try Self.pluginManifest(url)
+            let chosen = candidates.filter { selected.contains($0.id) || recorded.contains($0.id) }
+            guard !chosen.isEmpty else { return }
+            let present = try installedClaudePlugins(projectPath: project.path)
+            var forgotten = Set<UUID>()
+            for definition in chosen {
+                guard let entry = present.first(where: { Self.isDeclared(definition, among: [$0]) }) else { forgotten.insert(definition.id); continue }
+                do {
+                    try uninstallClaudePlugin(project: url, plugin: entry.id, scope: entry.scope)
+                    result.removed.append((project.name, entry.id)); forgotten.insert(definition.id)
+                } catch { result.failed.append((project.name, "\(entry.id): \(error.localizedDescription)")) }
+            }
+            let left = recorded.filter { !forgotten.contains($0) }
+            if left != recorded { try Self.writePluginManifest(left, project: url) }
+        } catch { result.failed.append((project.name, error.localizedDescription)) }
+    }
+
+    /// The library plugins the last synchronization left selected in this project — what a later one
+    /// may uninstall. It sits in `.skillbox/`, which Git never sees, because Claude Code's install
+    /// record it stands for belongs to this Mac too.
+    static func pluginManifestURL(_ project: URL) -> URL { project.appending(path: ".skillbox/plugins-manifest.json") }
+
+    static func pluginManifest(_ project: URL) throws -> [UUID] {
+        let url = pluginManifestURL(project)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        return try JSONDecoder().decode([UUID].self, from: Data(contentsOf: url))
+    }
+
+    static func writePluginManifest(_ ids: [UUID], project: URL) throws {
+        let url = pluginManifestURL(project)
+        let sorted = ids.sorted { $0.uuidString < $1.uuidString }
+        guard try pluginManifest(project) != sorted else { return }
+        guard !sorted.isEmpty else {
+            try FileManager.default.removeItem(at: url)
+            removeIfEmpty(url.deletingLastPathComponent())
+            return
+        }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(sorted).write(to: url, options: .atomic)
     }
 
     /// Installed copies of library plugins that `claude plugin update` can refresh. Synchronization
-    /// only installs what is missing (see `installLibraryClaudePlugins`), so without this a plugin
+    /// only installs what is missing (see `applyLibraryClaudePlugins`), so without this a plugin
     /// stayed at the version first installed. `ids == nil` means every library plugin.
     func claudePluginUpdates(ids: [UUID]?) async throws -> [ClaudePluginUpdate] {
         let definitions = (try await store.catalog().claudePlugins ?? []).filter { ids?.contains($0.id) ?? true }
@@ -169,7 +243,7 @@ extension SkillboxService {
     public func updateClaudePlugins(ids: [UUID]? = nil) async throws -> [String] {
         let updates = try await claudePluginUpdates(ids: ids)
         guard !updates.isEmpty else { return [] }
-        let executable = try Self.claudeExecutable()
+        let executable = try claudeExecutable()
         var refreshed = Set<String>()
         for update in updates {
             guard let marketplace = update.plugin.split(separator: "@").dropFirst().first.map(String.init),
@@ -290,10 +364,20 @@ extension SkillboxService {
         guard !identifier.isEmpty else { throw SkillboxError.invalidInput("podaj nazwę pluginu") }
         let project = URL(fileURLWithPath: projectPath).standardizedFileURL
         guard FileManager.default.fileExists(atPath: project.path) else { throw SkillboxError.projectNotFound(projectPath) }
-        let executable = try Self.claudeExecutable()
+        let executable = try claudeExecutable()
         if !source.isEmpty { _ = try ProcessRunner.run(executable, ["plugin", "marketplace", "add", source, "--scope", scope.rawValue], cwd: project) }
         // `--yes` matters for a plugin whose marketplace installs it by running a command: the CLI
         // requires it whenever stdin is not a terminal, and Agentbox always runs it without one.
         _ = try ProcessRunner.run(executable, ["plugin", "install", identifier, "--scope", scope.rawValue, "--yes"], cwd: project)
+    }
+
+    /// The mirror of `installClaudePlugin`: Claude Code removes its own record and settings entry.
+    /// `--scope project` acts on the folder it runs in, so it runs there, with the settings guarded.
+    private func uninstallClaudePlugin(project: URL, plugin: String, scope: ClaudePluginScope) throws {
+        let executable = try claudeExecutable()
+        let snapshot = try FileRollback(files: Self.claudeSettingsFiles(project))
+        try snapshot.perform {
+            _ = try ProcessRunner.run(executable, ["plugin", "uninstall", plugin, "--scope", scope.rawValue, "--yes"], cwd: project)
+        }
     }
 }

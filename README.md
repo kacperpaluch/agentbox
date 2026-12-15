@@ -40,6 +40,7 @@ swift test                  # testy
 - Podgląd i wynikowe pliki MCP projektów mogą zawierać jawne wartości. Agentbox dopisuje je do `.git/info/exclude` i zatrzymuje synchronizację, gdy plik z sekretem jest już śledzony przez Git.
 - Plik eksportu (`Ustawienia → Backup i odzyskiwanie → Eksport i import`, `agentbox export`) zawiera wartości MCP zwykłym tekstem; ma uprawnienia 0600 — przenieś go bezpośrednio i usuń po imporcie.
 - Usunięcie projektu nigdy nie usuwa jego folderu; sprzątanie obejmuje wyłącznie pozycje z manifestów Agentbox.
+- Usunięcie projektu, odznaczenie pluginu Claude albo usunięcie jego definicji odinstalowuje plugin przez `claude plugin uninstall` — tylko plugin z biblioteki wybrany w tym projekcie; zainstalowanych ręcznie Agentbox nie rusza.
 - Usunięty skill trafia do kosza biblioteki na 7 dni, a poprzednia wersja każdego pliku MCP zmienianego w projekcie — do `backups/mcp/` (20 kopii na plik, 0600).
 - `agentbox mcp env <serwer> <klucz>` przenosi wskazany token z `mcp.json` do `~/.config/agentbox/mcp.env` (0600); projekty dostają wtedy `${ZMIENNA}` zamiast wartości. Agentbox nie robi tego sam — co jest sekretem, decydujesz ty.
 - Git biblioteki (`agentbox git …`) jest opcjonalny i obejmuje tylko `skills/`, `catalog.json` i `docs.json`. `mcp.json`, projekty, wybory i backupy nie trafiają do repozytorium.

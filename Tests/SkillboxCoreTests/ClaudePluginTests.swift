@@ -2,17 +2,35 @@ import XCTest
 @testable import SkillboxCore
 
 final class ClaudePluginTests: AgentboxTestCase {
-    private func makeService() throws -> (SkillboxService, URL) {
+    /// The service runs a stand-in `claude` that writes `<real cwd>|<arguments>` to `root/claude.log`,
+    /// so no test reaches the real CLI; `failingClaude` makes it refuse every call.
+    private func makeService(failingClaude: Bool = false) throws -> (SkillboxService, URL) {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        return (try SkillboxService(root: root.appending(path: "data"), claudeHome: root), root)
+        try makeFolder(root)
+        let script = root.appending(path: "claude")
+        try "#!/bin/sh\necho \"$(pwd -P)|$*\" >> '\(root.path)/claude.log'\n\(failingClaude ? "echo odmowa; exit 1\n" : "")"
+            .write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        return (try SkillboxService(root: root.appending(path: "data"), claudeHome: root, claude: script.path), root)
     }
+
+    private func claudeCalls(_ root: URL) -> [String] {
+        ((try? String(contentsOf: root.appending(path: "claude.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+
+    /// The folder as `pwd -P` prints it: /var is /private/var.
+    private func real(_ url: URL) -> String { String(cString: realpath(url.path, nil)) }
 
     /// What Claude Code writes after `claude plugin install --scope project` in `projectURL`.
     private func recordInstall(_ plugin: String, in projectURL: URL, home: URL) throws {
+        try recordInstalls([(plugin, projectURL)], home: home)
+    }
+
+    private func recordInstalls(_ installs: [(plugin: String, project: URL)], home: URL) throws {
         let folder = home.appending(path: ".claude/plugins")
         try makeFolder(folder)
-        let record: [String: Any] = ["version": 2, "plugins": [plugin: [["scope": "project", "projectPath": projectURL.path]]]]
-        try JSONSerialization.data(withJSONObject: record).write(to: folder.appending(path: "installed_plugins.json"))
+        let plugins = Dictionary(grouping: installs, by: \.plugin).mapValues { $0.map { ["scope": "project", "projectPath": $0.project.path] } }
+        try JSONSerialization.data(withJSONObject: ["version": 2, "plugins": plugins]).write(to: folder.appending(path: "installed_plugins.json"))
     }
 
     private func makeFolder(_ url: URL) throws {
@@ -79,7 +97,7 @@ final class ClaudePluginTests: AgentboxTestCase {
         try await service.addLibraryClaudePlugin(definition)
         try await service.setClaudePluginSelection(projectID: project.id, ids: [definition.id])
 
-        try await service.installLibraryClaudePlugins(projectPath: projectURL.path, ids: [definition.id])
+        try await service.applyLibraryClaudePlugins(projectPath: projectURL.path, ids: [definition.id])
 
         XCTAssertEqual(try String(contentsOf: settings, encoding: .utf8), #"{"enabledPlugins":{"ghost@nowhere":true}}"#)
     }
@@ -124,6 +142,87 @@ final class ClaudePluginTests: AgentboxTestCase {
         let selected = try await service.selectedClaudePluginIDs(projectID: project.id)
         XCTAssertTrue(library.isEmpty)
         XCTAssertTrue(selected.isEmpty)
+    }
+
+    // MARK: Uninstall
+
+    /// The leftover `projectPath` entry is what this prevents: once the folder is gone, Claude Code
+    /// can no longer remove it. A plugin installed by hand, outside the library, stays.
+    func testRemovingAProjectUninstallsItsSelectedPluginsInItsFolder() async throws {
+        let (service, root) = try makeService()
+        let projectURL = root.appending(path: "project")
+        try makeFolder(projectURL)
+        try recordInstalls([("seo@vendor-seo", projectURL), ("manual@other", projectURL)], home: root)
+        let project = try await service.addProject(name: "project", path: projectURL.path, tools: [.claude])
+        let seo = ClaudePluginDefinition(name: "seo", marketplace: "vendor/seo", plugin: "seo")
+        try await service.addLibraryClaudePlugin(seo)
+        try await service.setClaudePluginSelection(projectID: project.id, ids: [seo.id])
+
+        let removal = try await service.deleteProject(id: project.id)
+
+        XCTAssertEqual(claudeCalls(root), ["\(real(projectURL))|plugin uninstall seo@vendor-seo --scope project --yes"])
+        XCTAssertEqual(removal.removed.map(\.plugin), ["seo@vendor-seo"])
+        let projects = try await service.listProjects()
+        XCTAssertTrue(projects.isEmpty)
+    }
+
+    /// Unticking only changes the selection; the next synchronization uninstalls. A library plugin
+    /// the project never selected is left alone even though Claude Code has it installed there.
+    func testAnUntickedPluginIsUninstalledByTheNextSync() async throws {
+        let (service, root) = try makeService()
+        let projectURL = root.appending(path: "project")
+        try makeFolder(projectURL.appending(path: ".claude"))
+        try #"{"enabledPlugins":{"seo@vendor-seo":true,"other@vendor":true}}"#.write(to: projectURL.appending(path: ".claude/settings.json"), atomically: true, encoding: .utf8)
+        try recordInstalls([("seo@vendor-seo", projectURL), ("other@vendor", projectURL)], home: root)
+        let project = try await service.addProject(name: "project", path: projectURL.path, tools: [.claude])
+        let seo = ClaudePluginDefinition(name: "seo", marketplace: "vendor/seo", plugin: "seo@vendor-seo")
+        let other = ClaudePluginDefinition(name: "other", marketplace: "", plugin: "other@vendor")
+        try await service.addLibraryClaudePlugin(seo); try await service.addLibraryClaudePlugin(other)
+        try await service.setClaudePluginSelection(projectID: project.id, ids: [seo.id])
+        try await service.syncProjectTransaction(projectID: project.id)
+        XCTAssertTrue(claudeCalls(root).isEmpty, "zainstalowany plugin nie wymaga CLI")
+
+        var patch = SkillboxService.SelectionPatch(); patch.removedClaudePluginIDs = [seo.id]
+        try await service.updateSelection(patch, for: .project(project.id))
+        XCTAssertTrue(claudeCalls(root).isEmpty, "sam wybór niczego nie odinstalowuje")
+        try await service.syncProjectTransaction(projectID: project.id)
+
+        XCTAssertEqual(claudeCalls(root), ["\(real(projectURL))|plugin uninstall seo@vendor-seo --scope project --yes"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: projectURL.appending(path: ".skillbox/plugins-manifest.json").path))
+    }
+
+    func testDeletingADefinitionUninstallsItOnlyWhereItWasSelected() async throws {
+        let (service, root) = try makeService()
+        let chosenURL = root.appending(path: "chosen"), manualURL = root.appending(path: "manual")
+        try makeFolder(chosenURL); try makeFolder(manualURL)
+        try recordInstalls([("seo@vendor-seo", chosenURL), ("seo@vendor-seo", manualURL)], home: root)
+        let chosen = try await service.addProject(name: "chosen", path: chosenURL.path, tools: [.claude])
+        _ = try await service.addProject(name: "manual", path: manualURL.path, tools: [.claude])
+        let seo = ClaudePluginDefinition(name: "seo", marketplace: "vendor/seo", plugin: "seo@vendor-seo")
+        try await service.addLibraryClaudePlugin(seo)
+        try await service.setClaudePluginSelection(projectID: chosen.id, ids: [seo.id])
+
+        try await service.deleteLibraryClaudePlugin(id: seo.id)
+
+        XCTAssertEqual(claudeCalls(root), ["\(real(chosenURL))|plugin uninstall seo@vendor-seo --scope project --yes"])
+    }
+
+    func testAPluginClaudeRefusesToUninstallIsReportedAndTheProjectIsRemovedAnyway() async throws {
+        let (service, root) = try makeService(failingClaude: true)
+        let projectURL = root.appending(path: "project")
+        try makeFolder(projectURL)
+        try recordInstall("seo@vendor-seo", in: projectURL, home: root)
+        let project = try await service.addProject(name: "project", path: projectURL.path, tools: [.claude])
+        let seo = ClaudePluginDefinition(name: "seo", marketplace: "", plugin: "seo@vendor-seo")
+        try await service.addLibraryClaudePlugin(seo)
+        try await service.setClaudePluginSelection(projectID: project.id, ids: [seo.id])
+
+        let removal = try await service.deleteProject(id: project.id)
+
+        XCTAssertEqual(removal.failed.map(\.project), ["project"])
+        XCTAssertTrue(removal.removed.isEmpty)
+        let projects = try await service.listProjects()
+        XCTAssertTrue(projects.isEmpty)
     }
 
     // MARK: Library validation

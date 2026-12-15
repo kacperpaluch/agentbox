@@ -6,6 +6,12 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-15
+
+### Zmieniono
+
+- **Odinstalowanie pluginów Claude**: Agentbox tylko instalował pluginy, więc po usunięciu projektu, odznaczeniu pluginu albo usunięciu definicji w `~/.claude/plugins/installed_plugins.json` zostawał wpis projektu, którego po zniknięciu folderu nie dało się już usunąć. Teraz usunięcie projektu (`project remove`, także `--clean`, i w aplikacji) oraz definicji (`plugin remove`) najpierw odinstalowuje wybrane pluginy przez `claude plugin uninstall`, a plugin odznaczony w projekcie odinstalowuje najbliższa synchronizacja. Pluginy zainstalowane ręcznie zostają. Błąd odinstalowania jest zgłaszany, ale nie blokuje usunięcia.
+
 ## [0.56.0] - 2026-12-15
 
 ### Zmieniono
@@ -1272,7 +1278,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.56.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.57.0...HEAD
+[0.57.0]: https://github.com/kacperpaluch/agentbox/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/kacperpaluch/agentbox/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/kacperpaluch/agentbox/compare/v0.54.2...v0.55.0
 [0.54.2]: https://github.com/kacperpaluch/agentbox/compare/v0.54.1...v0.54.2

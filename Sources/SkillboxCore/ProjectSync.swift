@@ -388,7 +388,7 @@ extension SkillboxService {
         // reaches the network: installing last meant a flaky install rolled back skills, MCP and
         // docs that had just been written correctly, instead of leaving the project unsynchronized
         // with its files untouched.
-        try await installLibraryClaudePlugins(projectPath: project.path, ids: pluginIDs)
+        try await applyLibraryClaudePlugins(projectPath: project.path, ids: pluginIDs)
         // Writing identical bytes would still produce a full backup of every managed directory.
         // One "synchronize everything" run then buried the recovery list under a dozen useless
         // snapshots taken in the same second.

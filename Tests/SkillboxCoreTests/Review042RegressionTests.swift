@@ -110,7 +110,7 @@ final class Review042RegressionTests: AgentboxTestCase {
         try "{ to nie jest JSON".write(to: directory.appending(path: ".claude/settings.json"), atomically: true, encoding: .utf8)
 
         await XCTAssertThrowsErrorAsync(try await service.previewProjectSync(projectID: project.id))
-        await XCTAssertThrowsErrorAsync(try await service.installLibraryClaudePlugins(projectPath: directory.path, ids: [plugin.id]))
+        await XCTAssertThrowsErrorAsync(try await service.applyLibraryClaudePlugins(projectPath: directory.path, ids: [plugin.id]))
     }
 
     // 5. Fourteen backups made in one day pushed out every older one.
