@@ -177,6 +177,7 @@ public enum AgentboxCommand {
         case "analyze": return try await analyze(rest, service: service, args: args, home: home)
         case "audit": return try await audit(rest, service: service, args: args)
         case "lint": return try await lint(rest, service: service, args: args)
+        case "doctor": return try await doctor(service: service, args: args, home: home, environment: environment)
         case "git": return try await gitCommand(rest, service: service, args: args)
         case "builtin-skill": return try await builtinSkill(service: service, args: args)
         case "completion" where rest == ["zsh"]: return [zshCompletion()]

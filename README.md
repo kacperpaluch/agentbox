@@ -7,7 +7,7 @@ Agentbox nie uruchamia serwerów MCP, nie przeprowadza OAuth i nie zastępuje kl
 ## Dokumentacja
 
 - [Instrukcja użytkownika](docs/USER_GUIDE.md) — okno aplikacji, synchronizacja, wartości MCP, folder biblioteki, backup, kosz, odzyskiwanie, analiza użycia, jakość (`lint`) i audyt skilli, aktualizacje scalające zmiany z biblioteki, Git biblioteki oraz eksport i import wybranych elementów na inny komputer.
-- [Instrukcja CLI](docs/CLI.md) — wszystkie polecenia `agentbox`; to samo w skrócie daje `agentbox --help`.
+- [Instrukcja CLI](docs/CLI.md) — wszystkie polecenia `agentbox`; to samo w skrócie daje `agentbox --help`. `agentbox doctor` pokazuje pozostałości w konfiguracji Claude Code, Codexa i OpenCode (projekty bez folderu, osierocone pluginy, stare kopie plików).
 - [Changelog](CHANGELOG.md) — historia wydań.
 
 ## Instalacja

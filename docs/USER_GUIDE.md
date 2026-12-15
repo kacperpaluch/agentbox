@@ -460,6 +460,10 @@ Przy każdym miejscu `analyze` podaje też, ile znaków zajmuje lista skilli, kt
 
 `agentbox audit [skill…]` szuka w plikach skilli groźnych wzorców: pobierania i uruchamiania skryptu z sieci (`curl … | sh`), dekodowania i uruchamiania ukrytego kodu, czytania kluczy SSH i haseł, poleceń nadpisujących instrukcje agenta, ukrytych znaków Unicode, `sudo`. Dodanie skilli z Git robi audyt samo i dopisuje ostrzeżenie do komunikatu; aktualizacja sprawdza nową wersję w podglądzie, zanim ją przyjmiesz. Znalezisko to sygnał do przejrzenia, nie wyrok: skill o bezpieczeństwie może cytować te same polecenia.
 
+### Porządki w konfiguracji klientów
+
+`agentbox doctor` pokazuje śmieci w konfiguracji Claude Code, Codexa i OpenCode: projekty, których folderu już nie ma, pluginy zainstalowane dla nieistniejących folderów, nieużywane marketplace'y, dane usuniętych pluginów i stare kopie plików (`*.bak`, `*.ccr-*`). Sam raport niczego nie zmienia. `agentbox doctor --fix` usuwa przez Claude Code projekty bez folderu (`claude purge` — także ich transkrypcje, nieodwracalnie) i nieużywane marketplace'y; resztę usuwasz ręcznie. Szczegóły w [instrukcji CLI](CLI.md#porządki-w-konfiguracji-klientów).
+
 ## Git biblioteki
 
 Skille i dokumenty mogą jechać za tobą na inny komputer przez Git. `agentbox git init <adres repozytorium>` zamienia folder biblioteki w repozytorium z `.gitignore`, który wpuszcza wyłącznie `skills/`, `catalog.json` i `docs.json`. Projekty i ich wybory opisują ten Mac, a `mcp.json` zawiera tokeny — zostają poza repozytorium, razem z backupami, snapshotami i koszem. `agentbox git push [--message tekst]` zapisuje zmiany i wypycha je; `agentbox git pull` pobiera je na drugim komputerze (odmawia, gdy biblioteka ma niezapisane zmiany, robi snapshot i cofa się, jeśli pobrana biblioteka jest nieczytelna). Pliki w projektach zmienia dopiero synchronizacja. `agentbox git status` mówi, co czeka na wysłanie. To samo jest w `Ustawienia → Ogólne → Git biblioteki`: `Włącz Git` z adresem, `Zapisz i wypchnij` z opcjonalnym opisem i `Pobierz…`. Repozytorium powinno być prywatne: skille mogą zawierać twoje notatki.

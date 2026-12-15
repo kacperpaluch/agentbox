@@ -340,6 +340,23 @@ agentbox lint [skill...] [--json]
 
 `lint` sprawdza jakość `SKILL.md`: brak `name` albo `description`, pusta treść (błędy, kod 1), opis krótszy niż 50 znaków, dłuższy niż 1024 albo ucinany przez Claude Code (ponad 1536 znaków z `when_to_use`), opis bez frazy „kiedy użyć” („Use when…”, „Użyj, gdy…”), treść ponad 500 linii albo ok. 5000 tokenów, ukryte pliki w folderze skilla (ostrzeżenia).
 
+## Porządki w konfiguracji klientów
+
+```bash
+agentbox doctor [--json]
+agentbox doctor --fix
+```
+
+`doctor` niczego nie zmienia: wypisuje pozostałości w konfiguracji Claude Code, Codexa i OpenCode na tym Macu, niezależnie od biblioteki Agentbox. Pokazuje:
+
+- projekty w `~/.claude.json` i w `~/.codex/config.toml` (`[projects."…"]`), których folderu już nie ma;
+- pluginy Claude zainstalowane dla folderu, którego już nie ma — `claude plugin uninstall --scope project` musi działać w tym folderze, więc Claude Code nie może ich już odinstalować;
+- marketplace'y z `~/.claude/plugins/known_marketplaces.json`, z których nie pochodzi żaden zainstalowany plugin (bez `claude-plugins-official`, który Claude Code dodaje sam);
+- foldery `~/.claude/plugins/data/…` pluginów, których nie ma;
+- stare kopie plików (`*.bak*`, `*.ccr-*`) w `~/.claude`, `~/.claude/plugins`, `~/.codex`, `~/.config/opencode` i `~/.claude.json.*`.
+
+`--fix` usuwa tylko to, co potrafi usunąć sam Claude Code: projekty bez folderu (`claude purge <ścieżka> --yes` — usuwa też ich transkrypcje i historię, bez możliwości przywrócenia) i nieużywane marketplace'y (`claude plugin marketplace remove`). Projekt na `/Volumes/…` jest pomijany, bo odłączony dysk wygląda jak usunięty folder. Resztę listy usuwasz sam: Codex nie ma polecenia do swoich wpisów, a o kopiach plików i danych pluginów decydujesz ty. Błąd jednego elementu nie zatrzymuje pozostałych; polecenie kończy się wtedy kodem 1. Z biblioteką otwartą przez `SKILLBOX_HOME` `--fix` odmawia, bo zmienia prawdziwe katalogi użytkownika.
+
 ## Git biblioteki
 
 ```bash

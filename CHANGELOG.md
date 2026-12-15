@@ -6,6 +6,12 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-15
+
+### Dodano
+
+- **`agentbox doctor`**: raport pozostałości w konfiguracji Claude Code, Codexa i OpenCode — projekty bez folderu w `~/.claude.json` i `~/.codex/config.toml`, pluginy zainstalowane dla nieistniejących folderów, nieużywane marketplace'y, dane usuniętych pluginów i stare kopie plików (`*.bak`, `*.ccr-*`). Raport niczego nie zmienia; `--json` dla skryptów. `agentbox doctor --fix` usuwa przez samo Claude Code projekty bez folderu (`claude purge`, razem z transkrypcjami) i nieużywane marketplace'y; resztę zostawia do decyzji użytkownika.
+
 ## [0.57.0] - 2026-12-15
 
 ### Zmieniono
@@ -1278,7 +1284,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.57.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.58.0...HEAD
+[0.58.0]: https://github.com/kacperpaluch/agentbox/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/kacperpaluch/agentbox/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/kacperpaluch/agentbox/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/kacperpaluch/agentbox/compare/v0.54.2...v0.55.0

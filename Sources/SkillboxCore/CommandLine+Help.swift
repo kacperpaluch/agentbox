@@ -57,6 +57,7 @@ extension AgentboxCommand {
         CommandSpec("analyze", "[projekt] [--days 30] [--json]", "Koszt kontekstu skilli, budżet listy Claude Code i użycie z logów Claude Code i Codex"),
         CommandSpec("audit", "[skill...] [--json]", "Szuka w skillach groźnych wzorców: skrypty z sieci, ukryte znaki, czytanie kluczy"),
         CommandSpec("lint", "[skill...] [--json]", "Jakość SKILL.md: nazwa, opis i to, kiedy użyć, długość, ukryte pliki"),
+        CommandSpec("doctor", "[--fix] [--json]", "Pozostałości w konfiguracji Claude Code, Codex i OpenCode; --fix usuwa przez Claude Code projekty bez folderu i nieużywane marketplace'y"),
         CommandSpec("builtin-skill", "[--replace]", "Dodaje albo odświeża w bibliotece skill agentbox do pracy z Agentboxem z rozmowy"),
         CommandSpec("completion", "zsh", "Skrypt podpowiadania komend dla zsh"),
 
@@ -172,7 +173,7 @@ extension AgentboxCommand {
         }.first
         guard let spec = matched else { return }
         let allowed = Set(spec.options)
-        let booleanFlags: Set<String> = ["--yes", "--dry-run", "--clean", "--replace", "--no-watch", "--no-doc", "--sync", "--all", "--overwrite", "--help", "--json", "--accept-audit", "--live", "--accept-tools"]
+        let booleanFlags: Set<String> = ["--yes", "--dry-run", "--clean", "--replace", "--no-watch", "--no-doc", "--sync", "--all", "--overwrite", "--help", "--json", "--accept-audit", "--live", "--accept-tools", "--fix"]
         var index = 0
         while index < args.count {
             let arg = args[index]
