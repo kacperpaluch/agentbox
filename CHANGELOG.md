@@ -6,6 +6,16 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-15
+
+### Zmieniono
+
+- **Nowy klucz podpisu aktualizacji Sparkle**: poprzedni klucz prywatny przepadł. Wersje do 0.55.0 nie przyjmą 0.56.0 przez automatyczną aktualizację (zgłoszą błędny podpis) — zainstaluj ją raz ręcznie z DMG; kolejne aktualizacje działają już normalnie.
+
+### Dodano
+
+- **Aktualizacja pluginów Claude**: synchronizacja tylko instalowała brakujące pluginy, więc raz zainstalowany zostawał w starej wersji. `Biblioteka → Pluginy → Aktualizuj zainstalowane` (dla jednego: `Aktualizuj w projektach`) i `agentbox plugin update [nazwa…]` odświeżają marketplace i uruchamiają `claude plugin update` w każdym projekcie, który ma plugin zainstalowany. `agentbox refresh` i `Odśwież bibliotekę i zsynchronizuj projekty` robią to na końcu, jako krok 4/4.
+
 ## [0.55.0] - 2026-12-08
 
 ### Dodano
@@ -1262,7 +1272,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.55.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.56.0...HEAD
+[0.56.0]: https://github.com/kacperpaluch/agentbox/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/kacperpaluch/agentbox/compare/v0.54.2...v0.55.0
 [0.54.2]: https://github.com/kacperpaluch/agentbox/compare/v0.54.1...v0.54.2
 [0.54.1]: https://github.com/kacperpaluch/agentbox/compare/v0.54.0...v0.54.1

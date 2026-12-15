@@ -115,6 +115,7 @@ extension AgentboxCommand {
         CommandSpec("plugin add", "<nazwa> <plugin@marketplace> [--marketplace źródło] [--scope project|local]", "Dodaje definicję pluginu do biblioteki"),
         CommandSpec("plugin set", "<nazwa> [--name x] [--plugin p@m] [--marketplace źródło] [--scope project|local]", "Zmienia definicję pluginu"),
         CommandSpec("plugin remove", "<nazwa...>", "Usuwa definicje z biblioteki i wyborów"),
+        CommandSpec("plugin update", "[nazwa...]", "Aktualizuje zainstalowane pluginy w projektach (claude plugin update)"),
 
         CommandSpec("backup list", "Pełne backupy biblioteki"),
         CommandSpec("backup create", "[--name nazwa]", "Tworzy pełny backup; nazwany nie wypada przez codzienne automatyczne"),

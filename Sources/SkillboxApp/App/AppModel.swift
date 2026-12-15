@@ -358,7 +358,8 @@ import SkillboxCore
                 let outcomes = try await service.syncAllProjectsTransactions(progress: progressHandler)
                 let problems = Self.problems(in: outcomes)
                 guard problems.isEmpty else { throw SkillboxError.commandFailed(problems.joined(separator: "; ")) }
-                message = summary + " i zsynchronizowano projekty"
+                let plugins = try await service.updateClaudePlugins()
+                message = summary + " i zsynchronizowano projekty" + (plugins.isEmpty ? "" : "\nPluginy Claude (uruchom Claude Code ponownie):\n" + plugins.joined(separator: "\n"))
             } else { message = summary + ". Projekty można teraz zsynchronizować." }
             record(.success, message)
             await reload(); await loadFullBackups()
@@ -408,6 +409,12 @@ import SkillboxCore
     func addLibraryClaudePlugin(_ plugin: ClaudePluginDefinition) async -> Bool { await performing { try await self.requireService().addLibraryClaudePlugin(plugin); self.message = "Dodano plugin Claude do biblioteki" } }
     func updateLibraryClaudePlugin(_ plugin: ClaudePluginDefinition) async -> Bool { await performing { try await self.requireService().updateLibraryClaudePlugin(plugin); self.message = "Zapisano plugin \(plugin.name)" } }
     func deleteLibraryClaudePlugin(_ plugin: ClaudePluginDefinition) async { await perform { try await self.requireService().deleteLibraryClaudePlugin(id: plugin.id); self.message = "Usunięto plugin \(plugin.name) z biblioteki" } }
+    func updateClaudePlugins(_ ids: [UUID]? = nil) async {
+        await perform {
+            let lines = try await self.requireService().updateClaudePlugins(ids: ids)
+            self.message = lines.isEmpty ? "Żaden wybrany plugin nie jest zainstalowany w projektach" : (["Zaktualizowano pluginy (uruchom Claude Code ponownie):"] + lines).joined(separator: "\n")
+        }
+    }
     func deleteLibraryClaudePlugins(_ ids: Set<UUID>) async { await perform { try await self.requireService().deleteLibraryClaudePlugins(ids: Array(ids)); self.message = "Usunięto \(PolishNoun.plugin(ids.count)) z biblioteki" } }
     @discardableResult
     func addProject(_ project: Project, selection: AttachmentSelection) async -> Bool { await performing { _ = try await self.requireService().addProject(project, selection: selection); self.message = "Dodano projekt" } }

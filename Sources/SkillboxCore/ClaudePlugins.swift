@@ -29,6 +29,14 @@ public struct ClaudePluginPreview: Hashable, Sendable, Identifiable {
     }
 }
 
+/// One installed copy of a library plugin: the project it is installed in and the id Claude Code recorded.
+struct ClaudePluginUpdate: Hashable, Sendable {
+    var project: String
+    var path: String
+    var plugin: String
+    var scope: ClaudePluginScope
+}
+
 extension SkillboxService {
     private static func claudeExecutable() throws -> String {
         let fm = FileManager.default
@@ -132,6 +140,54 @@ extension SkillboxService {
                 try installClaudePlugin(projectPath: projectPath, marketplace: item.marketplace, plugin: item.plugin, scope: item.scope)
             }
         }
+    }
+
+    /// Installed copies of library plugins that `claude plugin update` can refresh. Synchronization
+    /// only installs what is missing (see `installLibraryClaudePlugins`), so without this a plugin
+    /// stayed at the version first installed. `ids == nil` means every library plugin.
+    func claudePluginUpdates(ids: [UUID]?) async throws -> [ClaudePluginUpdate] {
+        let definitions = (try await store.catalog().claudePlugins ?? []).filter { ids?.contains($0.id) ?? true }
+        let config = try await store.configuration()
+        var result: [ClaudePluginUpdate] = []
+        for project in config.resolvedProjects.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
+            let selected = config.selections[project.id.uuidString]?.claudePluginIDs ?? []
+            let wanted = definitions.filter { selected.contains($0.id) }
+            guard !wanted.isEmpty else { continue }
+            let present = try installedClaudePlugins(projectPath: project.path)
+            for definition in wanted {
+                // The recorded `plugin@marketplace` id, not the definition's spelling, which may lack the marketplace.
+                guard let installed = present.first(where: { Self.isDeclared(definition, among: [$0]) }) else { continue }
+                result.append(ClaudePluginUpdate(project: project.name, path: project.path, plugin: installed.id, scope: installed.scope))
+            }
+        }
+        return result
+    }
+
+    /// Refreshes the marketplaces first — `claude plugin update` compares against the catalog it
+    /// already has — then updates each installed copy. Stops at the first failure: what was updated
+    /// stays updated, and running it again repeats only what is left.
+    public func updateClaudePlugins(ids: [UUID]? = nil) async throws -> [String] {
+        let updates = try await claudePluginUpdates(ids: ids)
+        guard !updates.isEmpty else { return [] }
+        let executable = try Self.claudeExecutable()
+        var refreshed = Set<String>()
+        for update in updates {
+            guard let marketplace = update.plugin.split(separator: "@").dropFirst().first.map(String.init),
+                  refreshed.insert(marketplace).inserted else { continue }
+            _ = try ProcessRunner.run(executable, ["plugin", "marketplace", "update", marketplace], cwd: URL(fileURLWithPath: update.path))
+        }
+        var lines: [String] = []
+        for update in updates {
+            let project = URL(fileURLWithPath: update.path).standardizedFileURL
+            let snapshot = try FileRollback(files: Self.claudeSettingsFiles(project))
+            var output = ""
+            try snapshot.perform {
+                output = try ProcessRunner.run(executable, ["plugin", "update", update.plugin, "--scope", update.scope.rawValue, "--yes"], cwd: project)
+            }
+            // The CLI prints a "Checking for updates…" line first; the last line is the result.
+            lines.append("\(update.project): \(output.split(separator: "\n").last.map(String.init) ?? update.plugin)")
+        }
+        return lines
     }
 
     static func claudeSettingsFiles(_ project: URL) -> [URL] {

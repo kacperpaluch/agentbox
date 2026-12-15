@@ -23,6 +23,7 @@ struct ClaudePluginLibraryPane: View {
             ActionBar {
                 if checked.count < 2 {
                     Button { adding = true } label: { Label("Dodaj plugin", systemImage: "plus") }.buttonStyle(.borderedProminent)
+                    Button { Task { await model.updateClaudePlugins() } } label: { Label("Aktualizuj zainstalowane", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.bordered).disabled(model.isWorking || model.claudePluginLibrary.isEmpty)
                 } else {
                     Text("Wybrano \(checked.count)").rowMetadata()
                     Button(role: .destructive) { confirmBatchDelete = true } label: { Label("Usuń", systemImage: "trash") }.buttonStyle(.bordered).disabled(model.isWorking)
@@ -40,6 +41,7 @@ struct ClaudePluginLibraryPane: View {
                     Spacer()
                     RowMenu {
                         Button("Edytuj…") { editing = item }
+                        Button("Aktualizuj w projektach") { Task { await model.updateClaudePlugins([item.id]) } }.disabled(model.isWorking)
                         Divider()
                         Button("Usuń z biblioteki…", role: .destructive) { deleting = item }
                     }
@@ -48,6 +50,7 @@ struct ClaudePluginLibraryPane: View {
             .contextMenu(forSelectionType: UUID.self) { ids in
                 if ids.count == 1, let item = model.claudePluginLibrary.first(where: { ids.contains($0.id) }) {
                     Button("Edytuj…") { editing = item }
+                    Button("Aktualizuj w projektach") { Task { await model.updateClaudePlugins([item.id]) } }.disabled(model.isWorking)
                     Divider()
                     Button("Usuń z biblioteki…", role: .destructive) { deleting = item }
                 } else if ids.count > 1 {

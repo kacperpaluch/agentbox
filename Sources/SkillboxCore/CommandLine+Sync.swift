@@ -117,13 +117,13 @@ extension AgentboxCommand {
     }
 
     static func refresh(service: SkillboxService) async throws -> [String] {
-        var lines = ["1/3 Sprawdzanie aktualizacji skilli…"]
+        var lines = ["1/4 Sprawdzanie aktualizacji skilli…"]
         let plan = try await service.previewSkillUpdates()
         // Every failed skill is named: one repository that moved its folders fails several at once.
         guard plan.failed.isEmpty else {
             throw PartialFailure(lines: lines + plan.failed.map { "✗ \($0.id) — \($0.reason)" }, errorDescription: "nie udało się sprawdzić \(PolishNoun.skillGenitive(plan.failed.count)) — nic nie zmieniono")
         }
-        lines.append("2/3 Pełny backup przed aktualizacją i przyjęcie sprawdzonych wersji…")
+        lines.append("2/4 Pełny backup przed aktualizacją i przyjęcie sprawdzonych wersji…")
         // A version the audit flags is left for `agentbox update <skill>`, where it is looked at.
         lines += plan.blocked.map { "! \($0.id) — pominięto: krytyczne znaleziska audytu (agentbox update \($0.id) --dry-run)" }
         let updated = try await service.applySkillUpdates(plan.updates.filter { !$0.isBlocked })
@@ -138,10 +138,14 @@ extension AgentboxCommand {
         lines += updateLines(SkillUpdateResult(updated: updated, unchanged: plan.unchanged))
         lines += upstreamLines(plan)
         lines.append("Utworzono \(backupName)")
-        lines.append("3/3 Synchronizacja projektów…")
+        lines.append("3/4 Synchronizacja projektów…")
         let outcomes = try await service.syncAllProjectsTransactions()
         lines += try await service.projectsWithoutFolder().map { "? \($0.name) — brak folderu, pominięto" }
         lines += outcomes.map(Self.line)
+        // Synchronization installs only missing plugins; installed ones are brought up to date here.
+        lines.append("4/4 Aktualizacja pluginów Claude…")
+        do { lines += try await service.updateClaudePlugins() }
+        catch { throw PartialFailure(lines: lines + ["✗ pluginy — \(error.localizedDescription)"], errorDescription: "nie udało się zaktualizować pluginów Claude") }
         return try requireAllSynced(lines + summary(updates: updates, backupName: backupName, outcomes: outcomes), outcomes: outcomes)
     }
 

@@ -219,6 +219,16 @@ final class CommandLineParityTests: AgentboxTestCase {
         XCTAssertEqual(selection.claudePluginIDs, plugins.map(\.id), "usunięty plugin znika z wyboru projektu")
     }
 
+    /// The window's „Aktualizuj zainstalowane”. With nothing installed there is nothing to run, so
+    /// the command must not need Claude Code at all — `refresh` keeps working on a Mac without it.
+    func testPluginUpdateFromTheTerminal() async throws {
+        let (service, _) = try library()
+        _ = try await run(["plugin", "add", "seo", "seo@vendor"], service)
+        let lines = try await run(["plugin", "update", "seo"], service)
+        XCTAssertEqual(lines, ["Żaden wybrany plugin nie jest zainstalowany w projektach"])
+        await XCTAssertThrowsErrorAsync(try await self.run(["plugin", "update", "nieistniejacy"], service))
+    }
+
     func testBackupsAndSnapshotsFromTheTerminal() async throws {
         let (service, root) = try library()
         try await addSkill("notes", root: root, service: service)

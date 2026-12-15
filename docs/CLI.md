@@ -187,7 +187,7 @@ Synchronizacja zatrzymuje się, jeśli w katalogu docelowym istnieje katalog ski
 agentbox refresh
 ```
 
-`refresh` wykonuje kolejno: przygotowanie aktualizacji skilli Git, pełny backup **przed** przyjęciem sprawdzonych wersji oraz transakcyjną synchronizację skilli, MCP, dokumentów i pluginów we wszystkich projektach. Nieudane sprawdzenie repozytorium zatrzymuje ten pełny workflow przed aktualizacją; `refresh` wypisuje wtedy każdy skill, którego nie udało się sprawdzić, z powodem (np. folder przeniesiony przez autora repozytorium) i kończy się kodem 1. Projekt zablokowany jest pomijany i wymieniony w podsumowaniu, a polecenie kończy się wtedy kodem 1. Błąd zapisu zatrzymuje serię; projekt, który go zgłosił, korzysta z rollbacku, a projekty zakończone wcześniej pozostają zsynchronizowane.
+`refresh` wykonuje kolejno: przygotowanie aktualizacji skilli Git, pełny backup **przed** przyjęciem sprawdzonych wersji oraz transakcyjną synchronizację skilli, MCP, dokumentów i pluginów we wszystkich projektach, a na końcu aktualizację zainstalowanych pluginów Claude (jak `agentbox plugin update`). Nieudane sprawdzenie repozytorium zatrzymuje ten pełny workflow przed aktualizacją; `refresh` wypisuje wtedy każdy skill, którego nie udało się sprawdzić, z powodem (np. folder przeniesiony przez autora repozytorium) i kończy się kodem 1. Projekt zablokowany jest pomijany i wymieniony w podsumowaniu, a polecenie kończy się wtedy kodem 1. Błąd zapisu zatrzymuje serię; projekt, który go zgłosił, korzysta z rollbacku, a projekty zakończone wcześniej pozostają zsynchronizowane.
 
 Przebieg kończy blok `PODSUMOWANIE` z bilansem całości:
 
@@ -286,6 +286,7 @@ agentbox plugin add "Tylko tu" narzedzie@vendor --scope local
 agentbox plugin set "Claude SEO" [--name x] [--plugin p@m] [--marketplace źródło] [--scope project|local]
 agentbox project set sklep --plugins "Claude SEO,Miodkuj"
 agentbox plugin remove "Claude SEO"
+agentbox plugin update ["Claude SEO"…]
 ```
 
 `plugin list` wypisuje definicje z biblioteki: nazwę, identyfikator `plugin@marketplace`, źródło marketplace, zakres i to, gdzie definicja jest wybrana — z tym samym liczeniem co `agentbox usage`.
@@ -295,6 +296,8 @@ agentbox plugin remove "Claude SEO"
 Pluginy projektu wybiera `project set <projekt> --plugins …`; pusta lista czyści wybór. Sam wybór niczego nie instaluje: robi to dopiero `agentbox sync project <nazwa>` albo `refresh`, i tylko dla pluginu, którego projekt nie deklaruje albo którego Claude Code na tym Macu nie zainstalował.
 
 `plugin set` zmienia istniejącą definicję (to, czego nie podasz, zostaje). `plugin remove` (jedna albo kilka nazw) usuwa definicje z biblioteki i z wyboru wszystkich projektów, podając przy tym, kogo dotyczyła. Pluginy zainstalowane wcześniej przez Claude Code zostają w projektach — Agentbox przestaje jedynie o nie prosić. Ręczną instalacją i usuwaniem pluginów zarządza samo Claude Code (`/plugin`); lista zainstalowanych pluginów projektu jest widoczna diagnostycznie w zakładce `Przegląd` inspektora.
+
+`plugin update` aktualizuje zainstalowane kopie pluginów z biblioteki we wszystkich projektach, które je wybrały (bez nazw — wszystkie): najpierw odświeża ich marketplace (`claude plugin marketplace update`), potem w folderze każdego projektu uruchamia `claude plugin update <plugin@marketplace> --scope …`. Wypisuje odpowiedź Claude Code dla każdej kopii. Pierwszy błąd zatrzymuje serię, a ustawienia `.claude/settings*.json` projektu, którego dotyczył, wracają do stanu sprzed niego; to, co już zaktualizowano, zostaje. Nowa wersja działa po ponownym uruchomieniu Claude Code. Synchronizacja tylko instaluje brakujące pluginy — aktualizuje je `plugin update` albo `refresh`.
 
 ## Kopie zapasowe
 

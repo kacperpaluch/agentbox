@@ -84,6 +84,29 @@ final class ClaudePluginTests: AgentboxTestCase {
         XCTAssertEqual(try String(contentsOf: settings, encoding: .utf8), #"{"enabledPlugins":{"ghost@nowhere":true}}"#)
     }
 
+    // MARK: Update
+
+    /// Only a copy Claude Code recorded as installed can be updated; it is addressed by the recorded
+    /// `plugin@marketplace` id even when the definition names the plugin alone.
+    func testUpdatePlanCoversInstalledCopiesOfSelectedPluginsOnly() async throws {
+        let (service, root) = try makeService()
+        let installedURL = root.appending(path: "installed"), missingURL = root.appending(path: "missing")
+        try makeFolder(installedURL); try makeFolder(missingURL)
+        try recordInstall("seo@vendor-seo", in: installedURL, home: root)
+        let installed = try await service.addProject(name: "installed", path: installedURL.path, tools: [.claude])
+        let missing = try await service.addProject(name: "missing", path: missingURL.path, tools: [.claude])
+        let seo = ClaudePluginDefinition(name: "seo", marketplace: "vendor/seo", plugin: "seo")
+        let other = ClaudePluginDefinition(name: "other", marketplace: "", plugin: "other@vendor")
+        try await service.addLibraryClaudePlugin(seo); try await service.addLibraryClaudePlugin(other)
+        try await service.setClaudePluginSelection(projectID: installed.id, ids: [seo.id, other.id])
+        try await service.setClaudePluginSelection(projectID: missing.id, ids: [seo.id])
+
+        let all = try await service.claudePluginUpdates(ids: nil)
+        XCTAssertEqual(all, [ClaudePluginUpdate(project: "installed", path: installedURL.path, plugin: "seo@vendor-seo", scope: .project)])
+        let onlyOther = try await service.claudePluginUpdates(ids: [other.id])
+        XCTAssertTrue(onlyOther.isEmpty)
+    }
+
     // MARK: Removal
 
     func testDeletingALibraryDefinitionClearsEverySelectionPointingAtIt() async throws {

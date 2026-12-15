@@ -42,6 +42,15 @@ extension AgentboxCommand {
             try await service.deleteLibraryClaudePlugins(ids: definitions.map(\.id))
             // Claude Code owns what is already installed; Agentbox only stops asking for it.
             return lines + ["Pluginy zainstalowane wcześniej zostają w projektach."]
+        case "update":
+            var ids: [UUID]?
+            if rest.count > 1 {
+                var resolved: [UUID] = []
+                for name in rest.dropFirst() { resolved.append(try await resolvePlugin(name, service: service).id) }
+                ids = resolved
+            }
+            let lines = try await service.updateClaudePlugins(ids: ids)
+            return lines.isEmpty ? ["Żaden wybrany plugin nie jest zainstalowany w projektach"] : lines
         default: throw UsageError(pluginUsage)
         }
     }
