@@ -48,6 +48,7 @@ extension AgentboxCommand {
         CommandSpec("tags", "[rename <stary> <nowy>]", "Tagi z liczbą użyć; rename zmienia nazwę wszędzie naraz"),
         CommandSpec("update", "<skill|--all> [--dry-run] [--overwrite] [--accept-audit]", "Aktualizuje skille, scalając zmiany z biblioteki ze źródłem; --dry-run pokazuje różnice, audyt i nowe skille w repozytoriach"),
         CommandSpec("delete", "<skill...>", "Usuwa skille z biblioteki i ich przypisania; skille są w koszu 7 dni"),
+        CommandSpec("assign", "<skill|mcp|doc|plugin> <id lub nazwa> [--add a,b] [--remove c,d] [--global on|off] [--replace]", "Zmienia przypisania elementu bez synchronizacji. --replace pozwala zastąpić inny dokument"),
         CommandSpec("usage", "<skill>", "Gdzie skill faktycznie trafia"),
         CommandSpec("adopt-library", "[--yes]", "Dodaje do katalogu foldery skilli zapisane wprost w bibliotece"),
         CommandSpec("tools", "[set claude,codex,opencode,vibe] [--clean]", "Klienci używani na tym Macu; --clean usuwa z projektów pliki wyłączonych"),

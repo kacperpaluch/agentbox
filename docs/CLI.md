@@ -80,6 +80,17 @@ agentbox tools --clean
 
 `tools` pokazuje, z których klientów (`claude`, `codex`, `opencode`, `vibe`) korzystasz na tym Macu. To jedno ustawienie decyduje o wszystkich projektach i o Tym Macu — nie ma `--tools` w poleceniach projektów ani `project add-tool`. Synchronizacja pomija wyłączonych, nie zapisując ani nie usuwając ich plików. `--clean` usuwa z projektów skille i wpisy MCP wyłączonych narzędzi; folder wspólny z włączonym narzędziem i katalogi użytkownika zostają. Projekt ze zmianami zrobionymi na miejscu jest wypisany z `✗` i zostaje nietknięty, a polecenie kończy się kodem 1.
 
+## Przypisania z biblioteki
+
+```bash
+agentbox assign skill raporty --add sklep --global off
+agentbox assign mcp context7 --add sklep,blog --remove demo
+agentbox assign doc zasady --add sklep --replace
+agentbox assign plugin seo --add blog
+```
+
+Dla skilla i dokumentu podaj identyfikator, dla serwera lub pluginu nazwę. `--add` i `--remove` przyjmują nazwy projektów. `--global on|off` dotyczy tylko skilli i dokumentów. Zastąpienie innego dokumentu wymaga `--replace`. Polecenie zapisuje cały wybór razem. Pliki zmienią się po `agentbox sync project <projekt>` i, jeśli zmieniono wybór globalny, `agentbox sync global`. Do podglądu dodaj `--dry-run` do polecenia synchronizacji.
+
 ## Projekty
 
 ```bash
@@ -205,6 +216,8 @@ PODSUMOWANIE
 Sekcja `Wymaga uwagi` pojawia się tylko wtedy, gdy któryś projekt został cofnięty. Wtedy `refresh`, podobnie jak `sync all`, po wypisaniu całego podsumowania kończy się kodem 1, żeby automatyzacja nie uznała niepełnego przebiegu za udany.
 
 ## MCP
+
+Polecenie `agentbox mcp env` zapisuje plik w katalogu użytkownika, dlatego odmawia zapisu przy ustawionym `SKILLBOX_HOME`.
 
 ```bash
 agentbox mcp list

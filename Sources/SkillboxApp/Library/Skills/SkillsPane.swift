@@ -198,10 +198,10 @@ struct SkillsPane: View {
                 } else { groupHeader(row.group) }
             }
             .width(min: 180, ideal: 260)
-            TableColumn("Projekty", value: \.places) { row in
-                if row.skill != nil { Text(row.places == 0 ? "—" : "\(row.places)").monospacedDigit().foregroundStyle(row.places == 0 ? .tertiary : .primary) }
+            TableColumn("Przypisania", value: \.places) { row in
+                if let skill = row.skill { AssignmentButton(model: model, item: .skill(skill.id), name: skill.name) }
             }
-            .width(min: 54, ideal: 64)
+            .width(min: 95, ideal: 122)
             TableColumn("Użycie 30 dni", value: \.uses) { row in
                 if row.skill != nil { Text(row.uses == 0 ? "—" : "\(row.uses)").monospacedDigit().foregroundStyle(row.uses == 0 ? .tertiary : .primary) }
             }

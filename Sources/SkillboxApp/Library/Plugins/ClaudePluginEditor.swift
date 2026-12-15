@@ -24,10 +24,11 @@ struct ClaudePluginEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(isEditing ? "Edytuj plugin Claude" : "Dodaj plugin Claude").font(.title2.bold())
-            Text(isEditing
-                 ? "Poprawka obowiązuje wszystkie projekty, które mają ten plugin zaznaczony."
-                 : "Definicja trafia do wspólnej biblioteki. Wybierzesz ją potem dla projektu.")
-                .font(.caption).foregroundStyle(.secondary)
+            if let definition {
+                AssignmentButton(model: model, item: .plugin(definition.id), name: definition.name, detailed: true)
+            } else {
+                Text("Definicja trafia do wspólnej biblioteki. Wybierzesz ją potem dla projektu.").rowMetadata()
+            }
             TextField("Nazwa", text: $name)
             TextField("Marketplace, np. AgriciDaniel/claude-seo (opcjonalnie)", text: $marketplace)
             TextField("Plugin, np. claude-seo@agricidaniel-claude-seo", text: $plugin)

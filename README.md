@@ -4,6 +4,8 @@ Agentbox to natywna aplikacja macOS i CLI do zarządzania skillami, serwerami MC
 
 Agentbox nie uruchamia serwerów MCP, nie przeprowadza OAuth i nie zastępuje klientów AI — przygotowuje dla nich pliki konfiguracyjne i katalogi skilli. Każdą synchronizację poprzedza podgląd zmian, zapis jest transakcyjny, a ręcznie dodane skille i wpisy MCP nigdy nie są nadpisywane.
 
+W bibliotece kliknij przypisania skilla, MCP, dokumentu lub pluginu, żeby wybrać projekty i sprawdzić zasięg zmian. Skille i dokumenty możesz też przypisać globalnie. Przykładowo `agentbox assign skill raporty --global off --add sklep` zmienia wybór w jednym zapisie. Pliki aktualizujesz później przez synchronizację.
+
 ## Dokumentacja
 
 - [Instrukcja użytkownika](docs/USER_GUIDE.md) — okno aplikacji, synchronizacja, wartości MCP, folder biblioteki, backup, kosz, odzyskiwanie, analiza użycia, jakość (`lint`) i audyt skilli, aktualizacje scalające zmiany z biblioteki, Git biblioteki oraz eksport i import wybranych elementów na inny komputer.
@@ -42,5 +44,5 @@ swift test                  # testy
 - Usunięcie projektu nigdy nie usuwa jego folderu; sprzątanie obejmuje wyłącznie pozycje z manifestów Agentbox.
 - Usunięcie projektu, odznaczenie pluginu Claude albo usunięcie jego definicji odinstalowuje plugin przez `claude plugin uninstall` — tylko plugin z biblioteki wybrany w tym projekcie; zainstalowanych ręcznie Agentbox nie rusza.
 - Usunięty skill trafia do kosza biblioteki na 7 dni, a poprzednia wersja każdego pliku MCP zmienianego w projekcie — do `backups/mcp/` (20 kopii na plik, 0600).
-- `agentbox mcp env <serwer> <klucz>` przenosi wskazany token z `mcp.json` do `~/.config/agentbox/mcp.env` (0600); projekty dostają wtedy `${ZMIENNA}` zamiast wartości. Agentbox nie robi tego sam — co jest sekretem, decydujesz ty.
+- W szczegółach serwera przy zapisanej wartości wybierz **Do zmiennej…**. W CLI `agentbox mcp env <serwer> <klucz>` przenosi wskazany token z `mcp.json` do `~/.config/agentbox/mcp.env` (0600). Przy następnej synchronizacji projekty dostają odwołanie zamiast wartości. Sam wybierasz przenoszone pola.
 - Git biblioteki (`agentbox git …`) jest opcjonalny i obejmuje tylko `skills/`, `catalog.json` i `docs.json`. `mcp.json`, projekty, wybory i backupy nie trafiają do repozytorium.

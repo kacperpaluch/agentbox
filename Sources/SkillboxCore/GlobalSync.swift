@@ -67,7 +67,7 @@ extension SkillboxService {
     /// `agentbox sync global` both refuse through this before anything is written.
     public static func requireUserDirectoriesWritable(libraryOverridden: Bool) throws {
         guard libraryOverridden else { return }
-        throw SkillboxError.invalidInput("biblioteka jest otwarta przez SKILLBOX_HOME, a Ten Mac zapisuje do prawdziwych katalogów użytkownika (~/.claude/skills, ~/.codex/skills, …) — synchronizacja z tej biblioteki usunęłaby z nich skille Twojej biblioteki. Podgląd działa; synchronizuj bez SKILLBOX_HOME")
+        throw SkillboxError.invalidInput("biblioteka jest otwarta przez SKILLBOX_HOME. Zapis do katalogów użytkownika jest zablokowany. Podgląd działa. Aby zapisać zmiany, uruchom Agentbox bez SKILLBOX_HOME.")
     }
 
     /// Applies the stored selection. Every tool is previewed first, so an unmanaged skill directory

@@ -118,6 +118,7 @@ public enum AgentboxCommand {
         case "delete" where rest.count > 1:
             try await service.deleteSkills(skillIDs: rest)
             return ["Usunięto skille: \(rest.joined(separator: ", "))"]
+        case "assign": return try await assign(rest, service: service)
         case "usage" where !rest.isEmpty:
             let report = try await service.usage(ofSkill: rest[0])
             guard let summary = report.summary else { return ["Skill \(rest[0]) nie jest przypisany do niczego"] }
@@ -165,7 +166,9 @@ public enum AgentboxCommand {
         case "project": return try await project(rest, service: service, args: args)
         case "sync": return try await sync(rest, service: service, args: args, home: home, environment: environment)
         case "refresh": return try await refresh(service: service)
-        case "mcp": return try await mcp(rest, service: service, args: args, home: home)
+        case "mcp":
+            if rest.first == "env" { try SkillboxService.requireUserDirectoriesWritable(libraryOverridden: environment["SKILLBOX_HOME"] != nil) }
+            return try await mcp(rest, service: service, args: args, home: home)
         case "docs": return try await docs(rest, service: service, args: args)
         case "plugin", "plugins": return try await plugin(rest, service: service, args: args)
         case "backup": return try await backup(rest, service: service, args: args)

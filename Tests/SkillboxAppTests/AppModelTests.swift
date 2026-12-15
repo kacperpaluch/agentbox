@@ -42,6 +42,33 @@ final class AppModelTests: XCTestCase {
         return folder
     }
 
+    func testAssignmentsAndMovingHeaderReloadTheLibraryWithoutLoggingValue() async throws {
+        let model = try await makeModel()
+        let server = MCPServer(name: "api", transport: .http, url: "https://example.test")
+        let field = MCPManagedField(location: .header, key: "Authorization", value: "Bearer dummy-secret", classification: .literal)
+        let saved = await model.saveMCPServer(server, fields: [field])
+        XCTAssertTrue(saved)
+        let original = try XCTUnwrap(model.mcp.servers.first)
+        await model.addProject(Project(name: "app", path: try makeProjectFolder("app").path), selection: AttachmentSelection())
+        let target = SelectionTarget.project(try XCTUnwrap(model.projects.first).id)
+        let item = LibraryItemReference.server(original.id)
+        let assigned = await model.saveAssignments(item, from: [], to: [target])
+        XCTAssertTrue(assigned)
+        XCTAssertEqual(model.assignments(item), [target])
+        let invalid = await model.saveAssignments(item, from: [target], to: [.global])
+        XCTAssertFalse(invalid)
+        XCTAssertEqual(model.assignments(item), [target])
+        let moved = await model.moveMCPValue(original, key: field.key, variable: "API_TOKEN")
+        XCTAssertTrue(moved)
+        XCTAssertEqual(model.mcp.servers.first?.headers[field.key], "API_TOKEN")
+        XCTAssertNil(model.mcp.servers.first?.literalHeaders)
+        let file = SkillboxService.mcpEnvironmentFile(home: model.userHome)
+        XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).contains("export API_TOKEN='dummy-secret'"))
+        let stale = await model.moveMCPValue(original, key: field.key, variable: "OTHER")
+        XCTAssertFalse(stale)
+        XCTAssertFalse(model.operationLog.contains { $0.text.contains("dummy-secret") })
+    }
+
     // MARK: Trash
 
     /// A deleted skill is listed in the trash and restoring it puts it back in the list the views

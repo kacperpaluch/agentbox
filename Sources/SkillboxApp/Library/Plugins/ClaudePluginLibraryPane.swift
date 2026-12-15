@@ -39,6 +39,7 @@ struct ClaudePluginLibraryPane: View {
                         Text(item.marketplace.isEmpty ? "bez marketplace’u" : item.marketplace).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    AssignmentButton(model: model, item: .plugin(item.id), name: item.name)
                     RowMenu {
                         Button("Edytuj…") { editing = item }
                         Button("Aktualizuj w projektach") { Task { await model.updateClaudePlugins([item.id]) } }.disabled(model.isWorking)

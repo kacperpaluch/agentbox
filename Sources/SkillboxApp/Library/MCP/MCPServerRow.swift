@@ -7,8 +7,7 @@ struct MCPServerRow: View {
     let server: MCPServer
     /// The last `Sprawdź serwery` for this server, if one ran in this session.
     var check: MCPCheckResult?
-    let usageKey: AnyHashable
-    let usage: () async -> UsageReport
+    let model: AppModel
     let onDetails: () -> Void
     let onDuplicate: () -> Void
     let onDelete: () -> Void
@@ -24,7 +23,7 @@ struct MCPServerRow: View {
                 HStack(spacing: Space.row) {
                     Text(server.launchSummary).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Text("·").rowMetadata()
-                    UsageCaption(key: usageKey, load: usage)
+                    AssignmentButton(model: model, item: .server(server.id), name: server.name)
                 }
             }
             Spacer()

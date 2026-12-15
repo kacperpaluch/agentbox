@@ -20,6 +20,71 @@ final class CommandLineParityTests: AgentboxTestCase {
         try await AgentboxCommand.run(args, service: service)
     }
 
+    func testAssignChangesOnlyNamedPlacesAndRequiresDocumentConsent() async throws {
+        let (service, root) = try library()
+        for id in ["one", "two"] {
+            try await addSkill(id, root: root, service: service)
+            _ = try await run(["docs", "new", id], service)
+            let folder = root.appending(path: id)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            _ = try await service.addProject(name: id, path: folder.path)
+        }
+        _ = try await run(["plugin", "add", "seo", "seo@vendor"], service)
+        _ = try await run(["mcp", "server", "add", "api", "--url", "https://example.test"], service)
+        _ = try await run(["assign", "skill", "one", "--global", "on", "--add", "two"], service)
+        _ = try await run(["assign", "skill", "two", "--add", "one,two"], service)
+        _ = try await run(["assign", "skill", "one", "--global", "off", "--add", "one", "--remove", "two"], service)
+        _ = try await run(["assign", "mcp", "api", "--add", "one"], service)
+        _ = try await run(["assign", "plugin", "seo", "--add", "one"], service)
+        _ = try await run(["assign", "doc", "one", "--global", "on"], service)
+        for args in [["doc", "two", "--global", "on", "--add", "one"], ["mcp", "api", "--global", "on"],
+                     ["plugin", "seo", "--global", "on"], ["skill", "one", "--add", "two,missing"],
+                     ["skill", "one", "--add", "one", "--remove", "one"], ["skill", "missing", "--add", "two"]] {
+            await XCTAssertThrowsErrorAsync(try await self.run(["assign"] + args, service))
+        }
+        let first = try await service.usage(ofSkill: "one")
+        XCTAssertEqual(first, UsageReport(projects: ["one"]))
+        let second = try await service.usage(ofSkill: "two")
+        XCTAssertEqual(second.projects, ["one", "two"])
+        let unchanged = try await service.usage(ofDoc: "two")
+        XCTAssertTrue(unchanged.isUnused)
+        _ = try await run(["assign", "doc", "two", "--global", "on", "--add", "one", "--replace"], service)
+        let docs = try await service.usage(ofDoc: "two")
+        XCTAssertEqual(docs, UsageReport(projects: ["one"], global: true))
+        let projects = try await service.listProjects()
+        let chosen = try await service.selection(for: .project(XCTUnwrap(projects.first { $0.name == "one" }).id))
+        XCTAssertEqual(chosen.serverIDs.count, 1)
+        XCTAssertEqual(chosen.claudePluginIDs?.count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "one/AGENTS.md").path))
+    }
+
+    func testMovingAnEnvironmentValueRejectsOverriddenLibraryAndAmbiguousField() async throws {
+        let (service, root) = try library()
+        let server = MCPServer(name: "demo", transport: .stdio, command: "demo", literalEnvironment: ["KEY": "dummy-secret"])
+        try await service.saveMCPServer(server)
+        let args = ["mcp", "env", "demo", "KEY"]
+        await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(args, service: service, home: root, environment: ["SKILLBOX_HOME": root.path]))
+        let field = MCPManagedField(location: .environment, key: "KEY", classification: .literal)
+        XCTAssertTrue(SkillboxService.losesVibeSupport(server, moving: field))
+        var conflicting = server
+        conflicting.literalHeaders = ["Key": "dummy-other"]
+        try await service.saveMCPServer(conflicting)
+        await XCTAssertThrowsErrorAsync(try await AgentboxCommand.run(args, service: service, home: root, environment: [:]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: SkillboxService.mcpEnvironmentFile(home: root).path))
+        let config = try await service.mcpConfiguration()
+        XCTAssertEqual(config.servers.first?.literalEnvironment, server.literalEnvironment)
+    }
+
+    func testAssignmentImpactUsesSharedTargetsAndSupportedClients() {
+        let places: Set<SelectionTarget> = [.project(UUID()), .project(UUID())]
+        XCTAssertTrue(LibraryItemReference.skill("demo").impact(targets: places.union([.global]), tools: Tool.allCases).contains("katalogi: 8"))
+        var server = MCPServer(name: "demo", transport: .sse)
+        let item = LibraryItemReference.server(server.id)
+        XCTAssertTrue(item.impact(targets: places, tools: Tool.allCases, server: server).contains("pliki MCP: 6"))
+        server.enabled = false
+        XCTAssertTrue(item.impact(targets: places, tools: Tool.allCases, server: server).contains("pliki MCP: 0"))
+    }
+
     /// The bulk edit: several project names take the same choice in one command, without clobbering
     /// other fields that were not named.
     func testProjectSetAppliesTheSameChoiceToSeveralProjects() async throws {

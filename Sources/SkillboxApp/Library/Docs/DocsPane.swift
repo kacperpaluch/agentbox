@@ -41,7 +41,7 @@ struct DocsPane: View {
             } else {
                 List(selection: $selected) {
                     ForEach(sortedDocs) { doc in
-                        DocRow(doc: doc, matchedInContent: !search.isEmpty && !libraryNameMatches(name: doc.name, id: doc.id, tags: doc.tags, search: search), usageKey: AnyHashable([AnyHashable(doc.id), AnyHashable(doc.tags), AnyHashable(model.selections)]), usage: { await model.usage(ofDoc: doc.id) }, onEdit: { editingDoc = doc }, onDelete: { docToDelete = doc })
+                        DocRow(doc: doc, matchedInContent: !search.isEmpty && !libraryNameMatches(name: doc.name, id: doc.id, tags: doc.tags, search: search), model: model, onEdit: { editingDoc = doc }, onDelete: { docToDelete = doc })
                             .tag(doc.id)
                     }
                 }

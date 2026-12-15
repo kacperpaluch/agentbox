@@ -14,20 +14,34 @@ extension SkillboxService {
         return "[ -f \"\(path)\" ] && . \"\(path)\""
     }
 
-    static func environmentName(_ raw: String) -> String {
+    public static func environmentName(_ raw: String) -> String {
         let upper = raw.uppercased().map { $0.isLetter || $0.isNumber ? $0 : "_" }
         let name = String(upper).replacingOccurrences(of: "__", with: "_")
         return name.first?.isNumber == true ? "_" + name : name
+    }
+
+    public static func losesVibeSupport(_ server: MCPServer, moving field: MCPManagedField) -> Bool {
+        guard MCPRenderer.vibeSupports(server) else { return false }
+        var preview = server
+        switch field.location {
+        case .environment: preview.environment[field.key] = environmentName(field.key)
+        case .header: preview.headers[field.key] = environmentName(field.key)
+        }
+        return !MCPRenderer.vibeSupports(preview)
     }
 
     /// `key` is an environment variable or an HTTP header of `serverName` that holds a value now.
     /// An `Authorization` header must be `Bearer <token>`: that is the only form the clients can
     /// rebuild from a variable.
     @discardableResult
-    public func moveMCPValueToEnvironment(serverName: String, key: String, variable: String? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws -> MovedValue {
+    public func moveMCPValueToEnvironment(serverName: String, key: String, variable: String? = nil, expected: MCPServer? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws -> MovedValue {
         var config = try await store.mcpConfiguration()
         guard let index = config.servers.firstIndex(where: { $0.name == serverName }) else { throw SkillboxError.mcpConflict("serwer MCP nie istnieje: \(serverName)") }
         var server = config.servers[index]
+        if let expected, expected != server { throw SkillboxError.mcpConflict("serwer zmienił się. Otwórz edytor ponownie.") }
+        if server.literalEnvironment?[key] != nil && server.literalHeaders?.keys.contains(where: { $0.caseInsensitiveCompare(key) == .orderedSame }) == true {
+            throw SkillboxError.mcpConflict("zmienna i nagłówek mają tę samą nazwę. Rozróżnij je przed przeniesieniem.")
+        }
         let name: String, value: String
         if let literal = server.literalEnvironment?[key] {
             name = variable ?? Self.environmentName(key); value = literal
@@ -44,7 +58,7 @@ extension SkillboxService {
         } else {
             throw SkillboxError.invalidInput("\(serverName) nie ma zmiennej ani nagłówka \(key)")
         }
-        guard name.range(of: #"^[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) != nil else { throw SkillboxError.invalidInput("niepoprawna nazwa zmiennej: \(name)") }
+        guard name.range(of: #"^[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) != nil else { throw SkillboxError.invalidInput("niepoprawna nazwa zmiennej. Użyj liter A–Z, a–z, cyfr i podkreślenia. Nie zaczynaj od cyfry.") }
         if server.literalEnvironment?.isEmpty == true { server.literalEnvironment = nil }
         if server.literalHeaders?.isEmpty == true { server.literalHeaders = nil }
 

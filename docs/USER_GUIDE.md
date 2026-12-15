@@ -60,7 +60,15 @@ Pusta biblioteka i pusta lista projektów same podpowiadają pierwszy krok: przy
 
 Lista skilli to tabela pogrupowana po repozytorium — `właściciel/repo`, np. `anthropics/skills` albo `ChromeDevTools/chrome-devtools-mcp`, z wyszarzonym właścicielem — więc repozytoria o tej samej nazwie (np. kilka `skills`) są osobnymi grupami; skille lokalne mają wspólną grupę `Lokalne`. Strzałka przy nagłówku zwija grupę; Agentbox pamięta zwinięte grupy.
 
-Kolumny mówią o każdym skillu to, o co zwykle pytasz przed porządkami: `Projekty` — w ilu miejscach jest wybrany (Ten Mac liczy się jako jedno), `Użycie 30 dni` — ile razy użył go Claude Code albo Codex (te same logi co `agentbox analyze`, czytane co najwyżej raz na 10 minut), `Tokeny` — ile kosztuje jego opis w każdej sesji, i `Stan` — `Aktualizacja`, `Audyt N` (czerwony przy znalezisku krytycznym), `Uwagi N` z `agentbox lint` i `Brak źródła`. Kliknięcie nagłówka sortuje skille w grupach. Najedź na plakietkę, żeby zobaczyć szczegóły; pełna lista jest w szczegółach skilla, nad jego treścią.
+### Przypisania z biblioteki
+
+W tabeli skilli kliknij komórkę w kolumnie **Przypisania**. Przy serwerze MCP, dokumencie lub pluginie kliknij nazwę projektu, liczbę projektów albo **Przypisz…**. Możesz wyszukiwać projekty po nazwie lub ścieżce. Wyszukiwanie nie zmienia zaznaczeń.
+
+Opcja **Ten Mac — globalnie** dotyczy skilli i dokumentów. Jeśli przenosisz skill z Tego Maca do projektu, odznacz ją i zaznacz projekt. **Zapisz** zmienia przypisania w bibliotece razem. Następnie zsynchronizuj projekt i Ten Mac. Przed usunięciem przypisania lub zastąpieniem innego dokumentu Agentbox prosi o potwierdzenie. Projekt i Ten Mac mogą mieć po jednym dokumencie.
+
+Podsumowanie w szczegółach pokazuje zasięg zapisanych przypisań. W oknie wyboru liczy się aktualne zaznaczenie. Katalog współdzielony przez klientów liczy się raz na projekt. Liczba plików MCP uwzględnia włączonych klientów i obsługę serwera w Vibe. Dokładne różnice na dysku pokazuje podgląd synchronizacji.
+
+Kolumny mówią o każdym skillu to, o co zwykle pytasz przed porządkami: `Przypisania` — nazwa projektu lub liczba projektów i osobne oznaczenie `Globalnie` dla Tego Maca, `Użycie 30 dni` — ile razy użył go Claude Code albo Codex (te same logi co `agentbox analyze`, czytane co najwyżej raz na 10 minut), `Tokeny` — ile kosztuje jego opis w każdej sesji, i `Stan` — `Aktualizacja`, `Audyt N` (czerwony przy znalezisku krytycznym), `Uwagi N` z `agentbox lint` i `Brak źródła`. Kliknięcie nagłówka sortuje skille w grupach. Najedź na plakietkę, żeby zobaczyć szczegóły; pełna lista jest w szczegółach skilla, nad jego treścią.
 
 ### Wyszukiwanie i tagi
 
@@ -105,6 +113,12 @@ Importer przyjmuje zarówno mapę `mcpServers`, jak i pojedynczą definicję, na
 ### Token w zmiennej zamiast w pliku
 
 Domyślnie wartość wpisana w serwerze (np. klucz API) trafia jawnie do plików MCP projektów. `agentbox mcp env <serwer> <klucz>` przenosi wskazaną wartość do `~/.config/agentbox/mcp.env` (0600) i zostawia w bibliotece odwołanie, więc projekty dostają `${KLUCZ}`. Nazwę zmiennej zmienisz przez `--var NAZWA`. Nagłówek `Authorization` musi mieć postać `Bearer <token>`. Żeby klienci widzieli zmienną, dopisz do `~/.zshenv` linię, którą polecenie wypisze. Agentbox nie przenosi niczego sam: to ty decydujesz, co jest sekretem.
+
+### Przenoszenie wartości w oknie
+
+W **Biblioteka → MCP → Szczegóły… → Formularz** kliknij **Do zmiennej…** przy zapisanej wartości zmiennej lub nagłówka. Jeśli edytujesz formularz, najpierw go zapisz i otwórz ponownie. Sprawdź nazwę zmiennej i kliknij **Przenieś**. To odpowiednik `agentbox mcp env`. W trybie `SKILLBOX_HOME` zapis do katalogu użytkownika jest zablokowany.
+
+Przed synchronizacją udostępnij zmienną klientom. Okno sprawdza obecność nazwy w powłoce logowania. Aplikacje uruchomione z Findera mogą mieć inne środowisko. Jeśli po zmianie Vibe przestanie obsługiwać serwer, w oknie zobaczysz ostrzeżenie przed zapisem. Wartości zapisane wcześniej w plikach projektów pozostaną tam do synchronizacji, a w starszych kopiach zapasowych do ich wygaśnięcia.
 
 ### Sprawdzanie serwerów
 

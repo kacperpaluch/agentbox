@@ -659,6 +659,23 @@ import SkillboxCore
         guard !ids.isEmpty else { return }
         await perform { let added = try await self.requireService().registerUnregisteredSkills(ids); self.message = "Dodano do biblioteki: \(added.map(\.id).joined(separator: ", "))" }
     }
+    func assignments(_ item: LibraryItemReference) -> Set<SelectionTarget> {
+        item.targets(in: localConfiguration)
+    }
+
+    func impact(_ item: LibraryItemReference, targets: Set<SelectionTarget>? = nil) -> String {
+        var current: MCPServer?
+        if case .server(let id) = item { current = mcp.servers.first { $0.id == id } }
+        return item.impact(targets: targets ?? assignments(item), tools: enabledTools, server: current)
+    }
+
+    func saveAssignments(_ item: LibraryItemReference, from start: Set<SelectionTarget>, to chosen: Set<SelectionTarget>, replace: Bool = false) async -> Bool {
+        await performing {
+            try await self.requireService().assign(item, adding: chosen.subtracting(start), removing: start.subtracting(chosen), replacingDocuments: replace)
+            self.message = "Zapisano przypisania. Zsynchronizuj zmienione miejsca."
+        }
+    }
+
     /// Where a library item actually lands. Read on demand — a confirmation dialog asking "usunąć?"
     /// without saying what it will reach is a question asked in the dark.
     func usage(ofSkill id: String) async -> UsageReport { await usageReport { try await self.requireService().usage(ofSkill: id) } }
@@ -702,6 +719,15 @@ import SkillboxCore
     }
     func loadRecovery() async { do { librarySnapshots = try await service?.librarySnapshots() ?? [] } catch { reportError(error) } }
     func restoreLibrary(_ snapshot: LibrarySnapshot) async { await perform { let files = try await self.requireService().restoreLibrarySnapshot(named: snapshot.name); self.message = "Przywrócono snapshot biblioteki: \(files.joined(separator: ", "))" }; await loadRecovery() }
+    func moveMCPValue(_ server: MCPServer, key: String, variable: String) async -> Bool {
+        await performing {
+            try SkillboxService.requireUserDirectoriesWritable(libraryOverridden: self.opensOverriddenLibrary)
+            let moved = try await self.requireService().moveMCPValueToEnvironment(serverName: server.name, key: key, variable: variable, expected: server, home: self.userHome)
+            self.mcpCheck[server.name] = nil
+            self.message = "Zapisano \(moved.variable) w \(moved.file.path). Udostępnij zmienną klientom przed synchronizacją."
+        }
+    }
+
     /// Throws rather than answering `[]`: saving the form rebuilds every variable and header from
     /// this list, so an empty list after a failed read would have erased them.
     func managedFields(for server: MCPServer) async throws -> [MCPManagedField] { try await requireService().managedFields(serverID: server.id) }

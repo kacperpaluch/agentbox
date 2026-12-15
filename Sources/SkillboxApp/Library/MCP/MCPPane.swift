@@ -47,7 +47,7 @@ struct MCPPane: View {
             } else {
                 List(selection: $selected) {
                     ForEach(filtered) { server in
-                        MCPServerRow(server: server, check: model.mcpCheck[server.name], usageKey: AnyHashable([AnyHashable(server.id), AnyHashable(server.tags), AnyHashable(model.selections)]), usage: { await model.usage(ofServer: server.id) }, onDetails: { editingServer = server }, onDuplicate: { serverToDuplicate = server }, onDelete: { serverToDelete = server })
+                        MCPServerRow(server: server, check: model.mcpCheck[server.name], model: model, onDetails: { editingServer = server }, onDuplicate: { serverToDuplicate = server }, onDelete: { serverToDelete = server })
                             .tag(server.id)
                     }
                 }

@@ -6,6 +6,18 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-15
+
+### Dodano
+
+- Edycję przypisań skilli, serwerów MCP, dokumentów i pluginów z biblioteki oraz polecenie `agentbox assign`. W tabeli skilli widać osobno przypisania globalne i projektowe.
+- Podsumowanie zasięgu zmian w szczegółach elementu i podczas wyboru projektów.
+- Przenoszenie zapisanych wartości MCP do `~/.config/agentbox/mcp.env` z okna oraz sprawdzanie obecności zmiennej w powłoce logowania.
+
+### Zmieniono
+
+- Formularz MCP ukrywa zapisane wartości lokalne do czasu ich odsłonięcia. Przy ustawionym `SKILLBOX_HOME` okno i `agentbox mcp env` chronią rzeczywisty plik zmiennych przed zapisem.
+
 ## [0.58.0] - 2026-12-15
 
 ### Dodano
@@ -1284,7 +1296,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.58.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.59.0...HEAD
+[0.59.0]: https://github.com/kacperpaluch/agentbox/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/kacperpaluch/agentbox/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/kacperpaluch/agentbox/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/kacperpaluch/agentbox/compare/v0.55.0...v0.56.0

@@ -37,7 +37,7 @@ struct SkillDetail: View {
             Button("Usuń skill", role: .destructive) { Task { await model.deleteSkill(skill.id) } }
             Button("Anuluj", role: .cancel) {}
         } message: { Text(deleteWarning) }
-        .task(id: skill.id) { usage = await model.usage(ofSkill: skill.id) }
+        .task(id: model.assignments(.skill(skill.id))) { usage = await model.usage(ofSkill: skill.id) }
     }
 
     private var header: some View {
@@ -55,13 +55,7 @@ struct SkillDetail: View {
                 }
                 Button("Usuń", role: .destructive) { confirmDelete = true }.buttonStyle(.bordered)
             }
-            if let summary = usage?.summary {
-                Label("Używany przez: \(summary)", systemImage: "arrow.triangle.branch")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .help((usage?.projects ?? []).joined(separator: ", "))
-            } else if usage != nil {
-                Label("Nieprzypisany do żadnego projektu", systemImage: "circle.dashed").font(.caption).foregroundStyle(.secondary)
-            }
+            AssignmentButton(model: model, item: .skill(skill.id), name: skill.name, detailed: true)
             tagEditor
         }
         .padding(Space.page)

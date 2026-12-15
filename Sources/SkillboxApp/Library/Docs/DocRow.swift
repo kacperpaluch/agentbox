@@ -5,8 +5,7 @@ struct DocRow: View {
     let doc: AgentDoc
     /// Shown only by a search that found this document through its text, not its name.
     var matchedInContent = false
-    let usageKey: AnyHashable
-    let usage: () async -> UsageReport
+    let model: AppModel
     let onEdit: () -> Void
     let onDelete: () -> Void
     var body: some View {
@@ -18,7 +17,7 @@ struct DocRow: View {
                     ForEach(doc.tags, id: \.self) { TagPill(tag: $0) }
                     if matchedInContent { MetaBadge(text: "w treści", tint: .secondary) }
                 }
-                UsageCaption(key: usageKey, load: usage)
+                AssignmentButton(model: model, item: .document(doc.id), name: doc.name)
             }
             Spacer()
             RowMenu {
