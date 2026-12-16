@@ -33,6 +33,7 @@ final class LibraryTransferTests: AgentboxTestCase {
         try await service.store.save(mcp)
         try await service.createDoc(id: "reguly", name: "Reguły", tags: ["praca"], content: "# Reguły\n")
         try await service.addLibraryClaudePlugin(ClaudePluginDefinition(name: "Narzędzia", marketplace: "market", plugin: "tools@market"))
+        _ = try await service.saveHook(HookDefinition(name: "formatuj", event: "PostToolUse", matcher: "Edit|Write", command: "swift-format -i .", timeout: 30, tools: [.claude]))
         return service
     }
 
@@ -40,17 +41,17 @@ final class LibraryTransferTests: AgentboxTestCase {
         let root = try temporary()
         let source = try await sourceLibrary(root)
         let file = root.appending(path: "eksport.zip")
-        try await source.exportLibrary(LibraryTransferSelection(skills: ["notes"], servers: ["gh"], docs: ["reguly"], plugins: ["Narzędzia"]), to: file, applicationVersion: "test")
+        try await source.exportLibrary(LibraryTransferSelection(skills: ["notes"], servers: ["gh"], docs: ["reguly"], plugins: ["Narzędzia"], hooks: ["formatuj"]), to: file, applicationVersion: "test")
         let mode = try XCTUnwrap(fm.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber).intValue
         XCTAssertEqual(mode & 0o777, 0o600, "plik z tokenami czyta tylko właściciel")
 
         let target = try SkillboxService(root: root.appending(path: "b"))
         let contents = try await target.inspectLibraryExport(at: file)
-        XCTAssertEqual(Set(contents.items.map(\.id)), ["skill/notes", "server/gh", "doc/reguly", "plugin/Narzędzia"])
+        XCTAssertEqual(Set(contents.items.map(\.id)), ["skill/notes", "server/gh", "doc/reguly", "plugin/Narzędzia", "hook/formatuj"])
         XCTAssertFalse(contents.items.contains { $0.exists })
 
         let result = try await target.importLibrary(from: file)
-        XCTAssertEqual(result.added.count, 4)
+        XCTAssertEqual(result.added.count, 5)
         let skills = try await target.listSkills()
         XCTAssertEqual(skills.map(\.id), ["notes"])
         XCTAssertEqual(skills.first?.tags, ["praca"])
@@ -72,6 +73,42 @@ final class LibraryTransferTests: AgentboxTestCase {
         XCTAssertEqual(docs.first?.tags, ["praca"])
         let plugins = try await target.libraryClaudePlugins()
         XCTAssertEqual(plugins.map(\.plugin), ["tools@market"])
+        let hooks = try await target.libraryHooks()
+        XCTAssertEqual(hooks.map { [$0.event, $0.matcher, $0.command] }, [["PostToolUse", "Edit|Write", "swift-format -i ."]])
+        XCTAssertEqual(hooks.first?.timeout, 30)
+        XCTAssertEqual(hooks.first?.tools, [.claude])
+    }
+
+    /// A hook replaced by an import keeps the library's id, so the projects that chose it keep it;
+    /// a file from before hooks travelled still opens.
+    func testReplacedHookKeepsItsAssignmentsAndOldFilesStillOpen() async throws {
+        let root = try temporary()
+        let source = try await sourceLibrary(root)
+        let file = root.appending(path: "eksport.zip")
+        try await source.exportLibrary(LibraryTransferSelection(hooks: ["formatuj"]), to: file, applicationVersion: "test")
+
+        let target = try SkillboxService(root: root.appending(path: "b"))
+        let mine = try await target.saveHook(HookDefinition(name: "Formatuj", event: "Stop", command: "echo moje"))
+        let project = root.appending(path: "projekt")
+        try fm.createDirectory(at: project, withIntermediateDirectories: true)
+        _ = try await AgentboxCommand.run(["project", "add", "projekt", project.path], service: target)
+        _ = try await AgentboxCommand.run(["project", "set", "projekt", "--hooks", "Formatuj"], service: target)
+
+        let skipped = try await target.importLibrary(from: file)
+        XCTAssertEqual(skipped.skipped.map(\.id), ["hook/formatuj"], "nazwa bez względu na wielkość liter to ten sam hook")
+        let kept = try await target.libraryHooks()
+        XCTAssertEqual(kept.map(\.command), ["echo moje"])
+
+        _ = try await target.importLibrary(from: file, replacingExisting: true)
+        let replaced = try await target.libraryHooks()
+        XCTAssertEqual(replaced.map(\.id), [mine.id])
+        XCTAssertEqual(replaced.map(\.command), ["swift-format -i ."])
+        let usage = try await target.usage(ofHook: mine.id)
+        XCTAssertEqual(usage.projects, ["projekt"])
+
+        let old = #"{"formatVersion":1,"createdAt":"2026-12-01T00:00:00Z","applicationVersion":"0.59.1","skills":[],"servers":[],"docs":[],"plugins":[]}"#
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        XCTAssertNil(try decoder.decode(LibraryExportPackage.self, from: Data(old.utf8)).hooks)
     }
 
     /// What the library already has is left alone unless replacing was asked for, and a replaced

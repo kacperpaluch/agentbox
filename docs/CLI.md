@@ -413,8 +413,8 @@ Dodaje do biblioteki skill `agentbox` do zarządzania Agentboxem z rozmowy albo 
 
 ```bash
 agentbox export <plik.zip> --all
-agentbox export <plik.zip> [--skills a,b] [--servers a,b] [--docs a,b] [--plugins a,b]
-agentbox import <plik.zip> [--skills a,b] [--servers a,b] [--docs a,b] [--plugins a,b] [--replace] [--dry-run]
+agentbox export <plik.zip> [--skills a,b] [--servers a,b] [--docs a,b] [--plugins a,b] [--hooks a,b]
+agentbox import <plik.zip> [--skills a,b] [--servers a,b] [--docs a,b] [--plugins a,b] [--hooks a,b] [--replace] [--dry-run]
 ```
 
 To samo co `Ustawienia → Backup i odzyskiwanie → Eksport i import`. `export` zapisuje wskazane elementy do jednego pliku; trzeba je wymienić albo podać `--all`, bo plik zawiera wartości MCP (także tokeny) zwykłym tekstem. Istniejącego pliku nie nadpisuje. `import` bez opcji wyboru bierze wszystko z pliku. Elementy, które biblioteka już ma, pomija (`= … pominięto`), chyba że podasz `--replace` (`~ … zastąpiony`); nowe oznacza `+`. `--dry-run` tylko wypisuje plan. Nazwa, której nie ma w bibliotece albo w pliku, przerywa polecenie bez zapisu.

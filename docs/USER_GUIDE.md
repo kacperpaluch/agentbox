@@ -486,15 +486,15 @@ Folder `backups/` jest lokalny i nie jest wysyłany przez Agentbox do Gita. Peł
 
 `Ustawienia → Backup i odzyskiwanie → Eksport i import` przenosi część biblioteki na inny komputer, bez kopiowania całego folderu.
 
-1. `Eksportuj…` pokazuje skille, serwery MCP, dokumenty i pluginy Claude. Zaznacz to, co chcesz przenieść, i kliknij `Zapisz…`. Powstaje jeden plik `.zip`.
+1. `Eksportuj…` pokazuje skille, serwery MCP, dokumenty, pluginy Claude i hooki. Zaznacz to, co chcesz przenieść, i kliknij `Zapisz…`. Powstaje jeden plik `.zip`.
 2. Na drugim komputerze kliknij `Importuj…` i wybierz plik. Arkusz pokazuje jego zawartość. Elementy, które biblioteka już ma, są oznaczone `już jest` i domyślnie pomijane; zaznaczenie takiego elementu zastępuje obecny wersją z pliku (`zastąpi obecny`).
 3. Przypisz zaimportowane elementy do projektów albo do Tego Maca i zsynchronizuj.
 
-Plik przenosi rekordy w całości: tagi, źródła Git skilli (aktualizacje dalej działają), stan włączenia serwera MCP i wartości MCP. Skill lokalny po imporcie wskazuje na kopię w nowej bibliotece, tak jak skill napisany w aplikacji. Zastąpiony serwer, skill albo plugin zachowuje swoją tożsamość, więc projekty, które go używają, dalej go używają. Projektów, ich wyborów ani backupów plik nie zawiera — to opis konkretnego komputera.
+Plik przenosi rekordy w całości: tagi, źródła Git skilli (aktualizacje dalej działają), stan włączenia serwera MCP i wartości MCP. Skill lokalny po imporcie wskazuje na kopię w nowej bibliotece, tak jak skill napisany w aplikacji. Zastąpiony serwer, skill, plugin albo hook zachowuje swoją tożsamość, więc projekty, które go używają, dalej go używają. Projektów, ich wyborów ani backupów plik nie zawiera — to opis konkretnego komputera.
 
 Plik zawiera wartości MCP, także tokeny, zwykłym tekstem i ma uprawnienia 0600. Przenieś go bezpośrednio (AirDrop, pendrive), nie przez chmurę ani czat, i usuń po imporcie. Import sprawdza cały plik przed zapisem: niepoprawny identyfikator, brak folderu skilla albo niedozwolone źródło Git odrzucają cały import. Zapis jest jedną operacją ze snapshotem — nieudany import zostawia bibliotekę bez zmian.
 
-W terminalu: `agentbox export <plik.zip> --all` albo z wyborem `--skills`, `--servers`, `--docs`, `--plugins`; `agentbox import <plik.zip> [--replace] [--dry-run]`.
+W terminalu: `agentbox export <plik.zip> --all` albo z wyborem `--skills`, `--servers`, `--docs`, `--plugins`, `--hooks`; `agentbox import <plik.zip> [--replace] [--dry-run]`.
 
 ## Analiza użycia i audyt skilli
 

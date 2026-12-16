@@ -3,9 +3,9 @@ import Foundation
 extension AgentboxCommand {
     /// The selection flags shared by `export` and `import`; `nil` when none was given.
     private static func transferSelection(_ args: [String]) -> LibraryTransferSelection? {
-        let names = ["--skills", "--servers", "--docs", "--plugins"]
+        let names = ["--skills", "--servers", "--docs", "--plugins", "--hooks"]
         guard names.contains(where: { option($0, in: args) != nil }) else { return nil }
-        return LibraryTransferSelection(skills: csv("--skills", in: args), servers: csv("--servers", in: args), docs: csv("--docs", in: args), plugins: csv("--plugins", in: args))
+        return LibraryTransferSelection(skills: csv("--skills", in: args), servers: csv("--servers", in: args), docs: csv("--docs", in: args), plugins: csv("--plugins", in: args), hooks: csv("--hooks", in: args))
     }
 
     /// `Ustawienia → Backup i odzyskiwanie → Eksportuj…` from the terminal. Everything has to be asked
@@ -18,10 +18,10 @@ extension AgentboxCommand {
         if let chosen = transferSelection(args) { selection = chosen }
         else if args.contains("--all") {
             let catalog = try await service.store.catalog()
-            selection = LibraryTransferSelection(skills: catalog.skills.map(\.id), servers: try await service.mcpConfiguration().servers.map(\.name), docs: try await service.docsConfiguration().docs.map(\.id), plugins: (catalog.claudePlugins ?? []).map(\.name))
+            selection = LibraryTransferSelection(skills: catalog.skills.map(\.id), servers: try await service.mcpConfiguration().servers.map(\.name), docs: try await service.docsConfiguration().docs.map(\.id), plugins: (catalog.claudePlugins ?? []).map(\.name), hooks: (catalog.hooks ?? []).map(\.name))
         } else { throw UsageError(usage("export")) }
         try await service.exportLibrary(selection, to: destination, applicationVersion: "CLI")
-        let counts = [PolishNoun.skill(selection.skills.count), PolishNoun.server(selection.servers.count), PolishNoun.document(selection.docs.count), PolishNoun.plugin(selection.plugins.count)]
+        let counts = [PolishNoun.skill(selection.skills.count), PolishNoun.server(selection.servers.count), PolishNoun.document(selection.docs.count), PolishNoun.plugin(selection.plugins.count), PolishNoun.hook(selection.hooks.count)]
         var lines = ["Wyeksportowano do \(destination.path): \(counts.joined(separator: ", "))"]
         if !selection.servers.isEmpty { lines.append("Uwaga: plik zawiera wartości MCP (także tokeny) zwykłym tekstem — przenieś go bezpośrednio i usuń po imporcie.") }
         return lines

@@ -1,27 +1,29 @@
 import Foundation
 
 /// What to take out of the library or bring into it, named the way the library names things:
-/// skill and document identifiers, server and plugin names.
+/// skill and document identifiers, server, plugin and hook names.
 public struct LibraryTransferSelection: Sendable, Equatable {
     public var skills: [String]
     public var servers: [String]
     public var docs: [String]
     public var plugins: [String]
-    public init(skills: [String] = [], servers: [String] = [], docs: [String] = [], plugins: [String] = []) {
-        self.skills = skills; self.servers = servers; self.docs = docs; self.plugins = plugins
+    public var hooks: [String]
+    public init(skills: [String] = [], servers: [String] = [], docs: [String] = [], plugins: [String] = [], hooks: [String] = []) {
+        self.skills = skills; self.servers = servers; self.docs = docs; self.plugins = plugins; self.hooks = hooks
     }
-    public var isEmpty: Bool { skills.isEmpty && servers.isEmpty && docs.isEmpty && plugins.isEmpty }
+    public var isEmpty: Bool { skills.isEmpty && servers.isEmpty && docs.isEmpty && plugins.isEmpty && hooks.isEmpty }
 }
 
 public struct LibraryTransferItem: Identifiable, Hashable, Sendable {
     public enum Kind: String, CaseIterable, Sendable {
-        case skill, server, doc, plugin
+        case skill, server, doc, plugin, hook
         public var label: String {
             switch self {
             case .skill: "skill"
             case .server: "serwer MCP"
             case .doc: "dokument"
             case .plugin: "plugin"
+            case .hook: "hook"
             }
         }
     }
@@ -60,6 +62,8 @@ struct LibraryExportPackage: Codable {
     var servers: [MCPServer]
     var docs: [AgentDoc]
     var plugins: [ClaudePluginDefinition]
+    /// Missing in files written before 0.61.0.
+    var hooks: [HookDefinition]?
 }
 
 extension SkillboxService {
@@ -87,6 +91,7 @@ extension SkillboxService {
         let servers = try Self.picked(selection.servers, from: mcp.servers, name: \.name, kind: "serwera MCP").map { try Self.inliningSecrets($0, secrets) }
         let chosenDocs = try Self.picked(selection.docs, from: docs.docs, name: \.id, kind: "dokumentu")
         let plugins = try Self.picked(selection.plugins, from: catalog.claudePlugins ?? [], name: \.name, kind: "pluginu")
+        let hooks = try Self.picked(selection.hooks, from: catalog.hooks ?? [], name: \.name, kind: "hooka")
 
         let stage = Self.scratchDirectory()
         try fm.createDirectory(at: stage, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -96,7 +101,7 @@ extension SkillboxService {
         for skill in skills {
             try SkillTree.read(try await skillDirectory(skill.id)).write(to: content.appending(path: "skills/\(skill.id)"))
         }
-        let package = LibraryExportPackage(createdAt: .now, applicationVersion: applicationVersion, skills: skills, servers: servers, docs: chosenDocs, plugins: plugins)
+        let package = LibraryExportPackage(createdAt: .now, applicationVersion: applicationVersion, skills: skills, servers: servers, docs: chosenDocs, plugins: plugins, hooks: hooks)
         try Self.transferEncoder.encode(package).write(to: content.appending(path: Self.exportPackageFile))
         let archive = stage.appending(path: "export.zip")
         _ = try ProcessRunner.run("/usr/bin/ditto", ["-c", "-k", "--norsrc", content.path, archive.path])
@@ -119,10 +124,12 @@ extension SkillboxService {
         let servers = try await store.mcpConfiguration().servers
         let docs = try await store.docsConfiguration().docs
         let plugins = catalog.claudePlugins ?? []
+        let hooks = catalog.hooks ?? []
         let items = package.skills.map { skill in LibraryTransferItem(kind: .skill, name: skill.id, exists: catalog.skills.contains { $0.id == skill.id }) }
             + package.servers.map { server in LibraryTransferItem(kind: .server, name: server.name, exists: servers.contains { $0.name == server.name }) }
             + package.docs.map { doc in LibraryTransferItem(kind: .doc, name: doc.id, exists: docs.contains { $0.id == doc.id }) }
             + package.plugins.map { plugin in LibraryTransferItem(kind: .plugin, name: plugin.name, exists: plugins.contains { $0.name.caseInsensitiveCompare(plugin.name) == .orderedSame }) }
+            + (package.hooks ?? []).map { hook in LibraryTransferItem(kind: .hook, name: hook.name, exists: hooks.contains { $0.name.caseInsensitiveCompare(hook.name) == .orderedSame }) }
         return LibraryExportContents(createdAt: package.createdAt, applicationVersion: package.applicationVersion, items: items)
     }
 
@@ -136,11 +143,12 @@ extension SkillboxService {
     public func importLibrary(from url: URL, selection: LibraryTransferSelection? = nil, replacingExisting: Bool = false, dryRun: Bool = false) async throws -> LibraryImportResult {
         let (package, folder) = try openExport(url)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let wanted = selection ?? LibraryTransferSelection(skills: package.skills.map(\.id), servers: package.servers.map(\.name), docs: package.docs.map(\.id), plugins: package.plugins.map(\.name))
+        let wanted = selection ?? LibraryTransferSelection(skills: package.skills.map(\.id), servers: package.servers.map(\.name), docs: package.docs.map(\.id), plugins: package.plugins.map(\.name), hooks: (package.hooks ?? []).map(\.name))
         let skills = try Self.picked(wanted.skills, from: package.skills, name: \.id, kind: "skilla", in: "pliku eksportu")
         let servers = try Self.picked(wanted.servers, from: package.servers, name: \.name, kind: "serwera MCP", in: "pliku eksportu")
         let docs = try Self.picked(wanted.docs, from: package.docs, name: \.id, kind: "dokumentu", in: "pliku eksportu")
         let plugins = try Self.picked(wanted.plugins, from: package.plugins, name: \.name, kind: "pluginu", in: "pliku eksportu")
+        let hooks = try Self.picked(wanted.hooks, from: package.hooks ?? [], name: \.name, kind: "hooka", in: "pliku eksportu")
 
         var catalog = try await store.catalog()
         var mcp = try await store.mcpConfiguration()
@@ -191,6 +199,17 @@ extension SkillboxService {
             if let index { libraryPlugins[index] = incoming } else { libraryPlugins.append(incoming) }
         }
         if !plugins.isEmpty { catalog.claudePlugins = libraryPlugins }
+        var libraryHooks = catalog.hooks ?? []
+        for hook in hooks {
+            let index = libraryHooks.firstIndex { $0.name.caseInsensitiveCompare(hook.name) == .orderedSame }
+            guard place(LibraryTransferItem(kind: .hook, name: hook.name, exists: index != nil), existing: index != nil) else { continue }
+            var incoming = hook
+            // Selections point at hooks by id: a replaced one keeps the library's, so projects keep it.
+            incoming.id = index.map { libraryHooks[$0].id } ?? UUID()
+            incoming = try Self.validated(incoming, among: libraryHooks.filter { $0.id != incoming.id })
+            if let index { libraryHooks[index] = incoming } else { libraryHooks.append(incoming) }
+        }
+        if !hooks.isEmpty { catalog.hooks = libraryHooks }
 
         guard !dryRun, !(result.added.isEmpty && result.replaced.isEmpty) else { return result }
         let (savedCatalog, savedMCP, savedDocs) = (catalog, mcp, docsConfig)
@@ -230,7 +249,7 @@ extension SkillboxService {
     static func validate(_ package: LibraryExportPackage, in folder: URL) throws {
         func refuse(_ text: String) -> Error { SkillboxError.invalidInput("plik eksportu: \(text) — nic nie zaimportowano") }
         guard package.formatVersion == 1 else { throw refuse("nieobsługiwana wersja formatu \(package.formatVersion)") }
-        for (kind, names) in [("skill", package.skills.map(\.id)), ("serwer MCP", package.servers.map(\.name)), ("dokument", package.docs.map(\.id)), ("plugin", package.plugins.map { $0.name.lowercased() })] {
+        for (kind, names) in [("skill", package.skills.map(\.id)), ("serwer MCP", package.servers.map(\.name)), ("dokument", package.docs.map(\.id)), ("plugin", package.plugins.map { $0.name.lowercased() }), ("hook", (package.hooks ?? []).map { $0.name.lowercased() })] {
             guard Set(names).count == names.count else { throw refuse("powtórzony \(kind)") }
         }
         for skill in package.skills {
@@ -256,6 +275,10 @@ extension SkillboxService {
         var plugins: [ClaudePluginDefinition] = []
         for plugin in package.plugins {
             do { plugins.append(try validated(plugin, among: plugins)) } catch { throw refuse("plugin \(plugin.name): \(error.localizedDescription)") }
+        }
+        var hooks: [HookDefinition] = []
+        for hook in package.hooks ?? [] {
+            do { hooks.append(try validated(hook, among: hooks)) } catch { throw refuse("hook \(hook.name): \(error.localizedDescription)") }
         }
     }
 

@@ -13,6 +13,7 @@ private struct TransferChecklist: View {
         case .server: "Serwery MCP"
         case .doc: "Dokumenty"
         case .plugin: "Pluginy Claude"
+        case .hook: "Hooki"
         }
     }
 
@@ -40,7 +41,7 @@ private struct TransferChecklist: View {
 private extension LibraryTransferSelection {
     init(_ items: [LibraryTransferItem], selected: Set<String>) {
         func names(_ kind: LibraryTransferItem.Kind) -> [String] { items.filter { $0.kind == kind && selected.contains($0.id) }.map(\.name) }
-        self.init(skills: names(.skill), servers: names(.server), docs: names(.doc), plugins: names(.plugin))
+        self.init(skills: names(.skill), servers: names(.server), docs: names(.doc), plugins: names(.plugin), hooks: names(.hook))
     }
 }
 
@@ -55,6 +56,7 @@ struct LibraryExportView: View {
             + model.mcp.servers.map { LibraryTransferItem(kind: .server, name: $0.name) }.sorted { $0.name < $1.name }
             + model.docs.docs.map { LibraryTransferItem(kind: .doc, name: $0.id) }.sorted { $0.name < $1.name }
             + model.claudePluginLibrary.map { LibraryTransferItem(kind: .plugin, name: $0.name) }
+            + model.hookLibrary.map { LibraryTransferItem(kind: .hook, name: $0.name) }
     }
     private var includesServers: Bool { items.contains { $0.kind == .server && selected.contains($0.id) } }
 
@@ -147,7 +149,7 @@ struct LibraryTransferCard: View {
     var body: some View {
         GroupBox("Eksport i import") {
             VStack(alignment: .leading, spacing: Space.section - 2) {
-                Text("Przenieś wybrane skille, serwery MCP, dokumenty i pluginy na inny komputer jednym plikiem. Tagi i źródła Git skilli przechodzą razem z nimi.").rowMetadata()
+                Text("Przenieś wybrane skille, serwery MCP, dokumenty, pluginy i hooki na inny komputer jednym plikiem. Tagi i źródła Git skilli przechodzą razem z nimi.").rowMetadata()
                 HStack {
                     Button("Eksportuj…") { exporting = true }
                     Button("Importuj…") { chooseFile() }
