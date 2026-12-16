@@ -27,7 +27,11 @@ struct HookLibraryPane: View {
                     Button(role: .destructive) { confirmBatchDelete = true } label: { Label("Usuń", systemImage: "trash") }.buttonStyle(.bordered).disabled(model.isWorking)
                     Button("Odznacz") { selected.removeAll() }.buttonStyle(.bordered)
                 }
-                Spacer(); Text("\(visible.count) w bibliotece").rowMetadata()
+                Spacer()
+                Button { Task { await model.checkHooks() } } label: { Label("Sprawdź komendy", systemImage: "stethoscope") }
+                    .disabled(model.isWorking || model.hookLibrary.isEmpty)
+                    .help("Sprawdza, czy program każdego hooka istnieje. Niczego nie uruchamia.")
+                Text("\(visible.count) w bibliotece").rowMetadata()
             }
             List(visible, selection: $selected) { item in
                 HStack(alignment: .top, spacing: Space.row) {
@@ -40,6 +44,12 @@ struct HookLibraryPane: View {
                         Text(item.tools.map { $0 == .claude ? "Claude Code" : "Codex" }.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    if let check = model.hookCheck[item.name] {
+                        Image(systemName: check.hasErrors ? "xmark.circle.fill" : check.problems.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(check.hasErrors ? .red : check.problems.isEmpty ? .green : .orange)
+                            .help(check.problems.isEmpty ? "Bez problemów" : check.problems.map(\.message).joined(separator: "\n"))
+                            .accessibilityLabel(check.problems.isEmpty ? "Bez problemów" : check.problems.map(\.message).joined(separator: ", "))
+                    }
                     AssignmentButton(model: model, item: .hook(item.id), name: item.name)
                     RowMenu {
                         Button("Edytuj…") { editing = item }

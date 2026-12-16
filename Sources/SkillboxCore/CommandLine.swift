@@ -171,7 +171,7 @@ public enum AgentboxCommand {
             return try await mcp(rest, service: service, args: args, home: home)
         case "docs": return try await docs(rest, service: service, args: args)
         case "plugin", "plugins": return try await plugin(rest, service: service, args: args)
-        case "hook", "hooks": return try await hook(rest, service: service, args: args)
+        case "hook", "hooks": return try await hook(rest, service: service, args: args, environment: environment)
         case "backup": return try await backup(rest, service: service, args: args)
         case "snapshot": return try await snapshot(rest, service: service, args: args)
         case "library": return try await library(rest, service: service, home: home, environment: environment)

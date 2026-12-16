@@ -323,6 +323,7 @@ agentbox hook add formatuj --event PostToolUse --matcher "Edit|Write" --command 
 agentbox hook add koniec --event Stop --command "say gotowe" --tools claude
 agentbox hook set formatuj [--name x] [--event Zdarzenie] [--command CMD] [--matcher wzorzec] [--timeout s] [--tools claude,codex]
 agentbox hook usage formatuj
+agentbox hook check [--json]
 agentbox hook remove formatuj
 agentbox project set sklep --add-hooks formatuj
 agentbox sync global --hooks koniec
@@ -330,7 +331,7 @@ agentbox sync global --hooks koniec
 
 `hook add` zapisuje hook w bibliotece. Bez `--tools` hook trafia do Claude Code i Codex. Zdarzenie musi znać każdy wybrany klient, a `hook events` wypisuje zdarzenia z klientami, którzy je znają. `hook set` zmienia tylko podane pola. Pusta wartość `--matcher ""` albo `--timeout ""` czyści pole. `hook list` wypisuje każdy hook z zdarzeniem, klientami i miejscami, w których jest wybrany, a pod nim komendę.
 
-Hooki projektu wybiera `project set --hooks|--add-hooks|--remove-hooks`, a Tego Maca `sync global --hooks` albo `assign hook <nazwa> --global on`. `sync project` zapisuje je do `.claude/settings.local.json` i `.codex/hooks.json`, a `sync global` do `~/.claude/settings.json` i `~/.codex/hooks.json`. Wiersz `claude hooki: +1 ~0 -0 → plik` w wyniku mówi, ile hooków dodano, zmieniono i usunięto. Hook zmieniony ręcznie w projekcie zatrzymuje `sync project`, dopóki nie dodasz `--overwrite`. `sync global --dry-run` oznacza taki hook znakiem `!`. `hook remove` usuwa hooki z biblioteki i ze wszystkich wyborów, a z plików klientów usuwa je następna synchronizacja. Szczegóły są w instrukcji użytkownika, w części „Hooki”.
+Hooki projektu wybiera `project set --hooks|--add-hooks|--remove-hooks`, a Tego Maca `sync global --hooks` albo `assign hook <nazwa> --global on`. `sync project` zapisuje je do `.claude/settings.local.json` i `.codex/hooks.json`, a `sync global` do `~/.claude/settings.json` i `~/.codex/hooks.json`. Wiersz `claude hooki: +1 ~0 -0 → plik` w wyniku mówi, ile hooków dodano, zmieniono i usunięto. Hook zmieniony ręcznie w projekcie zatrzymuje `sync project`, dopóki nie dodasz `--overwrite`. `sync global --dry-run` oznacza taki hook znakiem `!`. `hook remove` usuwa hooki z biblioteki i ze wszystkich wyborów, a z plików klientów usuwa je następna synchronizacja. `hook check` sprawdza, czy program każdego hooka istnieje. Komendy w `PATH` szuka tak jak `mcp check`, a ścieżkę bezwzględną sprawdza wprost. Ścieżkę względną albo zaczynającą się od `$CLAUDE_PROJECT_DIR` sprawdza w każdym projekcie, który wybrał hook. Polecenia niczego nie uruchamia. Wynik `✓`, `!` albo `✗` dostaje każdy hook, a błąd kończy polecenie kodem 1. Polecenia powłoki (`echo`, `cd`) i programów podanych przez inną zmienną nie da się sprawdzić bez uruchamiania, więc są pomijane. Szczegóły są w instrukcji użytkownika, w części „Hooki”.
 
 ## Kopie zapasowe
 

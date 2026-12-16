@@ -196,4 +196,61 @@ final class HookTests: AgentboxTestCase {
     }
 
     private static func commands(_ groups: [[String: Any]]) -> [String] { groups.flatMap { HookRenderer.commands(in: $0) } }
+
+    /// The program a hook starts, read the way the shell would for the cases that matter: a
+    /// leading variable assignment, `~`, a project-relative path, and the forms only a shell knows.
+    func testHookProgramIsReadFromTheCommand() {
+        XCTAssertEqual(SkillboxService.hookProgram("swift-format -i .", home: "/h"), "swift-format")
+        XCTAssertEqual(SkillboxService.hookProgram("LANG=C jq '.x'", home: "/h"), "jq")
+        XCTAssertEqual(SkillboxService.hookProgram("~/bin/lint.sh --fix", home: "/h"), "/h/bin/lint.sh")
+        XCTAssertEqual(SkillboxService.hookProgram("\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/a.sh", home: "/h"), "$CLAUDE_PROJECT_DIR/.claude/hooks/a.sh")
+        XCTAssertEqual(SkillboxService.hookProgram("${CLAUDE_PROJECT_DIR}/.claude/hooks/a.sh", home: "/h"), "$CLAUDE_PROJECT_DIR/.claude/hooks/a.sh")
+        XCTAssertNil(SkillboxService.hookProgram("echo gotowe", home: "/h"))
+        XCTAssertNil(SkillboxService.hookProgram("$EDITOR plik", home: "/h"))
+        XCTAssertNil(SkillboxService.hookProgram("   ", home: "/h"))
+    }
+
+    /// The check finds the program on PATH, at an absolute path and in each project that chose a
+    /// project-relative one; it reports what is missing and what is chosen nowhere, and the
+    /// terminal command fails when anything is an error.
+    func testCheckFindsMissingProgramsWhereTheHookRuns() async throws {
+        let (service, root) = try library()
+        let fm = FileManager.default
+        let bin = root.appending(path: "bin")
+        try fm.createDirectory(at: bin, withIntermediateDirectories: true)
+        let tool = bin.appending(path: "fmt-tool")
+        try "#!/bin/sh\n".write(to: tool, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        let (good, goodFolder) = try await project("good", in: root, service: service)
+        let (bad, _) = try await project("bad", in: root, service: service)
+        let script = goodFolder.appending(path: ".claude/hooks/check.sh")
+        try fm.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "#!/bin/sh\n".write(to: script, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+
+        let onPath = try await service.saveHook(HookDefinition(name: "na-sciezce", event: "Stop", command: "fmt-tool --all"))
+        let missing = try await service.saveHook(HookDefinition(name: "brak", event: "Stop", command: "nie-ma-takiego -x"))
+        let absolute = try await service.saveHook(HookDefinition(name: "absolutna", event: "Stop", command: "\(tool.path) ."))
+        let relative = try await service.saveHook(HookDefinition(name: "w-projekcie", event: "Stop", command: "$CLAUDE_PROJECT_DIR/.claude/hooks/check.sh"))
+        _ = try await service.saveHook(HookDefinition(name: "luzem", event: "Stop", command: "echo hej"))
+        for hook in [onPath, missing, absolute] { try await service.assign(.hook(hook.id), adding: [.project(good.id)], removing: []) }
+        try await service.assign(.hook(relative.id), adding: [.project(good.id), .project(bad.id)], removing: [])
+
+        let results = try await service.checkHooks(environment: ["PATH": bin.path, "HOME": root.path])
+        let byName = Dictionary(uniqueKeysWithValues: results.map { ($0.hook, $0) })
+        XCTAssertEqual(byName["na-sciezce"]?.problems, [])
+        XCTAssertEqual(byName["absolutna"]?.problems, [])
+        XCTAssertEqual(byName["brak"]?.problems.map(\.message), ["program nie-ma-takiego nie istnieje albo nie ma go w PATH"])
+        XCTAssertEqual(byName["w-projekcie"]?.problems.map(\.message), ["bad: brak programu .claude/hooks/check.sh albo nie jest wykonywalny"], "w projekcie good skrypt jest")
+        XCTAssertEqual(byName["luzem"]?.problems.map(\.severity), [.warning], "nieprzypisany; echo to polecenie powłoki")
+        XCTAssertFalse(fm.fileExists(atPath: goodFolder.appending(path: ".claude/settings.local.json").path), "sprawdzenie niczego nie zapisuje")
+
+        do {
+            _ = try await AgentboxCommand.run(["hook", "check"], service: service, home: root, environment: ["PATH": bin.path, "HOME": root.path])
+            XCTFail("błąd w hooku kończy polecenie niepowodzeniem")
+        } catch let failure as AgentboxCommand.PartialFailure {
+            XCTAssertTrue(failure.lines.contains("✗ brak"), failure.lines.joined(separator: "\n"))
+            XCTAssertTrue(failure.lines.contains("✓ na-sciezce"))
+        }
+    }
 }

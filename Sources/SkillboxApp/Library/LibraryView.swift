@@ -75,8 +75,11 @@ struct LibraryView: View {
                 }
                 .frame(maxWidth: 210)
             }
-            Button { showTags = true } label: { Label("Tagi…", systemImage: "tag") }
-                .help("Zmień nazwę tagu albo połącz dwa tagi w całej bibliotece")
+            // Hooks have no tags, so renaming tags means nothing on their tab.
+            if kind != .hooks {
+                Button { showTags = true } label: { Label("Tagi…", systemImage: "tag") }
+                    .help("Zmień nazwę tagu albo połącz dwa tagi w całej bibliotece")
+            }
             Spacer()
         }
         .padding(.horizontal, Space.page)

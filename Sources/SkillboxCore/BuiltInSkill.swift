@@ -56,6 +56,7 @@ enum BuiltInSkill {
     | Czy skill jest bezpieczny | `agentbox audit [skill…]` |
     | Czy skill jest dobrze napisany | `agentbox lint [skill…]` |
     | Śmieci w konfiguracji Claude Code, Codex, OpenCode | `agentbox doctor`; `--fix` (usuwa też transkrypcje projektów bez folderu) tylko na prośbę |
+    | Czy komendy hooków istnieją | `agentbox hook check` |
     | Czy serwery MCP działają / ile kosztują ich narzędzia | `agentbox mcp check`, na żywo: `agentbox mcp check --live` |
     | Token z `mcp.json` do zmiennej | `agentbox mcp env <serwer> <KLUCZ> [--var NAZWA]` — tylko wskazany przez użytkownika |
     | Cofnąć zmianę pliku MCP w projekcie | `agentbox mcp backups [projekt]`, `agentbox mcp restore <id>` |

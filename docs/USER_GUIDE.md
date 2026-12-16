@@ -248,6 +248,8 @@ Jeśli zmienisz hook Agentboxa w pliku projektu, synchronizacja się zatrzyma, t
 
 Podgląd synchronizacji pokazuje hooki dodawane, aktualizowane i usuwane oraz różnicę w pliku. Poprzednia wersja każdego zmienionego pliku trafia do `backups/mcp/` (zobacz [Kopie plików MCP](#kopie-plików-mcp)). Usunięcie hooka z biblioteki usuwa go z wyborów, a z plików klientów zdejmuje go następna synchronizacja każdego miejsca.
 
+Przycisk `Sprawdź komendy` w `Biblioteka → Hooki` (CLI: `agentbox hook check`) sprawdza, czy program każdego hooka istnieje, bez uruchamiania go. Komendy w `PATH` szuka w środowisku powłoki logowania, czyli tak, jak widzą je klienci uruchomieni z terminala. Skrypt podany względem projektu, np. `"$CLAUDE_PROJECT_DIR"/.claude/hooks/lint.sh`, sprawdza w każdym projekcie, który wybrał hook. Przy wierszu pojawia się ikona wyniku, a po najechaniu widać szczegóły. Hook z brakującym programem psuje się przy każdym zdarzeniu bez żadnego komunikatu, więc warto go sprawdzić po dodaniu.
+
 Claude Code uruchamia hooki projektu dopiero po zaakceptowaniu zaufania do jego folderu. Codex pyta o zgodę na każdy nowy lub zmieniony hook w `/hooks`. Agentbox nie zatwierdza hooków za użytkownika.
 
 ### Przejmowanie skilli i zmian z projektu

@@ -6,6 +6,16 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-16
+
+### Dodano
+
+- `Sprawdź komendy` w `Biblioteka → Hooki` i `agentbox hook check [--json]` sprawdzają, czy program każdego hooka istnieje: w `PATH`, pod podaną ścieżką albo w projektach, które wybrały hook (`$CLAUDE_PROJECT_DIR`). Sprawdzenie niczego nie uruchamia.
+
+### Zmieniono
+
+- Zakładka Hooki nie pokazuje przycisku `Tagi…`, bo hooki nie mają tagów.
+
 ## [0.61.0] - 2026-12-16
 
 ### Dodano
@@ -1315,7 +1325,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.61.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.62.0...HEAD
+[0.62.0]: https://github.com/kacperpaluch/agentbox/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/kacperpaluch/agentbox/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/kacperpaluch/agentbox/compare/v0.59.1...v0.60.0
 [0.59.1]: https://github.com/kacperpaluch/agentbox/compare/v0.59.0...v0.59.1

@@ -30,6 +30,7 @@ import SkillboxCore
     var upstreamPending: [UpstreamSkill] = []
     /// The last `Sprawdź serwery`, per server name.
     var mcpCheck: [String: MCPCheckResult] = [:]
+    var hookCheck: [String: HookCheckResult] = [:]
     var gitStatus: LibraryGitStatus?
     var mcpBackups: [MCPBackup] = []
     var updateReview: SkillUpdatePlan?
@@ -420,7 +421,13 @@ import SkillboxCore
     /// The editor waits on this and stays open with the reason when the library refuses the hook.
     func saveHook(_ hook: HookDefinition) async -> Bool {
         let isNew = !hookLibrary.contains { $0.id == hook.id }
-        return await performing { let saved = try await self.requireService().saveHook(hook); self.message = isNew ? "Dodano hook \(saved.name)" : "Zapisano hook \(saved.name)" }
+        let previous = hookLibrary.first { $0.id == hook.id }?.name
+        return await performing {
+            let saved = try await self.requireService().saveHook(hook)
+            // A result about the old command would vouch for the new one.
+            if let previous { self.hookCheck[previous] = nil }
+            self.message = isNew ? "Dodano hook \(saved.name)" : "Zapisano hook \(saved.name)"
+        }
     }
     func deleteHooks(_ ids: Set<UUID>) async {
         await perform { try await self.requireService().deleteHooks(ids: Array(ids)); self.message = "Usunięto \(PolishNoun.hook(ids.count)) z biblioteki" }
@@ -943,6 +950,20 @@ import SkillboxCore
             self.mcpCheck = Dictionary(results.map { ($0.server, $0) }, uniquingKeysWith: { a, _ in a })
             let errors = results.filter(\.hasErrors).count, warnings = results.filter { !$0.hasErrors && !$0.problems.isEmpty }.count
             self.message = "Sprawdzono \(PolishNoun.server(results.count)): błędy w \(errors), ostrzeżenia w \(warnings)" + (acceptingTools ? "; przyjęto obecne narzędzia" : "")
+        }
+    }
+
+    /// Like the MCP check, in a login shell's environment: hooks run from clients started in a
+    /// terminal, with Homebrew's `PATH`, which a window opened from Finder does not have.
+    @discardableResult
+    func checkHooks() async -> Bool {
+        await performing {
+            let service = try self.requireService()
+            let environment = try await Task.detached { try SkillboxService.loginShellEnvironment() }.value
+            let results = try await service.checkHooks(environment: environment)
+            self.hookCheck = Dictionary(results.map { ($0.hook, $0) }, uniquingKeysWith: { a, _ in a })
+            let errors = results.filter(\.hasErrors).count, warnings = results.filter { !$0.hasErrors && !$0.problems.isEmpty }.count
+            self.message = "Sprawdzono \(PolishNoun.hook(results.count)): błędy w \(errors), ostrzeżenia w \(warnings)"
         }
     }
 

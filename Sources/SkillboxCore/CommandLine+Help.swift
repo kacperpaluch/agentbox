@@ -126,6 +126,7 @@ extension AgentboxCommand {
         CommandSpec("hook set", "<nazwa> [--name x] [--event Zdarzenie] [--command CMD] [--matcher wzorzec] [--timeout s] [--tools claude,codex]", "Zmienia hook; pusta wartość --matcher albo --timeout je czyści"),
         CommandSpec("hook remove", "<nazwa...>", "Usuwa hooki z biblioteki i wyborów; z plików klientów znikają przy synchronizacji"),
         CommandSpec("hook usage", "<nazwa>", "Gdzie hook faktycznie trafia"),
+        CommandSpec("hook check", "[--json]", "Czy program każdego hooka istnieje: w PATH, pod podaną ścieżką albo w projektach, które go wybrały"),
 
         CommandSpec("backup list", "Pełne backupy biblioteki"),
         CommandSpec("backup create", "[--name nazwa]", "Tworzy pełny backup; nazwany nie wypada przez codzienne automatyczne"),

@@ -3,7 +3,7 @@ import Foundation
 extension AgentboxCommand {
     /// The library half of hooks: what exists and what it runs. Where it goes is `assign` and
     /// `project set --hooks`, and writing it is `sync`, as for every other kind.
-    static func hook(_ rest: [String], service: SkillboxService, args: [String]) async throws -> [String] {
+    static func hook(_ rest: [String], service: SkillboxService, args: [String], environment: [String: String] = ProcessInfo.processInfo.environment) async throws -> [String] {
         guard let action = rest.first else { throw UsageError(hookUsage) }
         switch action {
         case "list":
@@ -46,6 +46,19 @@ extension AgentboxCommand {
                 lines.append("Usunięto hook \(hook.name)" + (usage.summary.map { " — był wybrany przez: \($0); zniknie z ich plików przy synchronizacji" } ?? ""))
             }
             try await service.deleteHooks(ids: hooks.map(\.id))
+            return lines
+        case "check":
+            let results = try await service.checkHooks(environment: environment)
+            if wantsJSON(args) { return try json(results) }
+            guard !results.isEmpty else { return ["Biblioteka nie ma jeszcze hooków"] }
+            var lines: [String] = []
+            for result in results {
+                lines.append("\(result.hasErrors ? "✗" : result.problems.isEmpty ? "✓" : "!") \(result.hook)")
+                lines += result.problems.map { "    \($0.severity == .error ? "✗" : "!") \($0.message)" }
+            }
+            let errors = results.filter(\.hasErrors).count
+            lines.append("Sprawdzono \(PolishNoun.hook(results.count)): błędy w \(errors), ostrzeżenia w \(results.filter { !$0.hasErrors && !$0.problems.isEmpty }.count)")
+            guard errors == 0 else { throw PartialFailure(lines: lines, errorDescription: "\(PolishNoun.hook(errors)) z błędami") }
             return lines
         case "usage" where rest.count >= 2:
             let hook = try await resolveHook(rest[1], service: service)
