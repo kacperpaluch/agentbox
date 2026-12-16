@@ -6,6 +6,7 @@ struct AttachmentPicker: View {
     let servers: [MCPServer]
     let docs: [AgentDoc]
     let claudePlugins: [ClaudePluginDefinition]
+    let hooks: [HookDefinition]
     @Binding var selection: AttachmentSelection
     /// A project property rather than an attachment, so it stays a separate binding — and the global
     /// target has no repository to write a `.gitignore` into, which is why it can be left out.
@@ -15,8 +16,8 @@ struct AttachmentPicker: View {
     /// offer a choice nothing acts on.
     var forMac = false
     private var includesServers: Bool { !forMac }
-    init(skills: [Skill], servers: [MCPServer], docs: [AgentDoc], claudePlugins: [ClaudePluginDefinition] = [], selection: Binding<AttachmentSelection>, manageGitignore: Binding<Bool>? = nil, forMac: Bool = false) {
-        self.skills = skills; self.servers = servers; self.docs = docs; self.claudePlugins = claudePlugins
+    init(skills: [Skill], servers: [MCPServer], docs: [AgentDoc], claudePlugins: [ClaudePluginDefinition] = [], hooks: [HookDefinition] = [], selection: Binding<AttachmentSelection>, manageGitignore: Binding<Bool>? = nil, forMac: Bool = false) {
+        self.skills = skills; self.servers = servers; self.docs = docs; self.claudePlugins = claudePlugins; self.hooks = hooks
         self._selection = selection; self.manageGitignore = manageGitignore; self.forMac = forMac
     }
 
@@ -34,6 +35,7 @@ struct AttachmentPicker: View {
     private var chosenSkills: Int { selection.skillIDs.count }
     private var chosenServers: Int { selection.serverIDs.count }
     private var chosenPlugins: Int { claudePlugins.count { selection.claudePluginIDs?.contains($0.id) == true } }
+    private var chosenHooks: Int { hooks.count { selection.hookIDs?.contains($0.id) == true } }
     private var noMatch: String { "Nic nie pasuje do „\(query)”." }
 
     var body: some View {
@@ -61,6 +63,18 @@ struct AttachmentPicker: View {
             }
             if !claudePlugins.isEmpty {
                 section("plugins", title: "Pluginy Claude", summary: "wybrane \(chosenPlugins) z \(claudePlugins.count)") { pluginSection }
+            }
+            if !hooks.isEmpty {
+                section("hooks", title: "Hooki", summary: "wybrane \(chosenHooks) z \(hooks.count)") {
+                    GroupBox("Lista") {
+                        CheckGrid(minimum: 190) {
+                            ForEach(hooks) { item in
+                                Toggle(item.name, isOn: setBinding(item.id, in: hookIDsBinding)).toggleStyle(.checkbox)
+                                    .help("\(item.event) · \(item.tools.map(\.rawValue).joined(separator: ", "))\n\(item.command)")
+                            }
+                        }.padding(6)
+                    }
+                }
             }
             section("more", title: forMac ? "Dokument" : "Więcej opcji", summary: moreSummary) {
                 docSection
@@ -130,6 +144,7 @@ struct AttachmentPicker: View {
             CheckGrid(minimum: 190) { ForEach(claudePlugins) { item in Toggle(item.name, isOn: setBinding(item.id, in: pluginIDsBinding)).toggleStyle(.checkbox).help(item.plugin) } }.padding(6)
         }
     }
+    private var hookIDsBinding: Binding<Set<UUID>> { Binding(get: { Set(selection.hookIDs ?? []) }, set: { selection.hookIDs = $0.sorted { $0.uuidString < $1.uuidString } }) }
     /// A project can hold exactly one `AGENTS.md`, so the stored list is at most one long.
     private var docBinding: Binding<String?> {
         Binding(get: { selection.docIDs.first }, set: { selection.docIDs = $0.map { [$0] } ?? [] })

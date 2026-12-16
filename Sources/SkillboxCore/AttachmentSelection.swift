@@ -21,16 +21,18 @@ public struct AttachmentSelection: Codable, Hashable, Sendable {
     public var docIDs: [String]
     /// Optional so existing selections decode without migration.
     public var claudePluginIDs: [UUID]?
+    /// Optional so selections written before 0.60.0 decode without migration.
+    public var hookIDs: [UUID]?
     /// Read from a library written before 0.48.0 and expanded by `SkillboxStore.directSelection`.
     var legacyTags = LegacyTagSelection()
 
-    public init(tools: [Tool] = [], skillIDs: [String] = [], serverIDs: [UUID] = [], docIDs: [String] = [], claudePluginIDs: [UUID]? = nil) {
+    public init(tools: [Tool] = [], skillIDs: [String] = [], serverIDs: [UUID] = [], docIDs: [String] = [], claudePluginIDs: [UUID]? = nil, hookIDs: [UUID]? = nil) {
         self.tools = tools; self.skillIDs = skillIDs
         self.serverIDs = serverIDs; self.docIDs = docIDs
-        self.claudePluginIDs = claudePluginIDs
+        self.claudePluginIDs = claudePluginIDs; self.hookIDs = hookIDs
     }
 
-    enum CodingKeys: String, CodingKey { case tools, skillIDs, serverIDs, docIDs, claudePluginIDs }
+    enum CodingKeys: String, CodingKey { case tools, skillIDs, serverIDs, docIDs, claudePluginIDs, hookIDs }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -39,6 +41,7 @@ public struct AttachmentSelection: Codable, Hashable, Sendable {
         serverIDs = try values.decode([UUID].self, forKey: .serverIDs)
         docIDs = try values.decode([String].self, forKey: .docIDs)
         claudePluginIDs = try values.decodeIfPresent([UUID].self, forKey: .claudePluginIDs)
+        hookIDs = try values.decodeIfPresent([UUID].self, forKey: .hookIDs)
         legacyTags = try LegacyTagSelection(from: decoder)
     }
 
@@ -52,11 +55,12 @@ public struct AttachmentSelection: Codable, Hashable, Sendable {
         try values.encode(serverIDs, forKey: .serverIDs)
         try values.encode(docIDs, forKey: .docIDs)
         try values.encodeIfPresent(claudePluginIDs, forKey: .claudePluginIDs)
+        try values.encodeIfPresent(hookIDs, forKey: .hookIDs)
         try legacyTags.encode(to: encoder)
     }
 
     public var isEmpty: Bool {
-        skillIDs.isEmpty && serverIDs.isEmpty && docIDs.isEmpty && (claudePluginIDs?.isEmpty ?? true)
+        skillIDs.isEmpty && serverIDs.isEmpty && docIDs.isEmpty && (claudePluginIDs?.isEmpty ?? true) && (hookIDs?.isEmpty ?? true)
     }
 }
 
@@ -137,16 +141,19 @@ extension SkillboxService {
         public var serverIDs: [UUID]?
         public var docIDs: [String]?
         public var claudePluginIDs: [UUID]?
+        public var hookIDs: [UUID]?
         public var addedSkillIDs: [String] = []
         public var removedSkillIDs: [String] = []
         public var addedServerIDs: [UUID] = []
         public var removedServerIDs: [UUID] = []
         public var addedClaudePluginIDs: [UUID] = []
         public var removedClaudePluginIDs: [UUID] = []
+        public var addedHookIDs: [UUID] = []
+        public var removedHookIDs: [UUID] = []
 
-        public init(skillIDs: [String]? = nil, serverIDs: [UUID]? = nil, docIDs: [String]? = nil, claudePluginIDs: [UUID]? = nil) {
+        public init(skillIDs: [String]? = nil, serverIDs: [UUID]? = nil, docIDs: [String]? = nil, claudePluginIDs: [UUID]? = nil, hookIDs: [UUID]? = nil) {
             self.skillIDs = skillIDs; self.serverIDs = serverIDs
-            self.docIDs = docIDs; self.claudePluginIDs = claudePluginIDs
+            self.docIDs = docIDs; self.claudePluginIDs = claudePluginIDs; self.hookIDs = hookIDs
         }
 
         /// The window's bulk edit: the form starts from `commonSelection` of the projects, so what
@@ -160,6 +167,9 @@ extension SkillboxService {
             let startPlugins = start.claudePluginIDs ?? [], editedPlugins = edited.claudePluginIDs ?? []
             addedClaudePluginIDs = editedPlugins.filter { !startPlugins.contains($0) }
             removedClaudePluginIDs = startPlugins.filter { !editedPlugins.contains($0) }
+            let startHooks = start.hookIDs ?? [], editedHooks = edited.hookIDs ?? []
+            addedHookIDs = editedHooks.filter { !startHooks.contains($0) }
+            removedHookIDs = startHooks.filter { !editedHooks.contains($0) }
             if Set(edited.docIDs) != Set(start.docIDs) { docIDs = edited.docIDs }
         }
 
@@ -182,6 +192,12 @@ extension SkillboxService {
                 result.claudePluginIDs = current.filter { !removedClaudePluginIDs.contains($0) }
                     + addedClaudePluginIDs.filter { !current.contains($0) && !removedClaudePluginIDs.contains($0) }
             }
+            if let hookIDs { result.hookIDs = hookIDs }
+            if !addedHookIDs.isEmpty || !removedHookIDs.isEmpty {
+                let current = result.hookIDs ?? []
+                result.hookIDs = current.filter { !removedHookIDs.contains($0) }
+                    + addedHookIDs.filter { !current.contains($0) && !removedHookIDs.contains($0) }
+            }
             return result
         }
     }
@@ -196,6 +212,8 @@ extension SkillboxService {
         common.docIDs = selections.allSatisfy({ Set($0.docIDs) == Set(first.docIDs) }) ? first.docIDs : []
         let plugins = (first.claudePluginIDs ?? []).filter { id in selections.allSatisfy { ($0.claudePluginIDs ?? []).contains(id) } }
         common.claudePluginIDs = plugins.isEmpty ? nil : plugins
+        let hooks = (first.hookIDs ?? []).filter { id in selections.allSatisfy { ($0.hookIDs ?? []).contains(id) } }
+        common.hookIDs = hooks.isEmpty ? nil : hooks
         return common
     }
 

@@ -10,6 +10,7 @@ extension AgentboxCommand {
         case "skill": item = .skill(name)
         case "doc": item = .document(name)
         case "plugin": item = .plugin(try await resolvePlugin(name, service: service).id)
+        case "hook": item = .hook(try await resolveHook(name, service: service).id)
         case "mcp":
             guard let server = try await service.mcpConfiguration().servers.first(where: { $0.name == name }) else {
                 throw SkillboxError.mcpConflict("serwer MCP nie istnieje: \(name)")

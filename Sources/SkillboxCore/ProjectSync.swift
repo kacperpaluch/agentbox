@@ -94,15 +94,18 @@ extension SkillboxService {
                 if let problem = preview.editsProblem { statuses.append(ProjectStatus(projectID: project.id, state: .blocked(problem))); continue }
                 // A plugin Claude Code has not been asked for yet is as pending as a missing skill:
                 // without it here a project stayed `synchronized` while its selection was not applied.
-                let added = preview.skills.reduce(0) { $0 + $1.added.count } + preview.mcp.reduce(0) { $0 + $1.added.count } + (preview.docs.first?.added.count ?? 0) + preview.missingPlugins.count
+                let hooks = preview.hooks.filter(\.changed)
+                let added = preview.skills.reduce(0) { $0 + $1.added.count } + preview.mcp.reduce(0) { $0 + $1.added.count } + (preview.docs.first?.added.count ?? 0) + preview.missingPlugins.count + hooks.reduce(0) { $0 + $1.added.count }
                 // Everything above counts *names*: a skill id, a server name, a document id. A
                 // server whose command was corrected or a document rewritten in place keeps its
                 // name, so the project kept reporting itself as synchronized while its files no
                 // longer matched the library. Skills need no such pass: `skillPreview` compares them.
                 let selected = SkillboxService.selectedSkills(in: catalog, for: project)
                 let drifted = await driftedTargets(preview, skills: selected)
+                // A hook file changed by hand still names nothing as added or updated; it counts once.
                 let outdated = preview.skills.reduce(0) { $0 + $1.updated.count } + drifted
-                let removed = preview.skills.reduce(0) { $0 + $1.removed.count } + preview.mcp.reduce(0) { $0 + $1.removed.count } + (preview.docs.first?.removed.count ?? 0)
+                    + hooks.reduce(0) { $0 + max($1.updated.count, $1.added.isEmpty && $1.removed.isEmpty ? 1 : 0) }
+                let removed = preview.skills.reduce(0) { $0 + $1.removed.count } + preview.mcp.reduce(0) { $0 + $1.removed.count } + (preview.docs.first?.removed.count ?? 0) + hooks.reduce(0) { $0 + $1.removed.count }
                 let stale = preview.mcp.contains { $0.staleFile != nil } ? 1 : 0
                 statuses.append(ProjectStatus(
                     projectID: project.id,
@@ -129,13 +132,13 @@ extension SkillboxService {
         let tools = Tool.allCases.filter { project.tools.contains($0) }
         let others = try Self.toolsWithFiles(in: url).subtracting(tools)
         return try await removeManagedFiles(in: url, targets: Self.skillTargets(project: url, tools: tools + Tool.allCases.filter(others.contains)),
-                                            mcpTools: tools + Tool.allCases.filter(others.contains), removingDocs: true,
-                                            overwritingEdits: overwritingEdits, commit: commit)
+                                            mcpTools: tools + Tool.allCases.filter(others.contains), hookTools: Array(try HookRenderer.managedTools(url)),
+                                            removingDocs: true, overwritingEdits: overwritingEdits, commit: commit)
     }
 
     /// Clients with an Agentbox manifest in the project, whether or not this Mac uses them.
     private static func toolsWithFiles(in project: URL) throws -> Set<Tool> {
-        var found = try MCPRenderer.managedTools(project)
+        var found = try MCPRenderer.managedTools(project).union(HookRenderer.managedTools(project))
         for tool in Tool.allCases {
             let paths = [tool.projectSkillsPath, tool.legacyProjectSkillsPath].compactMap { $0 }
             if paths.contains(where: { FileManager.default.fileExists(atPath: project.appending(path: $0).appending(path: ".skillbox.json").path) }) { found.insert(tool) }
@@ -166,30 +169,34 @@ extension SkillboxService {
                 guard !tools.isEmpty else { continue }
                 let kept = Set(try Self.skillTargets(project: url, tools: config.activeTools).filter { !$0.isLegacy }.map(\.resolved))
                 let targets = try Self.skillTargets(project: url, tools: tools).filter { !kept.contains($0.resolved) }
-                let managed = try MCPRenderer.managedTools(url)
-                let removed = try await removeManagedFiles(in: url, targets: targets, mcpTools: tools.filter(managed.contains), removingDocs: false, overwritingEdits: false)
+                let managed = try MCPRenderer.managedTools(url), hooks = try HookRenderer.managedTools(url)
+                let removed = try await removeManagedFiles(in: url, targets: targets, mcpTools: tools.filter(managed.contains), hookTools: tools.filter(hooks.contains),
+                                                           removingDocs: false, overwritingEdits: false)
                 if !removed.isEmpty { result.cleaned.append((project.name, removed.count)) }
             } catch { result.failed.append((project.name, error.localizedDescription)) }
         }
         return result
     }
 
-    private func removeManagedFiles(in projectURL: URL, targets skillTargets: [SkillTarget], mcpTools: [Tool], removingDocs: Bool, overwritingEdits: Bool, commit: (() async throws -> Void)? = nil) async throws -> [String] {
+    private func removeManagedFiles(in projectURL: URL, targets skillTargets: [SkillTarget], mcpTools: [Tool], hookTools: [Tool], removingDocs: Bool, overwritingEdits: Bool, commit: (() async throws -> Void)? = nil) async throws -> [String] {
         let fm = FileManager.default
         let library = await store.skillsDirectory
         let secrets = try await store.secrets()
         let mcpPreviews = try mcpTools.map { try MCPRenderer.preview(tool: $0, project: projectURL, servers: [], secrets: secrets) }
+        let hookPreviews = try HookRenderer.previews(HookRenderer.projectTargets(projectURL, tools: hookTools), hooks: [])
         // Every manifest is read before the first removal, so a damaged one stops the run up front.
         let managed = try skillTargets.map { ($0, try SkillboxService.managedSkillIDs(at: $0.url)) }
         if !overwritingEdits {
             let skills = try skillTargets.map { try SkillboxService.skillPreview(tool: $0.tool, target: $0.url, current: [], library: library) }
-            if let problem = ProjectSyncPreview(skills: skills, mcp: mcpPreviews).editsProblem { throw SkillboxError.invalidInput(problem) }
+            if let problem = ProjectSyncPreview(skills: skills, mcp: mcpPreviews, hooks: hookPreviews).editsProblem { throw SkillboxError.invalidInput(problem) }
         }
         let docPreviews = removingDocs ? try DocsRenderer.preview(project: projectURL, doc: nil) : []
         var targets = skillTargets.map(\.url)
         targets += mcpPreviews.map { URL(fileURLWithPath: $0.file) }
         targets += mcpPreviews.compactMap { $0.staleFile.map(URL.init(fileURLWithPath:)) }
         targets += docPreviews.map { URL(fileURLWithPath: $0.file) }
+        targets += hookPreviews.map { URL(fileURLWithPath: $0.file) }
+        targets.append(HookRenderer.projectManifest(projectURL))
         // Only the manifests — backing up the whole .skillbox directory would copy the backup
         // directory into itself.
         targets.append(projectURL.appending(path: ".skillbox/mcp-manifest.json"))
@@ -219,6 +226,11 @@ extension SkillboxService {
                 for folder in mcpPreviews.filter({ !$0.removed.isEmpty }).map({ URL(fileURLWithPath: $0.file).deletingLastPathComponent() }) where folder.path != projectURL.path {
                     Self.removeIfEmpty(folder)
                 }
+            }
+            if !hookPreviews.isEmpty {
+                try HookRenderer.apply(hookPreviews, history: mcpHistoryDirectory)
+                removed += hookPreviews.flatMap { preview in preview.removed.map { "\(URL(fileURLWithPath: preview.file).lastPathComponent): hook \($0)" } }
+                for preview in hookPreviews where preview.content.isEmpty { Self.removeIfEmpty(URL(fileURLWithPath: preview.file).deletingLastPathComponent()) }
             }
             if removingDocs {
                 for manifest in [projectURL.appending(path: ".skillbox/mcp-manifest.json"), MCPRenderer.digestsURL(projectURL)] where fm.fileExists(atPath: manifest.path) {
@@ -300,7 +312,8 @@ extension SkillboxService {
         }
         let ids = config.selections[project.id.uuidString]?.claudePluginIDs ?? []
         let plugins = try await previewClaudePlugins(projectPath: project.path, ids: ids)
-        return ProjectSyncPreview(skills: skills, mcp: try await previewMCP(projectID: projectID), docs: try await previewDocs(projectID: projectID), plugins: plugins)
+        return ProjectSyncPreview(skills: skills, mcp: try await previewMCP(projectID: projectID), docs: try await previewDocs(projectID: projectID), plugins: plugins,
+                                  hooks: try await previewHooks(projectID: projectID))
     }
 
     /// True when synchronizing would write exactly what is already on disk.
@@ -318,6 +331,7 @@ extension SkillboxService {
         // "pending" forever and the next edit of that document is refused as a conflict.
         guard preview.docs.allSatisfy({ $0.leaveAsIs || ($0.added.isEmpty && $0.removed.isEmpty) }) else { return false }
         guard preview.mcp.allSatisfy({ $0.added.isEmpty && $0.removed.isEmpty }) else { return false }
+        guard preview.hooks.allSatisfy({ !$0.changed }) else { return false }
         return await driftedTargets(preview, skills: skills, includingRenamed: true) == 0
     }
 
@@ -418,6 +432,8 @@ extension SkillboxService {
         targets.append(MCPRenderer.digestsURL(projectURL))
         targets += preview.docs.map { URL(fileURLWithPath: $0.file) }
         targets.append(projectURL.appending(path: ".skillbox/docs-manifest.json"))
+        targets += preview.hooks.map { URL(fileURLWithPath: $0.file) }
+        targets.append(HookRenderer.projectManifest(projectURL))
         var unique: [URL] = []
         for target in targets where !unique.contains(target) { unique.append(target) }
         // The rollback copy exists only for the duration of this write. Once the sync succeeds it
@@ -434,6 +450,9 @@ extension SkillboxService {
             // whole library and every managed project file a second time for nothing.
             _ = try await syncMCP(projectID: projectID, previews: preview.mcp)
             _ = try await syncDocs(projectID: projectID, previews: preview.docs)
+            // Planned again: a plugin installed above may have rewritten `.claude/settings.local.json`,
+            // and a plan made before that would put the file back without the plugin.
+            try HookRenderer.apply(try await previewHooks(projectID: projectID), history: mcpHistoryDirectory)
             Self.removeLegacyBackupDirectories(projectURL)
             return (preview, false)
         } catch {

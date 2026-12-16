@@ -21,7 +21,7 @@ struct MCPPreviewView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Label("Zmienione w projekcie od ostatniej synchronizacji", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout.weight(.medium))
                             ForEach(preview.edits, id: \.self) { Text($0).font(.caption).textSelection(.enabled) }
-                            Text("Skille zachowasz przez Przejmij z projektu…, a zmianę MCP przenieś do serwera w bibliotece.").font(.caption).foregroundStyle(.secondary)
+                            Text("Skille zachowasz przez Przejmij z projektu…, a zmianę MCP lub hooka przenieś do biblioteki.").font(.caption).foregroundStyle(.secondary)
                             Toggle("Nadpisz te zmiany wersją z biblioteki", isOn: $overwriting).toggleStyle(.checkbox)
                         }.padding(6).frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -51,6 +51,19 @@ struct MCPPreviewView: View {
                             }
                             .padding(7)
                         } label: { Label(URL(fileURLWithPath: item.file).lastPathComponent, systemImage: "doc.text") }
+                    }
+                }
+                if !preview.hooks.isEmpty {
+                    Text("Hooki").font(.headline).padding(.top, 4)
+                    ForEach(preview.hooks, id: \.tool.rawValue) { item in
+                        GroupBox {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(item.file).font(.caption).foregroundStyle(.secondary)
+                                SyncChangeRows(added: item.added, updated: item.updated, removed: item.removed)
+                                FileChangeDisclosure(file: item.file, content: item.content, emptyMeansRemoval: "Plik nie jest potrzebny — w pliku zostałyby tylko hooki Agentboxa, więc zostanie usunięty.")
+                            }
+                            .padding(7)
+                        } label: { Label(item.tool == .claude ? "Claude Code" : "Codex", systemImage: "bolt") }
                     }
                 }
                 if !preview.plugins.isEmpty {

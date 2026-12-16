@@ -6,6 +6,13 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-16
+
+### Dodano
+
+- Hooki Claude Code i Codex w bibliotece (`Biblioteka → Hooki`, `agentbox hook list|events|add|set|remove|usage`). Hook ma zdarzenie, opcjonalny matcher, komendę, limit czasu i klientów. Przypisujesz go do projektów i do Tego Maca jak skill (`agentbox assign hook`, `project set --hooks`, `sync global --hooks`).
+- Synchronizacja zapisuje hooki projektu do `.claude/settings.local.json` i `.codex/hooks.json`, a Tego Maca do `~/.claude/settings.json` i `~/.codex/hooks.json`. Agentbox zmienia tylko wpisy, które sam zapisał. Pozostałe ustawienia i hooki zostają bez zmian. Hook zmieniony w projekcie zatrzymuje synchronizację do czasu `--overwrite`. Poprzednia wersja każdego zmienionego pliku trafia do `backups/mcp/`.
+
 ## [0.59.1] - 2026-12-16
 
 ### Naprawiono
@@ -1302,7 +1309,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.59.1...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.60.0...HEAD
+[0.60.0]: https://github.com/kacperpaluch/agentbox/compare/v0.59.1...v0.60.0
 [0.59.1]: https://github.com/kacperpaluch/agentbox/compare/v0.59.0...v0.59.1
 [0.59.0]: https://github.com/kacperpaluch/agentbox/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/kacperpaluch/agentbox/compare/v0.57.0...v0.58.0

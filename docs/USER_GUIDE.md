@@ -12,7 +12,7 @@ Pasek boczny ma trzy pozycje, odpowiadające dwóm pojęciom: rzeczom, które zb
 
 | Sekcja | Co w niej jest |
 | --- | --- |
-| `Biblioteka` | skille, serwery MCP i dokumenty — jedna lista z przełącznikiem typu, wspólnym wyszukiwaniem i filtrem tagów |
+| `Biblioteka` | skille, serwery MCP, dokumenty, pluginy Claude i hooki — jedna lista z przełącznikiem typu, wspólnym wyszukiwaniem i filtrem tagów |
 | `Projekty` | ten Mac, foldery nadrzędne i projekty w jednej tabeli; zaznaczony wiersz otwiera się w inspektorze po prawej |
 | `Ustawienia` | folder biblioteki, używane narzędzia, aktualizacje, CLI oraz `Backup i odzyskiwanie` |
 
@@ -64,7 +64,7 @@ Lista skilli to tabela pogrupowana po repozytorium — `właściciel/repo`, np. 
 
 W tabeli skilli kliknij komórkę w kolumnie **Przypisania**. Przy serwerze MCP, dokumencie lub pluginie kliknij nazwę projektu, liczbę projektów albo **Przypisz…**. Możesz wyszukiwać projekty po nazwie lub ścieżce. Wyszukiwanie nie zmienia zaznaczeń.
 
-Opcja **Ten Mac — globalnie** dotyczy skilli i dokumentów. Jeśli przenosisz skill z Tego Maca do projektu, odznacz ją i zaznacz projekt. **Zapisz** zmienia przypisania w bibliotece razem. Następnie zsynchronizuj projekt i Ten Mac. Przed usunięciem przypisania lub zastąpieniem innego dokumentu Agentbox prosi o potwierdzenie. Projekt i Ten Mac mogą mieć po jednym dokumencie.
+Opcja **Ten Mac — globalnie** dotyczy skilli, dokumentów i hooków. Jeśli przenosisz skill z Tego Maca do projektu, odznacz ją i zaznacz projekt. **Zapisz** zmienia przypisania w bibliotece razem. Następnie zsynchronizuj projekt i Ten Mac. Przed usunięciem przypisania lub zastąpieniem innego dokumentu Agentbox prosi o potwierdzenie. Projekt i Ten Mac mogą mieć po jednym dokumencie.
 
 Podsumowanie w szczegółach pokazuje zasięg zapisanych przypisań. W oknie wyboru liczy się aktualne zaznaczenie. Katalog współdzielony przez klientów liczy się raz na projekt. Liczba plików MCP uwzględnia włączonych klientów i obsługę serwera w Vibe. Dokładne różnice na dysku pokazuje podgląd synchronizacji.
 
@@ -220,6 +220,36 @@ W `Biblioteka → Skille` ikona odświeżania najpierw tylko sprawdza dostępne 
 
 Jeżeli chcesz wykonać cały proces jednym kliknięciem, użyj `Narzędzia → Odśwież bibliotekę i zsynchronizuj projekty`. To odpowiednik `agentbox refresh`: sprawdza i pobiera aktualizacje skilli, tworzy pełny backup lokalny, a następnie transakcyjnie synchronizuje wszystkie projekty i aktualizuje zainstalowane pluginy Claude. Wynik, także błędy poszczególnych projektów, zostaje w historii operacji.
 
+### Hooki
+
+Hook to komenda, którą Claude Code albo Codex uruchamia przy zdarzeniu sesji, na przykład po edycji pliku (`PostToolUse`) albo na końcu odpowiedzi (`Stop`). Hooki dodajesz w `Biblioteka → Hooki` przyciskiem `Dodaj hook`. Hook ma:
+
+- nazwę z liter, cyfr, `_` i `-`;
+- zdarzenie;
+- opcjonalny matcher, np. `Bash` albo `Edit|Write`;
+- komendę;
+- opcjonalny limit czasu w sekundach;
+- klientów: Claude Code, Codex albo obu.
+
+Lista zdarzeń w formularzu zaznacza te, które zna tylko jeden klient. Zdarzenia, którego wybrany klient nie zna, nie da się zapisać, bo taki wpis mógłby unieważnić cały plik hooków klienta. Pełną listę wypisuje `agentbox hook events`. OpenCode i Mistral Vibe nie dostają hooków.
+
+Hook przypisujesz jak skill: przyciskiem przypisań w bibliotece albo w inspektorze projektu, w sekcji `Hooki` zakładki `Wybór`. Może trafić też do Tego Maca. Synchronizacja zapisuje go do:
+
+| Miejsce | Claude Code | Codex |
+|---|---|---|
+| Projekt | `.claude/settings.local.json` | `.codex/hooks.json` |
+| Ten Mac | `~/.claude/settings.json` | `~/.codex/hooks.json` |
+
+W projekcie Agentbox używa `settings.local.json`, a nie `settings.json`, żeby hooki z biblioteki nie trafiały do ustawień wspólnych z zespołem. Oba pliki projektu dopisuje też do `.git/info/exclude`.
+
+Agentbox zmienia wyłącznie wpisy, które sam zapisał. Rejestruje je w `.skillbox/hooks-manifest.json` projektu, a dla Tego Maca w `~/.claude/.skillbox/` i `~/.codex/.skillbox/`. Pozostałe klucze pliku (uprawnienia, pluginy, model) i Twoje własne hooki zostają bez zmian. Jeśli w pliku jest już dokładnie taki sam wpis jak w bibliotece, Agentbox go przejmuje zamiast dopisywać drugi. Plik, w którym zostałyby tylko hooki Agentboxa, jest usuwany razem z ostatnim z nich.
+
+Jeśli zmienisz hook Agentboxa w pliku projektu, synchronizacja się zatrzyma, tak jak przy skillu albo wpisie MCP. Możesz wtedy przenieść zmianę do biblioteki (`Edytuj…`) albo wybrać `Nadpisz te zmiany wersją z biblioteki`. Na Tym Macu podgląd ostrzega o takim hooku, a synchronizacja go nadpisuje, tak jak skill w katalogu użytkownika. Plik, który nie jest poprawnym JSON-em, zatrzymuje synchronizację i zostaje bez zmian.
+
+Podgląd synchronizacji pokazuje hooki dodawane, aktualizowane i usuwane oraz różnicę w pliku. Poprzednia wersja każdego zmienionego pliku trafia do `backups/mcp/` (zobacz [Kopie plików MCP](#kopie-plików-mcp)). Usunięcie hooka z biblioteki usuwa go z wyborów, a z plików klientów zdejmuje go następna synchronizacja każdego miejsca.
+
+Claude Code uruchamia hooki projektu dopiero po zaakceptowaniu zaufania do jego folderu. Codex pyta o zgodę na każdy nowy lub zmieniony hook w `/hooks`. Agentbox nie zatwierdza hooków za użytkownika.
+
 ### Przejmowanie skilli i zmian z projektu
 
 `⋯ → Przejmij z projektu…` pokazuje dwie rzeczy naraz i przenosi je do biblioteki jedną decyzją.
@@ -317,7 +347,9 @@ Dokument wybrany w sekcji `Dokument` trafia w całości do pliku instrukcji uży
 
 Plik w projekcie (`AGENTS.md`, `CLAUDE.md`) nadal działa obok niego — klienci wczytują oba, a przy sprzecznych zasadach zwykle wygrywa ten bliższy projektu. Obowiązują te same reguły co w projekcie: pasować może tylko jeden dokument, własny plik o innej treści zatrzymuje synchronizację z komunikatem `Konflikt dokumentu` (pusty plik jest przejmowany), a odznaczenie dokumentu usuwa wyłącznie plik zapisany przez Agentbox. Obok każdego pliku powstaje manifest `.skillbox/docs-manifest.json` (np. `~/.codex/.skillbox/`). Skille i dokumenty są zapisywane razem: błąd przy którymkolwiek pliku cofa wszystkie wcześniejsze zmiany tej synchronizacji.
 
-Zaznacz wiersz `Ten Mac`, a w inspektorze skille i dokument. Kolumna `Stan` pokazuje, czy katalogi użytkownika odpowiadają wyborowi. `Podgląd` w inspektorze na bieżąco pokazuje planowane dodania, aktualizacje i usunięcia, `Zapisz` zapamiętuje wybór w `selections.json` pod kluczem `global`, a `Synchronizuj` (albo `Zapisz i synchronizuj`) zapisuje zmiany na dysku. Odznaczenie skilla usuwa go z katalogu użytkownika przy kolejnej synchronizacji — również tutaj usuwane są wyłącznie katalogi z manifestu Agentbox.
+Hooki przypisane do Tego Maca trafiają do `~/.claude/settings.json` i `~/.codex/hooks.json` (zobacz [Hooki](#hooki)) i są zapisywane w tej samej transakcji co skille i dokument.
+
+Zaznacz wiersz `Ten Mac`, a w inspektorze skille, dokument i hooki. Kolumna `Stan` pokazuje, czy katalogi użytkownika odpowiadają wyborowi. `Podgląd` w inspektorze na bieżąco pokazuje planowane dodania, aktualizacje i usunięcia, `Zapisz` zapamiętuje wybór w `selections.json` pod kluczem `global`, a `Synchronizuj` (albo `Zapisz i synchronizuj`) zapisuje zmiany na dysku. Odznaczenie skilla usuwa go z katalogu użytkownika przy kolejnej synchronizacji — również tutaj usuwane są wyłącznie katalogi z manifestu Agentbox.
 
 Skill poprawiony wprost w katalogu użytkownika, np. w `~/.claude/skills/<skill>`, synchronizacja zastąpiłaby wersją z biblioteki. Dlatego `Podgląd` wymienia go jako zmianę w kopii, a przycisk `Przejmij zmiany do biblioteki…` (po potwierdzeniu) kopiuje tę wersję do biblioteki — tak jak `Przejmij z projektu…` w projekcie. W CLI: `agentbox global adopt-changes` wypisuje takie skille, a z `--yes` je przejmuje; `agentbox sync global --dry-run` dopisuje ostrzeżenie `!` przy każdym z nich. Skill z Git też można przejąć — aktualizacja scali tę zmianę ze źródłem. Klient, którego kopie już odpowiadają bibliotece, nie jest przepisywany przy synchronizacji.
 
@@ -440,7 +472,7 @@ Usunięty skill nie znika od razu: jego folder razem z wpisem w katalogu (nazwa,
 
 ### Kopie plików MCP
 
-Zanim synchronizacja zmieni plik MCP klienta w projekcie (`.mcp.json`, `.codex/config.toml`, `opencode.json`, `.vibe/config.toml`), jego poprzednia wersja trafia do `<biblioteka>/backups/mcp/` — poza projektem, z uprawnieniami 0600, po 20 kopii na plik. `Ustawienia → Backup i odzyskiwanie → Kopie plików MCP w projektach` (CLI: `agentbox mcp backups [projekt]`) je wypisuje, a `Przywróć…` (`agentbox mcp restore <id>`) przywraca wybraną (bieżąca wersja też dostaje kopię). Przywrócone wpisy różnią się od tego, co Agentbox zapisał ostatnio, więc kolejna synchronizacja zatrzyma się na nich jako na zmianach w projekcie; `sync project <projekt> --overwrite` zapisze znów wersję z biblioteki.
+Zanim synchronizacja zmieni plik MCP klienta w projekcie (`.mcp.json`, `.codex/config.toml`, `opencode.json`, `.vibe/config.toml`) albo plik z hookami (`.claude/settings.local.json`, `.codex/hooks.json`, `~/.claude/settings.json`, `~/.codex/hooks.json`), jego poprzednia wersja trafia do `<biblioteka>/backups/mcp/` — poza projektem, z uprawnieniami 0600, po 20 kopii na plik. `Ustawienia → Backup i odzyskiwanie → Kopie plików MCP w projektach` (CLI: `agentbox mcp backups [projekt]`) je wypisuje, a `Przywróć…` (`agentbox mcp restore <id>`) przywraca wybraną (bieżąca wersja też dostaje kopię). Przywrócone wpisy różnią się od tego, co Agentbox zapisał ostatnio, więc kolejna synchronizacja zatrzyma się na nich jako na zmianach w projekcie; `sync project <projekt> --overwrite` zapisze znów wersję z biblioteki.
 
 ### Pełny backup lokalny
 

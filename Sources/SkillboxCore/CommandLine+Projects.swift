@@ -184,7 +184,7 @@ extension AgentboxCommand {
 
     static func selectionPatch(_ args: [String], service: SkillboxService) async throws -> SkillboxService.SelectionPatch {
         var patch = SkillboxService.SelectionPatch()
-        for kind in ["skills", "servers", "plugins"] {
+        for kind in ["skills", "servers", "plugins", "hooks"] {
             let both = Set(csv("--add-\(kind)", in: args)).intersection(csv("--remove-\(kind)", in: args))
             guard both.isEmpty else { throw UsageError("--add-\(kind) i --remove-\(kind) podają to samo: \(both.sorted().joined(separator: ", ")) — nic nie zmieniono") }
         }
@@ -223,6 +223,14 @@ extension AgentboxCommand {
         if option("--plugins", in: args) != nil { patch.claudePluginIDs = try await plugins("--plugins") }
         patch.addedClaudePluginIDs = try await plugins("--add-plugins")
         patch.removedClaudePluginIDs = try await plugins("--remove-plugins")
+        func hooks(_ flag: String) async throws -> [UUID] {
+            var ids: [UUID] = []
+            for name in csv(flag, in: args) { ids.append(try await resolveHook(name, service: service).id) }
+            return ids
+        }
+        if option("--hooks", in: args) != nil { patch.hookIDs = try await hooks("--hooks") }
+        patch.addedHookIDs = try await hooks("--add-hooks")
+        patch.removedHookIDs = try await hooks("--remove-hooks")
         return patch
     }
 
@@ -230,13 +238,15 @@ extension AgentboxCommand {
     static func describe(_ selection: AttachmentSelection, service: SkillboxService) async throws -> [String] {
         let servers = Dictionary(uniqueKeysWithValues: try await service.mcpConfiguration().servers.map { ($0.id, $0.name) })
         let plugins = Dictionary(uniqueKeysWithValues: try await service.libraryClaudePlugins().map { ($0.id, $0.name) })
+        let hooks = Dictionary(uniqueKeysWithValues: try await service.libraryHooks().map { ($0.id, $0.name) })
         let list: ([String]) -> String = { $0.isEmpty ? "—" : $0.joined(separator: ", ") }
         return [
             "narzędzia\t\(list(selection.tools.map(\.rawValue)))",
             "skille\t\(list(selection.skillIDs))",
             "serwery MCP\t\(list(selection.serverIDs.map { servers[$0] ?? $0.uuidString }))",
             "dokumenty\t\(list(selection.docIDs))",
-            "pluginy\t\(list((selection.claudePluginIDs ?? []).map { plugins[$0] ?? $0.uuidString }))"
+            "pluginy\t\(list((selection.claudePluginIDs ?? []).map { plugins[$0] ?? $0.uuidString }))",
+            "hooki\t\(list((selection.hookIDs ?? []).map { hooks[$0] ?? $0.uuidString }))"
         ]
     }
 

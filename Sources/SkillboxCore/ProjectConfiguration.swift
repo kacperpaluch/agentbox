@@ -1,7 +1,7 @@
 import Foundation
 
 public enum LibraryItemReference: Hashable, Sendable {
-    case skill(String), server(UUID), document(String), plugin(UUID)
+    case skill(String), server(UUID), document(String), plugin(UUID), hook(UUID)
 }
 
 public struct ProjectConfigurationItem: Identifiable, Sendable {
@@ -92,7 +92,24 @@ extension SkillboxService {
             items.append(ProjectConfigurationItem(id: "plugin/\(plugin.id)", name: plugin.name, kind: "Plugin Claude", reason: source + " → wybór bezpośredni", state: pluginState,
                                                   paths: [URL(fileURLWithPath: project.path).appending(path: plugin.scope.settingsPath).path], reference: .plugin(plugin.id), changes: []))
         }
+        for hook in (catalog.hooks ?? []).sorted(by: { $0.name < $1.name }) where (selection.hookIDs ?? []).contains(hook.id) {
+            let plans = preview?.hooks.filter { hook.tools.contains($0.tool) } ?? []
+            let state: String
+            if preview == nil { state = "Zablokowany — zobacz problem powyżej" }
+            else if plans.isEmpty { state = "Projekt nie używa Claude Code ani Codex" }
+            else if plans.contains(where: { $0.edited.contains(hook.name) }) { state = "Zmiana w projekcie" }
+            else if plans.contains(where: { $0.added.contains(hook.name) }) { state = "Do dodania" }
+            else if plans.contains(where: { $0.updated.contains(hook.name) }) { state = "Do aktualizacji" }
+            else { state = plans.contains(where: \.changed) ? "Plik hooków wymaga synchronizacji" : "Aktualny" }
+            items.append(ProjectConfigurationItem(id: "hook/\(hook.id)", name: hook.name, kind: "Hook · \(hook.event)", reason: source + " → wybór bezpośredni", state: state,
+                                                  paths: plans.map(\.file), reference: .hook(hook.id), changes: []))
+        }
         if let preview {
+            for plan in preview.hooks {
+                for name in plan.removed {
+                    items.append(ProjectConfigurationItem(id: "remove-hook/\(plan.tool)/\(name)", name: name, kind: "Hook · \(plan.tool.rawValue)", reason: "Poprzedni zapis Agentbox; brak w obecnym wyborze", state: "Do usunięcia", paths: [plan.file], reference: nil, changes: []))
+                }
+            }
             for plan in preview.skills {
                 for id in plan.removed {
                     items.append(ProjectConfigurationItem(id: "remove/\(plan.target)/\(id)", name: id, kind: "Skill · \(plan.label)", reason: "Poprzedni manifest Agentbox; brak w obecnym wyborze tego klienta", state: "Do usunięcia", paths: [URL(fileURLWithPath: plan.target).appending(path: id).path], reference: catalog.skills.contains { $0.id == id } ? .skill(id) : nil, changes: []))

@@ -841,7 +841,7 @@ enum MCPRenderer {
     /// the last sync, or an exclude file someone tidied, must get the protection back even though
     /// no managed byte changes.
     static func protectGeneratedFiles(_ project: URL, previews: [MCPPreview]) throws {
-        try exclude([".mcp.json", ".codex/config.toml", "opencode.json", "opencode.jsonc", ".vibe/config.toml", ".skillbox/"], in: project,
+        try exclude([".mcp.json", ".codex/config.toml", "opencode.json", "opencode.jsonc", ".vibe/config.toml", ".skillbox/", ".codex/hooks.json", ".claude/settings.local.json"], in: project,
                     marker: "# Skillbox MCP configs (mogą zawierać lokalne sekrety)")
     }
 

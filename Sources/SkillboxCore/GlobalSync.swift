@@ -43,6 +43,14 @@ extension SkillboxService {
         return plans
     }
 
+    /// Hooks for every session of Claude Code and Codex: `~/.claude/settings.json` and
+    /// `~/.codex/hooks.json`. Only the groups Agentbox wrote change; a group edited there by hand is
+    /// replaced, like a skill copy in a user directory, and the preview names it first.
+    public func previewGlobalHooks(selection draft: AttachmentSelection? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser) async throws -> [HookPreview] {
+        let chosen = try await globalSelectionForSync(draft)
+        return try HookRenderer.previews(HookRenderer.globalTargets(home: home, tools: chosen.tools), hooks: try await assignedHooks(chosen))
+    }
+
     /// Whether writing `preview` would change anything on disk, the manifest included.
     static func changes(_ preview: DocPreview) -> Bool {
         guard !preview.leaveAsIs else { return false }
@@ -78,6 +86,7 @@ extension SkillboxService {
         let previews = try await previewGlobalSync(home: home)
         // Planned before the first write, so a conflicting instructions file stops the skills too.
         let docPlans = try await globalDocPlans(nil, home: home)
+        let hookPreviews = try await previewGlobalHooks(home: home)
         let chosen = try await globalSelectionForSync(nil)
         let selected = try await selectedSkills(ids: chosen.skillIDs)
         let current = selected.map(\.id)
@@ -129,6 +138,9 @@ extension SkillboxService {
                 try Self.injectedFailure?("global-doc:\(plan.tool.rawValue)")
                 try DocsRenderer.apply(previews: [plan.preview], project: URL(fileURLWithPath: plan.preview.file).deletingLastPathComponent())
             }
+            // Last, because it puts its own files back when it fails and the catch below then
+            // undoes the skills and documents written before it.
+            try HookRenderer.apply(hookPreviews, history: mcpHistoryDirectory)
         } catch {
             var report = RollbackReport()
             for target in saved.reversed() {

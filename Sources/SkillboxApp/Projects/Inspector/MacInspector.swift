@@ -8,13 +8,14 @@ struct MacInspector: View {
     let model: AppModel
     @State private var previews: [SkillSyncPreview] = []
     @State private var docPreviews: [GlobalDocPreview] = []
+    @State private var hookPreviews: [HookPreview] = []
     @State private var drifted: [DriftedSkill] = []
     @State private var confirmingAdopt = false
     @State private var error = ""
 
     private var selection: AttachmentSelection { model.draftSelection(for: .global) }
     private var isDirty: Bool { model.isDirty(.global) }
-    private var hasChanges: Bool { previews.contains { !$0.added.isEmpty || !$0.updated.isEmpty || !$0.removed.isEmpty } || docPreviews.contains(where: \.changed) }
+    private var hasChanges: Bool { previews.contains { !$0.added.isEmpty || !$0.updated.isEmpty || !$0.removed.isEmpty } || docPreviews.contains(where: \.changed) || hookPreviews.contains(where: \.changed) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -23,18 +24,18 @@ struct MacInspector: View {
                     Label("Ten Mac", systemImage: "laptopcomputer").font(.title3.bold())
                     Spacer()
                 }
-                Text("Skille i dokument widoczne we wszystkich sesjach używanych klientów.").rowMetadata()
+                Text("Skille, dokument i hooki widoczne we wszystkich sesjach używanych klientów.").rowMetadata()
                 if model.globalState != nil { ProjectStatusBadge(state: model.globalState) }
             }
             .padding(Space.page)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.section) {
-                    AttachmentPicker(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, selection: Binding(get: { selection }, set: { model.edit(.global, to: $0) }), forMac: true)
+                    AttachmentPicker(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, hooks: model.hookLibrary, selection: Binding(get: { selection }, set: { model.edit(.global, to: $0) }), forMac: true)
                     if !error.isEmpty { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).textSelection(.enabled) }
                     GroupBox("Podgląd") {
                         VStack(alignment: .leading, spacing: Space.row) {
-                            if previews.isEmpty && docPreviews.isEmpty { Text("Nic do synchronizacji.").rowMetadata() }
+                            if previews.isEmpty && docPreviews.isEmpty && hookPreviews.isEmpty { Text("Nic do synchronizacji.").rowMetadata() }
                             ForEach(previews, id: \.tool) { item in
                                 VStack(alignment: .leading, spacing: Space.tight) {
                                     Text(item.target).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
@@ -55,6 +56,20 @@ struct MacInspector: View {
                                         SyncChangeRows(added: item.added, updated: item.updated ? item.docID.map { [$0] } ?? [] : [], removed: item.removed)
                                     } else {
                                         Text("Dokument \(item.docID ?? "") bez zmian").rowMetadata()
+                                    }
+                                }
+                            }
+                            ForEach(hookPreviews, id: \.tool.rawValue) { item in
+                                VStack(alignment: .leading, spacing: Space.tight) {
+                                    Text(item.file).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
+                                    if item.changed {
+                                        SyncChangeRows(added: item.added, updated: item.updated, removed: item.removed)
+                                        FileChangeDisclosure(file: item.file, content: item.content, emptyMeansRemoval: "W pliku zostałyby tylko hooki Agentboxa, więc zostanie usunięty.")
+                                    } else {
+                                        Text("Hooki bez zmian").rowMetadata()
+                                    }
+                                    ForEach(item.edited, id: \.self) { name in
+                                        Label("Hook \(name) zmieniony w tym pliku, synchronizacja go nadpisze", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                                     }
                                 }
                             }
@@ -94,8 +109,9 @@ struct MacInspector: View {
         do {
             previews = try await model.previewGlobalSync(selection)
             docPreviews = try await model.previewGlobalDocs(selection)
+            hookPreviews = try await model.previewGlobalHooks(selection)
             drifted = try await model.driftedGlobalSkills()
             error = ""
-        } catch { previews = []; docPreviews = []; drifted = []; self.error = error.localizedDescription }
+        } catch { previews = []; docPreviews = []; hookPreviews = []; drifted = []; self.error = error.localizedDescription }
     }
 }

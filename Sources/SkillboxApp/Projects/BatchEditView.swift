@@ -33,7 +33,7 @@ struct BatchEditView: View {
                         Text("Projekty mają różne ustawienie .gitignore — zostanie bez zmian, dopóki go nie przełączysz.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    AttachmentPicker(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, claudePlugins: model.claudePluginLibrary, selection: $selection, manageGitignore: gitignoreBinding)
+                    AttachmentPicker(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, claudePlugins: model.claudePluginLibrary, hooks: model.hookLibrary, selection: $selection, manageGitignore: gitignoreBinding)
                 }.padding(24)
             }
             SheetFooter {

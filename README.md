@@ -1,10 +1,10 @@
 # Agentbox
 
-Agentbox to natywna aplikacja macOS i CLI do zarządzania skillami, serwerami MCP, dokumentami (`AGENTS.md`) i pluginami Claude Code dla Claude Code, Codex, OpenCode i Mistral Vibe. Definicje leżą w jednej bibliotece, a wybrane zestawy są synchronizowane do folderów projektów i do katalogów użytkownika na tym Macu.
+Agentbox to natywna aplikacja macOS i CLI do zarządzania skillami, serwerami MCP, dokumentami (`AGENTS.md`), pluginami Claude Code i hookami dla Claude Code, Codex, OpenCode i Mistral Vibe. Definicje leżą w jednej bibliotece, a wybrane zestawy są synchronizowane do folderów projektów i do katalogów użytkownika na tym Macu.
 
 Agentbox nie uruchamia serwerów MCP, nie przeprowadza OAuth i nie zastępuje klientów AI — przygotowuje dla nich pliki konfiguracyjne i katalogi skilli. Każdą synchronizację poprzedza podgląd zmian, zapis jest transakcyjny, a ręcznie dodane skille i wpisy MCP nigdy nie są nadpisywane.
 
-W bibliotece kliknij przypisania skilla, MCP, dokumentu lub pluginu, żeby wybrać projekty i sprawdzić zasięg zmian. Skille i dokumenty możesz też przypisać globalnie. Przykładowo `agentbox assign skill raporty --global off --add sklep` zmienia wybór w jednym zapisie. Pliki aktualizujesz później przez synchronizację.
+W bibliotece kliknij przypisania skilla, MCP, dokumentu, pluginu lub hooka, żeby wybrać projekty i sprawdzić zasięg zmian. Skille, dokumenty i hooki możesz też przypisać globalnie. Przykładowo `agentbox assign skill raporty --global off --add sklep` zmienia wybór w jednym zapisie. Pliki aktualizujesz później przez synchronizację.
 
 ## Dokumentacja
 
@@ -45,4 +45,5 @@ swift test                  # testy
 - Usunięcie projektu, odznaczenie pluginu Claude albo usunięcie jego definicji odinstalowuje plugin przez `claude plugin uninstall` — tylko plugin z biblioteki wybrany w tym projekcie; zainstalowanych ręcznie Agentbox nie rusza.
 - Usunięty skill trafia do kosza biblioteki na 7 dni, a poprzednia wersja każdego pliku MCP zmienianego w projekcie — do `backups/mcp/` (20 kopii na plik, 0600).
 - W szczegółach serwera przy zapisanej wartości wybierz **Do zmiennej…**. W CLI `agentbox mcp env <serwer> <klucz>` przenosi wskazany token z `mcp.json` do `~/.config/agentbox/mcp.env` (0600). Przy następnej synchronizacji projekty dostają odwołanie zamiast wartości. Sam wybierasz przenoszone pola.
+- Hook uruchamia swoją komendę na tym Macu przy każdym wybranym zdarzeniu. Komendy hooków są zapisane w `catalog.json`, więc trafiają do Gita biblioteki. Nie wpisuj w nich tokenów. Codex prosi o zatwierdzenie nowego lub zmienionego hooka w `/hooks`. Agentbox nie zatwierdza hooków za użytkownika.
 - Git biblioteki (`agentbox git …`) jest opcjonalny i obejmuje tylko `skills/`, `catalog.json` i `docs.json`. `mcp.json`, projekty, wybory i backupy nie trafiają do repozytorium.

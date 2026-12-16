@@ -5,7 +5,7 @@ import SkillboxCore
 /// four operations — list, search, tag, delete — which made the sidebar look like it held three
 /// unrelated features instead of one library with three kinds of entry in it.
 enum LibraryKind: String, CaseIterable, Identifiable {
-    case skills = "Skille", mcp = "MCP", docs = "Dokumenty", plugins = "Pluginy"
+    case skills = "Skille", mcp = "MCP", docs = "Dokumenty", plugins = "Pluginy", hooks = "Hooki"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -13,6 +13,7 @@ enum LibraryKind: String, CaseIterable, Identifiable {
         case .mcp: "network"
         case .docs: "doc.text"
         case .plugins: "puzzlepiece.extension"
+        case .hooks: "bolt"
         }
     }
 }

@@ -87,9 +87,10 @@ agentbox assign skill raporty --add sklep --global off
 agentbox assign mcp context7 --add sklep,blog --remove demo
 agentbox assign doc zasady --add sklep --replace
 agentbox assign plugin seo --add blog
+agentbox assign hook formatuj --add sklep --global on
 ```
 
-Dla skilla i dokumentu podaj identyfikator, dla serwera lub pluginu nazwę. `--add` i `--remove` przyjmują nazwy projektów. `--global on|off` dotyczy tylko skilli i dokumentów. Zastąpienie innego dokumentu wymaga `--replace`. Polecenie zapisuje cały wybór razem. Pliki zmienią się po `agentbox sync project <projekt>` i, jeśli zmieniono wybór globalny, `agentbox sync global`. Do podglądu dodaj `--dry-run` do polecenia synchronizacji.
+Dla skilla i dokumentu podaj identyfikator, dla serwera lub pluginu nazwę. `--add` i `--remove` przyjmują nazwy projektów. `--global on|off` dotyczy skilli, dokumentów i hooków. Zastąpienie innego dokumentu wymaga `--replace`. Polecenie zapisuje cały wybór razem. Pliki zmienią się po `agentbox sync project <projekt>` i, jeśli zmieniono wybór globalny, `agentbox sync global`. Do podglądu dodaj `--dry-run` do polecenia synchronizacji.
 
 ## Projekty
 
@@ -113,8 +114,9 @@ agentbox project set sklep --name sklep-2 --path /nowa/ścieżka
 | `--servers a,b` | serwery MCP |
 | `--docs a` | jeden dokument |
 | `--plugins "A,B"` | pluginy Claude Code z biblioteki (po nazwie) |
+| `--hooks a,b` | hooki z biblioteki (po nazwie) |
 
-Te opcje **zastępują** daną część wyboru każdego projektu. Żeby dodać lub usunąć pojedyncze elementy i zostawić resztę — tak jak zaznaczanie i odznaczanie w `Zmień wybór…` w aplikacji — `project set` przyjmuje też `--add-skills`, `--remove-skills`, `--add-servers`, `--remove-servers`, `--add-plugins` i `--remove-plugins`. Ten sam element w `--add-…` i `--remove-…` odrzuca polecenie.
+Te opcje **zastępują** daną część wyboru każdego projektu. Żeby dodać lub usunąć pojedyncze elementy i zostawić resztę — tak jak zaznaczanie i odznaczanie w `Zmień wybór…` w aplikacji — `project set` przyjmuje też `--add-skills`, `--remove-skills`, `--add-servers`, `--remove-servers`, `--add-plugins`, `--remove-plugins`, `--add-hooks` i `--remove-hooks`. Ten sam element w `--add-…` i `--remove-…` odrzuca polecenie.
 
 Pusta wartość (`--skills ""`) czyści daną część. Nieznany skill, serwer, dokument albo plugin odrzuca całe polecenie i niczego nie zmienia. Poza wyborem `project set` przyjmuje `--name` (zmiana nazwy), `--path` (nowy folder; pliki Agentbox ze starego folderu są sprzątane, tak jak w `Nazwa i folder…`) i `--gitignore on|off`. Do zapisania zmian w plikach służy potem `agentbox sync project <nazwa>`.
 
@@ -178,7 +180,7 @@ agentbox global adopt-changes
 agentbox global adopt-changes --yes
 ```
 
-`sync project` i `sync all` synchronizują razem skille, MCP, dokumenty i pluginy Claude Code wybrane dla projektu, tą samą ścieżką transakcyjną co GUI: przed zapisem powstaje backup projektu, a błąd cofa zmiany. Plugin jest instalowany (`claude plugin install … --scope …` w folderze projektu), gdy projekt go nie deklaruje albo gdy deklaruje go, ale Claude Code na tym Macu go nie zainstalował (brak wpisu dla projektu w `~/.claude/plugins/installed_plugins.json`, np. po sklonowaniu repozytorium). Plugin zadeklarowany i zainstalowany nie kosztuje wywołania CLI Claude Code, a wyłączony w ustawieniach zostaje wyłączony. `sync all` pomija projekty, których folderu nie ma na dysku, i wypisuje je jako `? nazwa — brak folderu, pominięto` (to nie jest błąd). Projekt zablokowany konfliktem albo zmianą zrobioną na miejscu jest wypisany jako `✗ … zablokowany` i nic się w nim nie zapisuje; pozostałe się synchronizują. Błąd zapisu cofa projekt i zatrzymuje serię. Wynik jest podany dla każdego projektu — `✓` zsynchronizowany, `=` bez zmian, `✗` zablokowany albo cofnięty, `–` pominięty po błędzie. Jeśli którykolwiek projekt nie został zsynchronizowany (także w `--dry-run`), polecenie po wypisaniu raportu kończy się kodem 1.
+`sync project` i `sync all` synchronizują razem skille, MCP, dokumenty, pluginy Claude Code i hooki wybrane dla projektu, tą samą ścieżką transakcyjną co GUI: przed zapisem powstaje backup projektu, a błąd cofa zmiany. Plugin jest instalowany (`claude plugin install … --scope …` w folderze projektu), gdy projekt go nie deklaruje albo gdy deklaruje go, ale Claude Code na tym Macu go nie zainstalował (brak wpisu dla projektu w `~/.claude/plugins/installed_plugins.json`, np. po sklonowaniu repozytorium). Plugin zadeklarowany i zainstalowany nie kosztuje wywołania CLI Claude Code, a wyłączony w ustawieniach zostaje wyłączony. `sync all` pomija projekty, których folderu nie ma na dysku, i wypisuje je jako `? nazwa — brak folderu, pominięto` (to nie jest błąd). Projekt zablokowany konfliktem albo zmianą zrobioną na miejscu jest wypisany jako `✗ … zablokowany` i nic się w nim nie zapisuje; pozostałe się synchronizują. Błąd zapisu cofa projekt i zatrzymuje serię. Wynik jest podany dla każdego projektu — `✓` zsynchronizowany, `=` bez zmian, `✗` zablokowany albo cofnięty, `–` pominięty po błędzie. Jeśli którykolwiek projekt nie został zsynchronizowany (także w `--dry-run`), polecenie po wypisaniu raportu kończy się kodem 1.
 
 Skill albo wpis MCP zmieniony w projekcie od ostatniej synchronizacji zatrzymuje `sync project` przed jakimkolwiek zapisem; `--dry-run` wypisuje takie zmiany z `!`. `project adopt-changes` przejmuje zmienione skille do biblioteki, a `sync project <nazwa> --overwrite` świadomie nadpisuje je wersją z biblioteki. Zmieniony `AGENTS.md` blokuje zawsze: przenieś zmianę do dokumentu albo usuń plik.
 
@@ -311,6 +313,24 @@ Pluginy projektu wybiera `project set <projekt> --plugins …`; pusta lista czy�
 `plugin set` zmienia istniejącą definicję (to, czego nie podasz, zostaje). `plugin remove` (jedna albo kilka nazw) usuwa definicje z biblioteki i z wyboru wszystkich projektów, podając przy tym, kogo dotyczyła. Przedtem odinstalowuje je z projektów, które je wybrały i których folder istnieje; błąd odinstalowania jest wypisany jako `✗ projekt — powód` (kod 1), a definicja i tak znika. Ręczną instalacją i usuwaniem pluginów zarządza samo Claude Code (`/plugin`); lista zainstalowanych pluginów projektu jest widoczna diagnostycznie w zakładce `Przegląd` inspektora.
 
 `plugin update` aktualizuje zainstalowane kopie pluginów z biblioteki we wszystkich projektach, które je wybrały (bez nazw — wszystkie): najpierw odświeża ich marketplace (`claude plugin marketplace update`), potem w folderze każdego projektu uruchamia `claude plugin update <plugin@marketplace> --scope …`. Wypisuje odpowiedź Claude Code dla każdej kopii. Pierwszy błąd zatrzymuje serię, a ustawienia `.claude/settings*.json` projektu, którego dotyczył, wracają do stanu sprzed niego; to, co już zaktualizowano, zostaje. Nowa wersja działa po ponownym uruchomieniu Claude Code. Synchronizacja tylko instaluje brakujące pluginy — aktualizuje je `plugin update` albo `refresh`.
+
+## Hooki
+
+```bash
+agentbox hook list [--json]
+agentbox hook events
+agentbox hook add formatuj --event PostToolUse --matcher "Edit|Write" --command "swift-format -i ." --timeout 30
+agentbox hook add koniec --event Stop --command "say gotowe" --tools claude
+agentbox hook set formatuj [--name x] [--event Zdarzenie] [--command CMD] [--matcher wzorzec] [--timeout s] [--tools claude,codex]
+agentbox hook usage formatuj
+agentbox hook remove formatuj
+agentbox project set sklep --add-hooks formatuj
+agentbox sync global --hooks koniec
+```
+
+`hook add` zapisuje hook w bibliotece. Bez `--tools` hook trafia do Claude Code i Codex. Zdarzenie musi znać każdy wybrany klient, a `hook events` wypisuje zdarzenia z klientami, którzy je znają. `hook set` zmienia tylko podane pola. Pusta wartość `--matcher ""` albo `--timeout ""` czyści pole. `hook list` wypisuje każdy hook z zdarzeniem, klientami i miejscami, w których jest wybrany, a pod nim komendę.
+
+Hooki projektu wybiera `project set --hooks|--add-hooks|--remove-hooks`, a Tego Maca `sync global --hooks` albo `assign hook <nazwa> --global on`. `sync project` zapisuje je do `.claude/settings.local.json` i `.codex/hooks.json`, a `sync global` do `~/.claude/settings.json` i `~/.codex/hooks.json`. Wiersz `claude hooki: +1 ~0 -0 → plik` w wyniku mówi, ile hooków dodano, zmieniono i usunięto. Hook zmieniony ręcznie w projekcie zatrzymuje `sync project`, dopóki nie dodasz `--overwrite`. `sync global --dry-run` oznacza taki hook znakiem `!`. `hook remove` usuwa hooki z biblioteki i ze wszystkich wyborów, a z plików klientów usuwa je następna synchronizacja. Szczegóły są w instrukcji użytkownika, w części „Hooki”.
 
 ## Kopie zapasowe
 

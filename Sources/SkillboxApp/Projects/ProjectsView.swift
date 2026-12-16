@@ -97,7 +97,7 @@ struct ProjectsView: View {
             }
         }
         .searchable(text: $search, prompt: "Nazwa lub ścieżka projektu")
-        .sheet(isPresented: $showBatch) { BatchProjectView(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, existingProjects: model.projects, existingRoots: model.projectRoots, claudePlugins: model.claudePluginLibrary, initialSelection: AttachmentSelection(tools: model.enabledTools)) { request in await model.addBatch(request) } }
+        .sheet(isPresented: $showBatch) { BatchProjectView(skills: model.skills, servers: model.mcp.servers, docs: model.docs.docs, existingProjects: model.projects, existingRoots: model.projectRoots, claudePlugins: model.claudePluginLibrary, hooks: model.hookLibrary, initialSelection: AttachmentSelection(tools: model.enabledTools)) { request in await model.addBatch(request) } }
         .sheet(isPresented: $showDetected, onDismiss: { if let pending = pendingSyncScope { syncScope = pending; pendingSyncScope = nil } }) { DetectedFoldersView(model: model) { pendingSyncScope = Self.newProjectsScope($0) } }
         .sheet(item: $editingRoot) { root in
             ProjectRootEditor(root: root) { updated in await model.saveRoot(updated) }

@@ -12,9 +12,9 @@ enum BuiltInSkill {
     name: agentbox
     description: >
       Obsługuje bibliotekę Agentbox przez CLI `agentbox`: skille, serwery MCP, dokumenty AGENTS.md
-      i pluginy Claude przypisane do projektów, ich synchronizację, kosz, analizę użycia, audyt,
+      pluginy Claude i hooki przypisane do projektów, ich synchronizację, kosz, analizę użycia, audyt,
       kontrolę MCP i Gita biblioteki. Użyj, gdy użytkownik chce dodać, przypisać, usunąć albo
-      zsynchronizować skill, serwer MCP, dokument lub plugin, sprawdzić stan projektów, zobaczyć,
+      zsynchronizować skill, serwer MCP, dokument, plugin lub hook, sprawdzić stan projektów, zobaczyć,
       których skilli nie używa, przywrócić coś z kosza albo wysłać bibliotekę na inny komputer.
     metadata:
       builtin: agentbox
@@ -28,10 +28,10 @@ enum BuiltInSkill {
     ## Zasady
 
     1. Nie edytuj ręcznie plików biblioteki ani plików, które Agentbox zapisał w projektach.
-    2. Nazwy bierz z list (`agentbox list`, `mcp list`, `docs list`, `plugin list`, `project list`).
+    2. Nazwy bierz z list (`agentbox list`, `mcp list`, `docs list`, `plugin list`, `hook list`, `project list`).
        Do przetwarzania wyniku używaj `--json`, gdy polecenie je przyjmuje.
     3. Przed synchronizacją pokaż podgląd (`--dry-run`), potem wykonaj.
-    4. Pytaj o zgodę przed: `delete`, `mcp server remove`, `docs delete`, `plugin remove`,
+    4. Pytaj o zgodę przed: `delete`, `mcp server remove`, `docs delete`, `plugin remove`, `hook remove`,
        `project remove`, `project unsync`, `backup restore`, `snapshot restore`, `trash empty`,
        `library move`, `git pull`, każdym `--overwrite` i `sync global`. Polecenia z `--yes`
        uruchom najpierw bez niego.
@@ -46,6 +46,7 @@ enum BuiltInSkill {
     | Dodać skill | `agentbox add <folder\\|git-url>`; nowy: `agentbox new <id> --file -` |
     | Dodać serwer MCP | `agentbox mcp server add <nazwa> --command CMD --args a,b` albo `--url URL`; JSON: `agentbox mcp import - --yes` |
     | Przypisać / odpiąć | `agentbox project set <projekt…> --add-skills a --remove-servers b …`; dokument: `--docs <id>` |
+    | Dodać hook | `agentbox hook events`, potem `agentbox hook add <nazwa> --event E --command CMD [--matcher M] [--tools claude,codex]`; przypisz: `agentbox assign hook <nazwa> --add <projekt>` |
     | Zsynchronizować | `agentbox sync project <projekt> --dry-run`, potem bez; wszystko: `agentbox sync all` |
     | Zaktualizować skille z Git | `agentbox update --all --dry-run`, potem `agentbox update --all`; krytyczny audyt: `--accept-audit` tylko na prośbę |
     | Nowe skille w repozytoriach | linie `+ nowy w …` z `update --all --dry-run` — dodaje `agentbox add <repo> --path <folder>` |

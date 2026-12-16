@@ -20,8 +20,8 @@ extension AgentboxCommand {
         }
     }
 
-    static let selectionOptions = "[--skills a,b] [--servers a,b] [--docs a] [--plugins a,b]"
-    static let selectionChanges = "[--add-skills a,b] [--remove-skills a,b] [--add-servers a,b] [--remove-servers a,b] [--add-plugins a,b] [--remove-plugins a,b]"
+    static let selectionOptions = "[--skills a,b] [--servers a,b] [--docs a] [--plugins a,b] [--hooks a,b]"
+    static let selectionChanges = "[--add-skills a,b] [--remove-skills a,b] [--add-servers a,b] [--remove-servers a,b] [--add-plugins a,b] [--remove-plugins a,b] [--add-hooks a,b] [--remove-hooks a,b]"
 
     static let groups: [(name: String, summary: String)] = [
         ("project", "projekty i foldery nadrzędne"),
@@ -30,6 +30,7 @@ extension AgentboxCommand {
         ("mcp", "serwery MCP"),
         ("docs", "dokumenty (AGENTS.md)"),
         ("plugin", "pluginy Claude Code"),
+        ("hook", "hooki Claude Code i Codex"),
         ("trash", "kosz usuniętych skilli"),
         ("git", "Git biblioteki — skille i dokumenty na innym komputerze"),
         ("backup", "pełne backupy biblioteki"),
@@ -48,7 +49,7 @@ extension AgentboxCommand {
         CommandSpec("tags", "[rename <stary> <nowy>]", "Tagi z liczbą użyć; rename zmienia nazwę wszędzie naraz"),
         CommandSpec("update", "<skill|--all> [--dry-run] [--overwrite] [--accept-audit]", "Aktualizuje skille, scalając zmiany z biblioteki ze źródłem; --dry-run pokazuje różnice, audyt i nowe skille w repozytoriach"),
         CommandSpec("delete", "<skill...>", "Usuwa skille z biblioteki i ich przypisania; skille są w koszu 7 dni"),
-        CommandSpec("assign", "<skill|mcp|doc|plugin> <id lub nazwa> [--add a,b] [--remove c,d] [--global on|off] [--replace]", "Zmienia przypisania elementu bez synchronizacji. --replace pozwala zastąpić inny dokument"),
+        CommandSpec("assign", "<skill|mcp|doc|plugin|hook> <id lub nazwa> [--add a,b] [--remove c,d] [--global on|off] [--replace]", "Zmienia przypisania elementu bez synchronizacji. --replace pozwala zastąpić inny dokument"),
         CommandSpec("usage", "<skill>", "Gdzie skill faktycznie trafia"),
         CommandSpec("adopt-library", "[--yes]", "Dodaje do katalogu foldery skilli zapisane wprost w bibliotece"),
         CommandSpec("tools", "[set claude,codex,opencode,vibe] [--clean]", "Klienci używani na tym Macu; --clean usuwa z projektów pliki wyłączonych"),
@@ -80,9 +81,9 @@ extension AgentboxCommand {
         CommandSpec("project ignore-new", "[--root folder]", "Pomija nowe podfoldery w kolejnych skanach"),
         CommandSpec("project unignore", "<folder>", "Czyści listę pominiętych podfolderów"),
 
-        CommandSpec("sync project", "<projekt> [--dry-run] [--overwrite]", "Synchronizuje skille, MCP, dokumenty i pluginy projektu; --overwrite nadpisuje skille i wpisy MCP zmienione w projekcie"),
+        CommandSpec("sync project", "<projekt> [--dry-run] [--overwrite]", "Synchronizuje skille, MCP, dokumenty, pluginy i hooki projektu; --overwrite nadpisuje skille, wpisy MCP i hooki zmienione w projekcie"),
         CommandSpec("sync all", "[--dry-run]", "Synchronizuje wszystkie projekty"),
-        CommandSpec("sync global", "[--skills a,b] [--docs id] [--no-doc] [--dry-run]", "Zapisuje wybór Tego Maca i synchronizuje katalogi użytkownika"),
+        CommandSpec("sync global", "[--skills a,b] [--docs id] [--no-doc] [--hooks a,b] [--dry-run]", "Zapisuje wybór Tego Maca i synchronizuje katalogi użytkownika, w tym hooki w ~/.claude/settings.json i ~/.codex/hooks.json"),
         CommandSpec("global adopt-changes", "[--yes]", "Przejmuje do biblioteki skille zmienione w katalogach użytkownika"),
 
         CommandSpec("mcp list", "[--json]", "Serwery MCP w bibliotece; w JSON nazwy zmiennych, bez wartości"),
@@ -118,6 +119,13 @@ extension AgentboxCommand {
         CommandSpec("plugin set", "<nazwa> [--name x] [--plugin p@m] [--marketplace źródło] [--scope project|local]", "Zmienia definicję pluginu"),
         CommandSpec("plugin remove", "<nazwa...>", "Usuwa definicje z biblioteki i wyborów, odinstalowując je z projektów"),
         CommandSpec("plugin update", "[nazwa...]", "Aktualizuje zainstalowane pluginy w projektach (claude plugin update)"),
+
+        CommandSpec("hook list", "[--json]", "Hooki w bibliotece: zdarzenie, klienci, komenda i to, gdzie są wybrane"),
+        CommandSpec("hook events", "Zdarzenia hooków i klienci, którzy je znają"),
+        CommandSpec("hook add", "<nazwa> --event Zdarzenie --command CMD [--matcher wzorzec] [--timeout s] [--tools claude,codex]", "Dodaje hook do biblioteki"),
+        CommandSpec("hook set", "<nazwa> [--name x] [--event Zdarzenie] [--command CMD] [--matcher wzorzec] [--timeout s] [--tools claude,codex]", "Zmienia hook; pusta wartość --matcher albo --timeout je czyści"),
+        CommandSpec("hook remove", "<nazwa...>", "Usuwa hooki z biblioteki i wyborów; z plików klientów znikają przy synchronizacji"),
+        CommandSpec("hook usage", "<nazwa>", "Gdzie hook faktycznie trafia"),
 
         CommandSpec("backup list", "Pełne backupy biblioteki"),
         CommandSpec("backup create", "[--name nazwa]", "Tworzy pełny backup; nazwany nie wypada przez codzienne automatyczne"),
@@ -167,6 +175,7 @@ extension AgentboxCommand {
         guard !args.isEmpty else { return }
         var words = Array(args.prefix { !$0.hasPrefix("-") })
         if words.first == "plugins" { words[0] = "plugin" }
+        if words.first == "hooks" { words[0] = "hook" }
         guard !words.isEmpty else { return }
         let matched = (1...min(words.count, 3)).reversed().compactMap { length -> CommandSpec? in
             let prefix = Array(words.prefix(length))
@@ -206,6 +215,7 @@ extension AgentboxCommand {
     static var mcpUsage: String { help(under: ["mcp"]) }
     static var docsUsage: String { help(under: ["docs"]) }
     static var pluginUsage: String { help(under: ["plugin"]) }
+    static var hookUsage: String { help(under: ["hook"]) }
     static func usage(_ path: String) -> String {
         commands.first { $0.path.joined(separator: " ") == path }.map(help(for:)) ?? help
     }

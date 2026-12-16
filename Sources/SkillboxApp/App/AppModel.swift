@@ -61,6 +61,7 @@ import SkillboxCore
     /// Clients this Mac uses. Pickers offer only these; the others are skipped by every sync.
     var enabledTools = Tool.allCases
     var claudePluginLibrary: [ClaudePluginDefinition] = []
+    var hookLibrary: [HookDefinition] = []
     /// What this Mac itself gets. A view onto `selections`, so `Projekty` can list it as a row.
     var global: AttachmentSelection { selections[SelectionTarget.global.storageKey] ?? AttachmentSelection() }
     var detectedFolders: [DetectedProjectFolder] = []
@@ -172,6 +173,7 @@ import SkillboxCore
             mcp = try await service?.mcpConfiguration() ?? MCPConfiguration()
             docs = try await service?.docsConfiguration() ?? DocsConfiguration()
             claudePluginLibrary = try await service?.libraryClaudePlugins() ?? []
+            hookLibrary = try await service?.libraryHooks() ?? []
             selections = try await service?.allSelections() ?? [:]
             enabledTools = try await service?.enabledTools() ?? Tool.allCases
             pruneDrafts()
@@ -415,6 +417,14 @@ import SkillboxCore
             self.message = lines.isEmpty ? "Żaden wybrany plugin nie jest zainstalowany w projektach" : (["Zaktualizowano pluginy (uruchom Claude Code ponownie):"] + lines).joined(separator: "\n")
         }
     }
+    /// The editor waits on this and stays open with the reason when the library refuses the hook.
+    func saveHook(_ hook: HookDefinition) async -> Bool {
+        let isNew = !hookLibrary.contains { $0.id == hook.id }
+        return await performing { let saved = try await self.requireService().saveHook(hook); self.message = isNew ? "Dodano hook \(saved.name)" : "Zapisano hook \(saved.name)" }
+    }
+    func deleteHooks(_ ids: Set<UUID>) async {
+        await perform { try await self.requireService().deleteHooks(ids: Array(ids)); self.message = "Usunięto \(PolishNoun.hook(ids.count)) z biblioteki" }
+    }
     func deleteLibraryClaudePlugins(_ ids: Set<UUID>) async { await perform { let plugins = try await self.requireService().deleteLibraryClaudePlugins(ids: Array(ids)); try self.report(plugins, "Usunięto \(PolishNoun.plugin(ids.count)) z biblioteki") } }
     @discardableResult
     func addProject(_ project: Project, selection: AttachmentSelection) async -> Bool { await performing { _ = try await self.requireService().addProject(project, selection: selection); self.message = "Dodano projekt" } }
@@ -464,6 +474,7 @@ import SkillboxCore
             draft.patch.addedSkillIDs.removeAll { id in !skills.contains { $0.id == id } }
             draft.patch.addedServerIDs.removeAll { id in !mcp.servers.contains { $0.id == id } }
             draft.patch.addedClaudePluginIDs.removeAll { id in !claudePluginLibrary.contains { $0.id == id } }
+            draft.patch.addedHookIDs.removeAll { id in !hookLibrary.contains { $0.id == id } }
             if let chosen = draft.patch.docIDs, chosen.contains(where: { id in !docs.docs.contains { $0.id == id } }) { draft.patch.docIDs = nil }
             drafts[target] = draft == AttachmentDraft() ? nil : draft
         }
@@ -599,18 +610,20 @@ import SkillboxCore
     }
     func loadGlobalState() async {
         guard let service else { return }
-        do { globalState = Self.globalState(try await service.previewGlobalSync(), docs: try await service.previewGlobalDocs()) }
+        do { globalState = Self.globalState(try await service.previewGlobalSync(), docs: try await service.previewGlobalDocs(), hooks: try await service.previewGlobalHooks()) }
         catch { globalState = .blocked(error.localizedDescription) }
     }
     /// The Mac's row reads like a project's: changes waiting, or up to date. No previews means no
     /// client is ticked and nothing Agentbox wrote is left behind — there is nothing to report.
     /// A document counts once per client file it adds, rewrites or removes.
-    static func globalState(_ previews: [SkillSyncPreview], docs: [GlobalDocPreview] = []) -> ProjectStatus.State? {
-        guard !previews.isEmpty || !docs.isEmpty else { return nil }
-        let changedDocs = docs.filter(\.changed)
-        let added = previews.reduce(0) { $0 + $1.added.count } + changedDocs.reduce(0) { $0 + $1.added.count }
+    static func globalState(_ previews: [SkillSyncPreview], docs: [GlobalDocPreview] = [], hooks: [HookPreview] = []) -> ProjectStatus.State? {
+        guard !previews.isEmpty || !docs.isEmpty || !hooks.isEmpty else { return nil }
+        let changedDocs = docs.filter(\.changed), changedHooks = hooks.filter(\.changed)
+        let added = previews.reduce(0) { $0 + $1.added.count } + changedDocs.reduce(0) { $0 + $1.added.count } + changedHooks.reduce(0) { $0 + $1.added.count }
+        // A hook file edited by hand names no hook as updated; it still counts once.
         let updated = previews.reduce(0) { $0 + $1.updated.count } + changedDocs.count { $0.updated }
-        let removed = previews.reduce(0) { $0 + $1.removed.count } + changedDocs.count { $0.added.isEmpty && !$0.removed.isEmpty }
+            + changedHooks.reduce(0) { $0 + max($1.updated.count, $1.added.isEmpty && $1.removed.isEmpty ? 1 : 0) }
+        let removed = previews.reduce(0) { $0 + $1.removed.count } + changedDocs.count { $0.added.isEmpty && !$0.removed.isEmpty } + changedHooks.reduce(0) { $0 + $1.removed.count }
         return added + updated + removed == 0 ? .synced : .pending(added: added, outdated: updated, removed: removed)
     }
     func unsyncProject(_ project: Project) async {
@@ -666,7 +679,9 @@ import SkillboxCore
     func impact(_ item: LibraryItemReference, targets: Set<SelectionTarget>? = nil) -> String {
         var current: MCPServer?
         if case .server(let id) = item { current = mcp.servers.first { $0.id == id } }
-        return item.impact(targets: targets ?? assignments(item), tools: enabledTools, server: current)
+        var tools = enabledTools
+        if case .hook(let id) = item, let hook = hookLibrary.first(where: { $0.id == id }) { tools = tools.filter(hook.tools.contains) }
+        return item.impact(targets: targets ?? assignments(item), tools: tools, server: current)
     }
 
     func saveAssignments(_ item: LibraryItemReference, from start: Set<SelectionTarget>, to chosen: Set<SelectionTarget>, replace: Bool = false) async -> Bool {
@@ -682,6 +697,7 @@ import SkillboxCore
     func usage(ofServer id: UUID) async -> UsageReport { await usageReport { try await self.requireService().usage(ofServer: id) } }
     func usage(ofDoc id: String) async -> UsageReport { await usageReport { try await self.requireService().usage(ofDoc: id) } }
     func usage(ofPlugin id: UUID) async -> UsageReport { await usageReport { try await self.requireService().usage(ofPlugin: id) } }
+    func usage(ofHook id: UUID) async -> UsageReport { await usageReport { try await self.requireService().usage(ofHook: id) } }
     private func usageReport(_ load: () async throws -> UsageReport) async -> UsageReport {
         do { return try await load() } catch { return UsageReport(failure: error.localizedDescription) }
     }
@@ -783,7 +799,7 @@ import SkillboxCore
     func previewMCP(_ project: Project) async throws -> [MCPPreview] { try await requireService().previewMCP(projectID: project.id) }
     func previewProjectSync(_ project: Project) async throws -> ProjectSyncPreview { guard let service else { throw SkillboxError.commandFailed("Brak usługi") }; return try await service.previewProjectSync(projectID: project.id) }
     @discardableResult
-    func syncEverything(_ project: Project, overwritingEdits: Bool = false) async -> Bool { await performing { _ = try await self.requireService().syncProjectTransaction(projectID: project.id, overwritingEdits: overwritingEdits); self.message = "Zsynchronizowano skille, MCP, dokumenty i pluginy dla \(project.name)" } }
+    func syncEverything(_ project: Project, overwritingEdits: Bool = false) async -> Bool { await performing { _ = try await self.requireService().syncProjectTransaction(projectID: project.id, overwritingEdits: overwritingEdits); self.message = "Zsynchronizowano \(project.name)" } }
     /// `ids` narrows the preview to a group or a selection; `nil` means every project.
     func previewAllProjectsSync(ids: Set<UUID>? = nil) async throws -> [ProjectSyncPlan] { try await requireService().previewAllProjectsSync(projectIDs: ids) }
     /// `nil` when the run could not even start; an empty list is a run over no projects.
@@ -842,6 +858,7 @@ import SkillboxCore
     // user's skill directories rather than the library.
     func previewGlobalSync(_ selection: AttachmentSelection? = nil) async throws -> [SkillSyncPreview] { try await requireService().previewGlobalSync(selection: selection) }
     func previewGlobalDocs(_ selection: AttachmentSelection? = nil) async throws -> [GlobalDocPreview] { try await requireService().previewGlobalDocs(selection: selection) }
+    func previewGlobalHooks(_ selection: AttachmentSelection? = nil) async throws -> [HookPreview] { try await requireService().previewGlobalHooks(selection: selection) }
     func analyzeMCP(_ text: String, singleServerName: String? = nil) async throws -> MCPImportSummary { guard let service else { throw SkillboxError.commandFailed("Brak usługi") }; return try await service.analyzeMCPJSON(text, singleServerName: singleServerName) }
     func importMCP(_ text: String, serverNames: Set<String>, singleServerName: String? = nil) async throws -> MCPImportSummary {
         guard let service else { throw SkillboxError.commandFailed("Brak usługi") }

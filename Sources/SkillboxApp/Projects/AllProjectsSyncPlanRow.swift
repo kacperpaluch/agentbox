@@ -24,6 +24,12 @@ struct AllProjectsSyncPlanRow: View {
                         SyncChangeRows(added: item.added, updated: [], removed: item.removed)
                     }
                 }
+                ForEach(plan.preview.hooks.filter(\.changed), id: \.tool.rawValue) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.file).font(.caption).foregroundStyle(.secondary)
+                        SyncChangeRows(added: item.added, updated: item.updated, removed: item.removed)
+                    }
+                }
                 if !plan.preview.plugins.isEmpty { VStack(alignment: .leading, spacing: 4) { Text("Pluginy Claude").font(.caption.weight(.semibold)); ForEach(plan.preview.plugins) { item in ClaudePluginPreviewRow(item: item) } } }
             }
             .padding(.top, 8)

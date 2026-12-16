@@ -50,6 +50,10 @@ extension SkillboxService {
         try await usage(selection: { ($0.claudePluginIDs ?? []).contains(pluginID) })
     }
 
+    public func usage(ofHook hookID: UUID) async throws -> UsageReport {
+        try await usage(selection: { ($0.hookIDs ?? []).contains(hookID) })
+    }
+
     /// The shape every lookup above shares: ask the question of each project's effective selection,
     /// of each parent folder's own selection, and of this Mac's.
     private func usage(selection matches: (AttachmentSelection) -> Bool) async throws -> UsageReport {

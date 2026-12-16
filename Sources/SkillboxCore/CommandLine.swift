@@ -171,6 +171,7 @@ public enum AgentboxCommand {
             return try await mcp(rest, service: service, args: args, home: home)
         case "docs": return try await docs(rest, service: service, args: args)
         case "plugin", "plugins": return try await plugin(rest, service: service, args: args)
+        case "hook", "hooks": return try await hook(rest, service: service, args: args)
         case "backup": return try await backup(rest, service: service, args: args)
         case "snapshot": return try await snapshot(rest, service: service, args: args)
         case "library": return try await library(rest, service: service, home: home, environment: environment)
@@ -202,6 +203,7 @@ public enum AgentboxCommand {
         preview.skills.map { "  \($0.label): +\($0.added.count) ~\($0.updated.count) -\($0.removed.count) → \($0.target)" }
             + preview.mcp.map { "  \($0.tool.rawValue) MCP: +\($0.added.count) -\($0.removed.count) → \($0.file)" }
             + preview.docs.map { "  dokument: +\($0.added.count) -\($0.removed.count) → \($0.file)" }
+            + preview.hooks.filter(\.changed).map { "  \($0.tool.rawValue) hooki: +\($0.added.count) ~\($0.updated.count) -\($0.removed.count) → \($0.file)" }
             + preview.edits.map { "! zmieniony w projekcie: \($0)" }
     }
 

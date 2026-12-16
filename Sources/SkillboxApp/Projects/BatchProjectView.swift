@@ -5,6 +5,7 @@ struct BatchProjectView: View {
     @Environment(\.dismiss) private var dismiss
     let skills: [Skill]; let servers: [MCPServer]; let docs: [AgentDoc]; let existingProjects: [Project]; let existingRoots: [ProjectRoot]
     let claudePlugins: [ClaudePluginDefinition]
+    var hooks: [HookDefinition] = []
     let initialSelection: AttachmentSelection
     /// See `ProjectEditor.onSave`.
     let onSave: (BatchProjectRequest) async -> Bool
@@ -51,7 +52,7 @@ struct BatchProjectView: View {
                 }
             }
         }.padding(6) }.frame(maxHeight: 230)
-        AttachmentPicker(skills: skills, servers: servers, docs: docs, claudePlugins: claudePlugins, selection: $selection, manageGitignore: $manageGitignore)
+        AttachmentPicker(skills: skills, servers: servers, docs: docs, claudePlugins: claudePlugins, hooks: hooks, selection: $selection, manageGitignore: $manageGitignore)
     }.padding(24) }
     // Pinned below the scrolling form, so the action stays reachable on any display.
     SheetFooter {

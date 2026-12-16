@@ -69,6 +69,8 @@ struct ProjectOverviewSection: View {
             if let doc = model.docs.docs.first(where: { $0.id == id }) { DocEditorView(model: model, doc: doc, existingTags: Array(Set(model.docs.docs.flatMap(\.tags))).sorted()) }
         case .plugin(let id):
             if let plugin = model.claudePluginLibrary.first(where: { $0.id == id }) { ClaudePluginEditor(model: model, definition: plugin) }
+        case .hook(let id):
+            if let hook = model.hookLibrary.first(where: { $0.id == id }) { HookEditor(model: model, hook: hook) }
         case nil: EmptyView()
         }
     }

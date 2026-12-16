@@ -3,7 +3,7 @@ import Foundation
 extension LibraryItemReference {
     public var allowsGlobal: Bool {
         switch self {
-        case .skill, .document: true
+        case .skill, .document, .hook: true
         case .server, .plugin: false
         }
     }
@@ -14,6 +14,7 @@ extension LibraryItemReference {
         case .document(let id): selection.docIDs.contains(id)
         case .server(let id): selection.serverIDs.contains(id)
         case .plugin(let id): selection.claudePluginIDs?.contains(id) == true
+        case .hook(let id): selection.hookIDs?.contains(id) == true
         }
     }
 
@@ -31,6 +32,7 @@ extension LibraryItemReference {
         let clients = tools.filter { tool in
             switch self {
             case .plugin: return tool == .claude
+            case .hook: return HookDefinition.clients.contains(tool)
             case .server:
                 guard let server, server.enabled else { return false }
                 return tool != .vibe || MCPRenderer.vibeSupports(server)
@@ -45,6 +47,7 @@ extension LibraryItemReference {
         case .server: return base + " · pliki MCP: \(count * clients.count)"
         case .document: return base + " · pliki instrukcji: \(count + userFiles)"
         case .plugin: return base
+        case .hook: return base + " · pliki hooków: \(count * clients.count + userFiles)"
         }
     }
 }
@@ -64,6 +67,7 @@ extension SkillboxService {
         case .server(let id): exists = try await store.mcpConfiguration().servers.contains { $0.id == id }
         case .document(let id): exists = try await store.docsConfiguration().docs.contains { $0.id == id }
         case .plugin(let id): exists = try await libraryClaudePlugins().contains { $0.id == id }
+        case .hook(let id): exists = try await libraryHooks().contains { $0.id == id }
         }
         guard exists else { throw SkillboxError.invalidInput("elementu nie ma już w bibliotece") }
         var config = try await store.configuration()
@@ -82,6 +86,9 @@ extension SkillboxService {
             case .plugin(let id):
                 if add { selection.claudePluginIDs = (selection.claudePluginIDs ?? []) + [id] }
                 else { selection.claudePluginIDs?.removeAll { $0 == id } }
+            case .hook(let id):
+                if add { selection.hookIDs = (selection.hookIDs ?? []) + [id] }
+                else { selection.hookIDs?.removeAll { $0 == id } }
             case .document(let id):
                 if add && !selection.docIDs.isEmpty && !replacingDocuments {
                     throw SkillboxError.invalidInput("miejsce ma już inny dokument. Potwierdź jego zastąpienie.")

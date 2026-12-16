@@ -9,6 +9,7 @@ struct ProjectEditor: View {
     let servers: [MCPServer]
     let docs: [AgentDoc]
     var claudePlugins: [ClaudePluginDefinition] = []
+    var hooks: [HookDefinition] = []
     let project: Project?
     /// What this project has attached today, passed back unchanged when only its name or folder
     /// changes.
@@ -31,7 +32,7 @@ struct ProjectEditor: View {
                 TextField("Nazwa", text: $name)
                 HStack { TextField("Folder projektu", text: $path); Button("Wybierz…") { chooseFolder() } }
                 if project == nil {
-                    AttachmentPicker(skills: skills, servers: servers, docs: docs, claudePlugins: claudePlugins, selection: $selection, manageGitignore: $manageGitignore)
+                    AttachmentPicker(skills: skills, servers: servers, docs: docs, claudePlugins: claudePlugins, hooks: hooks, selection: $selection, manageGitignore: $manageGitignore)
                 }
             }.padding(24) }
             SheetFooter {

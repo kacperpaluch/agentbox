@@ -1,7 +1,7 @@
 import SwiftUI
 import SkillboxCore
 
-/// One library, three kinds of entry.
+/// One library, five kinds of entry.
 ///
 /// The search field and the tag filter live here rather than in each pane, so switching kinds keeps
 /// the question you were asking ("everything tagged `web`") instead of resetting it — and MCP servers
@@ -25,7 +25,7 @@ struct LibraryView: View {
         case .skills: Array(Set(model.skills.flatMap(\.tags))).sorted()
         case .mcp: Array(Set(model.mcp.servers.flatMap { $0.tags ?? [] })).sorted()
         case .docs: Array(Set(model.docs.docs.flatMap(\.tags))).sorted()
-        case .plugins: []
+        case .plugins, .hooks: []
         }
     }
 
@@ -38,6 +38,7 @@ struct LibraryView: View {
             case .mcp: MCPPane(model: model, search: search, selectedTag: selectedTag)
             case .docs: DocsPane(model: model, search: search, selectedTag: selectedTag)
             case .plugins: ClaudePluginLibraryPane(model: model, search: search)
+            case .hooks: HookLibraryPane(model: model, search: search)
             }
         }
         .navigationTitle("Biblioteka")
@@ -52,6 +53,7 @@ struct LibraryView: View {
         case .mcp: "Nazwa lub tag serwera"
         case .docs: "Nazwa, tag lub treść dokumentu"
         case .plugins: "Nazwa pluginu lub marketplace"
+        case .hooks: "Nazwa, zdarzenie lub komenda"
         }
     }
 
@@ -64,7 +66,7 @@ struct LibraryView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 330)
+            .frame(maxWidth: 400)
 
             if !tags.isEmpty {
                 Picker("Tag", selection: $selectedTag) {

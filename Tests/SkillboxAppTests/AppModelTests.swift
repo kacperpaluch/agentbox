@@ -616,6 +616,20 @@ final class AppModelTests: XCTestCase {
         let gone = GlobalDocPreview(tool: .opencode, file: "/h/.config/opencode/AGENTS.md", docID: nil, added: [], removed: ["z"], changed: true)
         XCTAssertEqual(AppModel.globalState([], docs: [same, fresh, edited, gone]), .pending(added: 1, outdated: 1, removed: 1))
     }
+    /// Each client file the Mac's hooks reach counts like a document file; once written, nothing.
+    func testTheMacRowCountsHooksPerClientFile() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let home = root.appending(path: "home")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let service = try SkillboxService(root: root.appending(path: "data"))
+        let hook = try await service.saveHook(HookDefinition(name: "done", event: "Stop", command: "say done"))
+        try await service.assign(.hook(hook.id), adding: [.global], removing: [])
+        let pending = try await service.previewGlobalHooks(home: home)
+        XCTAssertEqual(AppModel.globalState([], hooks: pending), .pending(added: 2, outdated: 0, removed: 0))
+        try await service.syncGlobalSelection(home: home)
+        let written = try await service.previewGlobalHooks(home: home)
+        XCTAssertEqual(AppModel.globalState([], hooks: written), .synced)
+    }
     func testAddingABatchWithAMissingFolderReportsFailureThenSuccess() async throws {
         let model = try await makeModel()
         let selection = AttachmentSelection(tools: [.claude])

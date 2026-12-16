@@ -200,9 +200,11 @@ public struct Catalog: Codable, Sendable {
     /// The skill folders each source repository held at the last import or update, so a check can
     /// tell which ones are new. Optional for libraries written before 0.55.0.
     public var upstream: [UpstreamRecord]?
+    /// Optional for libraries written before 0.60.0.
+    public var hooks: [HookDefinition]?
     public var storedVersion = StoredVersion()
     public init() {}
-    enum CodingKeys: String, CodingKey { case version, skills, claudePlugins, upstream }
+    enum CodingKeys: String, CodingKey { case version, skills, claudePlugins, upstream, hooks }
 }
 
 public struct UpstreamRecord: Codable, Hashable, Sendable {
@@ -494,7 +496,10 @@ public struct ProjectSyncPreview: Sendable {
     public var mcp: [MCPPreview]
     public var docs: [DocPreview]
     public var plugins: [ClaudePluginPreview]
-    public init(skills: [SkillSyncPreview], mcp: [MCPPreview], docs: [DocPreview] = [], plugins: [ClaudePluginPreview] = []) { self.skills = skills; self.mcp = mcp; self.docs = docs; self.plugins = plugins }
+    public var hooks: [HookPreview]
+    public init(skills: [SkillSyncPreview], mcp: [MCPPreview], docs: [DocPreview] = [], plugins: [ClaudePluginPreview] = [], hooks: [HookPreview] = []) {
+        self.skills = skills; self.mcp = mcp; self.docs = docs; self.plugins = plugins; self.hooks = hooks
+    }
     /// Selected plugins Claude Code has not been asked for yet. The project status counts these,
     /// so `Synchronizuj` is offered for a plugin exactly as it is for a missing skill.
     public var missingPlugins: [ClaudePluginPreview] { plugins.filter { !$0.isInstalled } }
@@ -508,6 +513,7 @@ public struct ProjectSyncPreview: Sendable {
         }
         return skills.flatMap { item in item.edited.map { "skill \($0) (\(place(item.target)))" } }
             + mcp.flatMap { item in item.edited.map { "MCP \($0) (\(place(item.file)))" } }
+            + hooks.flatMap { item in item.edited.map { "hook \($0) (\(place(item.file)))" } }
     }
     /// Why the project is not synchronized as it is, or `nil`.
     public var editsProblem: String? {

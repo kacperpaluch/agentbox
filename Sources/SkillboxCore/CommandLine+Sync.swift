@@ -17,25 +17,31 @@ extension AgentboxCommand {
             let docIDs = csv("--docs", in: args), noDoc = args.contains("--no-doc")
             let namesSkills = option("--skills", in: args) != nil
             let namesDoc = option("--docs", in: args) != nil || noDoc
+            let namesHooks = option("--hooks", in: args) != nil
+            var hookIDs: [UUID] = []
+            for name in csv("--hooks", in: args) { hookIDs.append(try await resolveHook(name, service: service).id) }
             // The selection is replaced, so a mistyped id must stop it — like `mcp assign`.
             try SkillboxService.requireKnown(ids, among: try await service.listSkills().map(\.id), kind: "skille")
             try SkillboxService.requireKnown(docIDs, among: try await service.docsConfiguration().docs.map(\.id), kind: "dokumenty")
             guard docIDs.count <= 1 else { throw SkillboxError.docConflict("Ten Mac może mieć jeden dokument: \(docIDs.sorted().joined(separator: ", "))") }
             var draft: AttachmentSelection?
-            if namesSkills || namesDoc {
+            if namesSkills || namesDoc || namesHooks {
                 // Only what the command names changes.
                 var selection = try await service.selection(for: .global)
                 if namesSkills { selection.skillIDs = ids }
                 if namesDoc { selection.docIDs = noDoc ? [] : docIDs }
+                if namesHooks { selection.hookIDs = hookIDs }
                 draft = selection
             }
             // The document plan comes first: once the sync has run, it would only say "bez zmian".
             let docs = try await service.previewGlobalDocs(selection: draft, home: home)
+            let hooks = try await service.previewGlobalHooks(selection: draft, home: home)
             let previews: [SkillSyncPreview]
             var drifted: [String] = []
             if dry {
                 // Synchronizing overwrites these copies; the preview is where that has to show.
                 drifted = try await service.driftedGlobalSkills(home: home).map { "! \($0.tool.rawValue): \($0.skillID) zmieniony w \($0.path) — sync go nadpisze; agentbox global adopt-changes przejmie zmianę do biblioteki" }
+                drifted += hooks.flatMap { preview in preview.edited.map { "! \(preview.tool.rawValue): hook \($0) zmieniony w \(preview.file) — sync go nadpisze" } }
                 // A preview writes nothing, the selection included.
                 previews = try await service.previewGlobalSync(selection: draft, home: home)
             } else {
@@ -44,9 +50,10 @@ extension AgentboxCommand {
                 if let draft { try await service.setSelection(draft, for: .global) }
                 previews = try await service.syncGlobalSelection(home: home)
             }
-            guard !previews.isEmpty || !docs.isEmpty else { return ["Nic do synchronizacji"] }
+            guard !previews.isEmpty || !docs.isEmpty || !hooks.isEmpty else { return ["Nic do synchronizacji"] }
             return previews.map { "\($0.tool.rawValue): +\($0.added.count) ~\($0.updated.count) -\($0.removed.count) → \($0.target)" }
-                + docs.map { "\($0.tool.rawValue) dokument: \(Self.docState($0)) → \($0.file)" } + drifted
+                + docs.map { "\($0.tool.rawValue) dokument: \(Self.docState($0)) → \($0.file)" }
+                + hooks.map { "\($0.tool.rawValue) hooki: " + ($0.changed ? "+\($0.added.count) ~\($0.updated.count) -\($0.removed.count)" : "bez zmian") + " → \($0.file)" } + drifted
         case "all":
             let missing = try await service.projectsWithoutFolder().map { "? \($0.name) — brak folderu, pominięto" }
             guard !dry else {
