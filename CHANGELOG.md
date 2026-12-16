@@ -6,6 +6,12 @@ Format jest oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/). 
 
 ## [Unreleased]
 
+## [0.59.1] - 2026-12-16
+
+### Naprawiono
+
+- Sprawdzanie aktualizacji skilli z repozytorium z gałęzią (np. `main`) mogło pominąć nową wersję, gdy repozytorium miało też gałąź o podobnej nazwie (np. `changeset-release/main`). Agentbox pyta teraz o dokładnie tę gałąź.
+
 ## [0.59.0] - 2026-12-15
 
 ### Dodano
@@ -1296,7 +1302,8 @@ Poprawki z zewnętrznego przeglądu kodu. Każdy punkt miał reprodukcję przed 
 - Lokalny i zdalny backup Git biblioteki bez sekretów i ścieżek projektów.
 - Obraz instalacyjny DMG podpisany ad-hoc.
 
-[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.59.0...HEAD
+[Unreleased]: https://github.com/kacperpaluch/agentbox/compare/v0.59.1...HEAD
+[0.59.1]: https://github.com/kacperpaluch/agentbox/compare/v0.59.0...v0.59.1
 [0.59.0]: https://github.com/kacperpaluch/agentbox/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/kacperpaluch/agentbox/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/kacperpaluch/agentbox/compare/v0.56.0...v0.57.0

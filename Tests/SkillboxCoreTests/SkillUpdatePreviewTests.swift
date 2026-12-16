@@ -75,6 +75,19 @@ final class SkillUpdatePreviewTests: AgentboxTestCase {
         XCTAssertEqual(afterCommit.overwritable, ["one"], "nowy commit wraca do porównania zawartości, a obie strony zmieniły tę samą linię")
     }
 
+    /// `git ls-remote <url> main` also matches `changeset-release/main`, which sorts first. When
+    /// that branch still pointed at the recorded revision, the moved `main` looked unchanged.
+    func testLibraryWideCheckAsksForTheExactBranch() async throws {
+        try runGit(["checkout", "-q", "-B", "main"], in: repo)
+        let service = try SkillboxService(root: library)
+        _ = try await service.addGitCollection(url: repo.absoluteString, branch: "main")
+        try runGit(["branch", "changeset-release/main"], in: repo)
+        try write("one/SKILL.md", "new on main")
+        try commit()
+        let plan = try await service.previewSkillUpdates()
+        XCTAssertEqual(plan.updates.map(\.id), ["one"])
+    }
+
     func testUnrelatedCommitDoesNotOfferUpdatesOrCreateBackup() async throws {
         let service = try await imported()
         try write("README.md", "not part of either skill")

@@ -307,8 +307,10 @@ extension SkillboxService {
     }
 
     /// The remote's current revision for this source, or nil when the ref does not resolve.
+    /// The full ref name: a bare `main` also matches `changeset-release/main`, which sorts first.
+    /// A tag given as the branch resolves to nothing here, so it is cloned and compared instead.
     private static func remoteHead(_ source: SkillSource) throws -> String? {
-        let output = try ProcessRunner.run("/usr/bin/git", ["ls-remote", source.location, source.branch ?? "HEAD"])
+        let output = try ProcessRunner.run("/usr/bin/git", ["ls-remote", source.location, source.branch.map { "refs/heads/\($0)" } ?? "HEAD"])
         return output.split(whereSeparator: \.isWhitespace).first.map(String.init)
     }
 
